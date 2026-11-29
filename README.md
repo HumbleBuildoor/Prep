@@ -18,7 +18,7 @@ Everything is stored in the browser on the device (IndexedDB). There is no accou
 Two outside connections exist, and both are optional:
 
 - **Claude.** If you save an Anthropic API key under More, photos go to `api.anthropic.com` when you tap **Read label**, and your list of items (never photos) when you tap **Ask Claude**. The key is stored on the device and is left out of backup files.
-- **Sync.** If you start sync, changes are encrypted on the device and passed between your devices through a relay (`relay/worker.js`, a Cloudflare Worker). The relay stores the encrypted records and cannot read them. The pairing code holds the key, so keep it private.
+- **Sync.** If you start sync, changes are encrypted on the device and passed between your devices through a relay (`relay/worker.js`, a Cloudflare Worker). The relay stores the encrypted records and cannot read them. The pairing code holds the key, so keep it private. Give the relay a secret named `CREATE_KEY` and only someone who has it can start a new household on it.
 
 Back up from **More → Save a backup file**. The same file restores or moves the data to another device; importing merges, it never deletes.
 

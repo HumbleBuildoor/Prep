@@ -13,7 +13,7 @@ import * as LV from './live.js';
 import * as JN from './journey.js';
 import * as LVL from './levels.js';
 
-const APP_VERSION = '1.24.0';
+const APP_VERSION = '1.25.0';
 const MAX_PHOTOS = 3;
 
 // ---------- small helpers ----------
@@ -205,7 +205,7 @@ async function syncOnce(opts) {
     do {
       const batch = queue.splice(0, 100), push = [];
       for (const b of batch) push.push({ id: b.id, body: await SY.seal(k.key, b.id, b.rec) });
-      const res = await SY.post(SYNC.url, '/v1/sync', { hh: k.hh, auth: k.auth, since: y.since, create, push });
+      const res = await SY.post(SYNC.url, '/v1/sync', { hh: k.hh, auth: k.auth, since: y.since, create, ...(create && opts.key ? { key: opts.key } : {}), push });
       create = false;
       batch.forEach(b => y.pushed.add(b.id));
       const incoming = [];
@@ -234,7 +234,7 @@ async function syncOnce(opts) {
   }
   return ok;
 }
-async function syncEnable(code, create) {
+async function syncEnable(code, create, key) {
   const y = S.sync;
   Object.assign(y, { code, since: 0, pushed: new Set(), status: '', error: '', lastAt: '', show: create });
   SYNC.keys = null;
@@ -242,8 +242,9 @@ async function syncEnable(code, create) {
   else { y.settingsAt = ''; y.scenariosAt = ''; y.liveAt = ''; for (const k of ['settingsAt', 'scenariosAt', 'liveAt']) await DB.put('meta', '', k); }   // joining: the household's settings win
   await DB.put('meta', code, 'syncCode'); await DB.put('meta', 0, 'syncSince'); await DB.put('meta', [], 'syncPushed');
   render();
-  const ok = await syncNow({ create });
-  if (!ok && ['unknown', 'code'].includes(y.errorCode)) { const msg = y.error; await syncDisable(); toast(msg); return false; }
+  const ok = await syncNow({ create, key });
+  if (!ok && ['unknown', 'code', 'key'].includes(y.errorCode)) { const msg = y.error; await syncDisable(); toast(msg); return false; }
+  if (ok && create && key) await DB.put('meta', key, 'relayKey');      // kept on this device, so the code can be changed later without typing it again
   render();
   return ok;
 }
@@ -549,7 +550,14 @@ function waterRoutes(gaps, items, s, a) {
   const room = Math.max(0, storeLimit() - C.totals(items).water), out = [], step = SIT.SECTIONS.findIndex(x => x.id === 'water') + 1;
   let beyond = 0;
   for (const g of gaps) {
-    if (g.need !== 'water' || g.where === 'away') { out.push({ kind: 'gap', key: 'gap:' + g.key, g }); continue; }
+    if (g.need === 'water' && g.where === 'away') {
+      // The bags: the rest of the first day's water, then a filter or tablets for the days after it.
+      const loc = g.locations.find(l => s.locations.includes(l));
+      if (g.short > 0.05) out.push({ kind: 'gap', key: 'gap:' + g.key, g });
+      if (g.treatShort > 0.05) out.push({ kind: 'find', key: 'find:bag-treat', f: { key: 'find:bag-treat', text: 'Put a water filter or tablets in the bags. They make water found on the way safe for the days after the first.', section: 'Bags', route: true, bag: true, item: Object.assign({ area: 'water', type: 'treatment' }, loc ? { location: loc } : {}) } });
+      continue;
+    }
+    if (g.need !== 'water') { out.push({ kind: 'gap', key: 'gap:' + g.key, g }); continue; }
     if (g.key === 'water:water' && room >= 1) out.push({ kind: 'gap', key: 'gap:' + g.key, g: g.short > room ? { ...g, short: room, capped: true } : g });
     beyond = Math.max(beyond, g.key === 'water:water' ? g.short - room : g.short);
   }
@@ -566,9 +574,14 @@ function waterRoutes(gaps, items, s, a) {
 
 function todoModel() {
   const s = S.settings, sit = s.situation || {}, off = (s.todo && s.todo.off) || {}, t = today(), items = live();
+  // To do plans for the level being worked on: 3 days first, then a week, two weeks, a month. The scenarios on Ready keep their full lengths.
+  const hz = LVL.horizon(levelNow()).days, scns = S.scenarios.map(x => ({ ...x, days: Math.min(C.num(x.days) || 0, hz) }));
+  // A need that an open mission of this level already asks for is not asked for a second time, in a second amount.
+  const openM = missions().filter(x => !x.c.ok).map(x => x.c.id);
+  const covered = g => g.where !== 'away' && ((g.line === 'water:water' && openM.includes('water')) || (g.need === 'food' && openM.includes('food')) || (g.need === 'power' && openM.includes('power')));
   const all = [
-    ...waterRoutes(C.gaps(S.scenarios, items, s, t, typeLabel), items, s, sit.answers || {}),
-    ...SIT.findOuts(sit.answers, sit.other).filter(f => !(f.qid === 'stove' && ((s.journey || {}).seen || {}).cook)).map(f => ({ kind: 'find', key: f.key, f })),
+    ...waterRoutes(C.gaps(scns, items, s, t, typeLabel), items, s, sit.answers || {}).filter(x => !(x.kind === 'gap' && covered(x.g))),
+    ...SIT.findOuts(sit.answers, sit.other).filter(f => f.qid !== 'stove').map(f => ({ kind: 'find', key: f.key, f })),
     // A filter or tablets named in the answers only count once they are logged with the litres they treat.
     ...([].concat((sit.answers || {}).treat || []).some(x => x === 'filter' || x === 'tablets') && !items.some(i => i.area === 'water' && i.type === 'treatment')
       ? [{ kind: 'find', key: 'find:logTreatment', f: { text: 'Log your water filter or tablets under Water, with the litres they treat, so they count.', section: 'Water', item: { area: 'water', type: 'treatment' } } }] : []),
@@ -576,7 +589,7 @@ function todoModel() {
     ...SIT.flags(sit.answers).filter(f => !(f.key.startsWith('flag:stove:') && ((s.journey || {}).seen || {}).cook)).map(f => ({ kind: 'flag', key: f.key, f })),
   ];
   const d = TD.dates(items, s, t), on = all.filter(x => TD.isOn(off, x.key, t)), of = k => on.filter(x => x.kind === k);
-  return { gaps: of('gap').filter(x => x.g.where !== 'away'), bags: of('gap').filter(x => x.g.where === 'away'), finds: of('find'), flags: of('flag'), dates: d,
+  return { horizon: hz, gaps: of('gap').filter(x => x.g.where !== 'away'), bags: on.filter(x => (x.kind === 'gap' && x.g.where === 'away') || (x.kind === 'find' && x.f.bag)), finds: of('find').filter(x => !x.f.bag), flags: of('flag'), dates: d,
     now: d.over.concat(d.checks).map(e => ({ kind: 'date', key: 'date:' + e.it.id + (e.check ? ':check' : ''), e })),
     off: all.filter(x => !TD.isOn(off, x.key, t)).map(x => ({ ...x, until: off[x.key] })) };
 }
@@ -601,7 +614,7 @@ function todoRow(x, back) {
     const amt = gapAmount(g), cut = amt.indexOf(', ') < 0 ? amt.length : amt.indexOf(', '), bag = g.where === 'away';
     nm = `${esc(g.line === 'food:kcal' ? 'Food' : ['food', 'pets', 'water'].includes(g.need) ? g.label : g.needName)}${bag ? ' in the bags' : ''}: add <span class="nb">${esc(amt.slice(0, cut))}</span>${esc(amt.slice(cut))}`;
     mt = (g.key === 'water:wash' ? 'Fill clean containers from the tap' : `${g.soonestIn} lasts ${fmtDays(g.soonest)} of ${plural(g.soonestTarget, 'day')}`) +
-      (bag ? (g.locations.length ? ` · only ${g.locations.join(' and ')} ${g.locations.length === 1 ? 'counts' : 'count'}` : '') : g.capped ? ' · up to what your home can hold' : g.scenarios.length > 1 ? ` · short in ${g.scenarios.length} scenarios` : '');
+      (bag ? (g.line === 'water:water' ? ' · the bags carry the first day, a filter or tablets cover the rest' : '') + (g.locations.length ? ` · only ${g.locations.join(' and ')} ${g.locations.length === 1 ? 'counts' : 'count'}` : '') : g.capped ? ' · up to what your home can hold' : g.scenarios.length > 1 ? ` · short in ${g.scenarios.length} scenarios` : '');
   } else {
     icon = `<span class="thumb sm t-${x.kind}">${svg(x.kind === 'find' ? HELP : FLAG)}</span>`;
     cls = 'plain'; nm = esc(x.f.text); mt = x.f.section;
@@ -630,10 +643,10 @@ function viewTodo() {
       <ul class="rows">${ms.map(x => `<li class="row msnrow ${x.c.ok ? 's-ok' : 's-plain'}"><button class="row-main" data-act="mission" data-k="${esc(x.key)}"><span class="thumb sm t-msn"><b>${x.c.ok ? '✓' : x.n}</b></span>
         <span class="row-text"><span class="nm">${esc(x.b.title)}</span><span class="mt">${esc(x.c.ok ? 'Done' : x.c.step)}</span></span></button></li>`).join('')}</ul></div>` : '';
   return after + msn + list('Now', m.now, '', 99) +
-    list('Stock up', m.gaps, 'What to add so every scenario is covered. Drinking water first, then whatever runs out soonest.') +
+    list('Stock up', m.gaps, `What to add so every scenario is covered for ${plural(m.horizon, 'day')}, the length your level calls for. What a mission above already asks for is not repeated here.`) +
     list('Find out', m.finds, 'Until these are known, the app cannot count them.') +
     list('Worth fixing', m.flags, 'From your answers about your household and situation.') +
-    list('Pack the bags', m.bags, 'What your grab bags still need for the days away. Only what is kept in the bags counts, and a litre of water weighs a kilogram.') +
+    list('Pack the bags', m.bags, 'What your grab bags still need for the days away. Only what is kept in the bags counts. Water is heavy, so the bags carry one day of it and a filter or tablets for the rest.') +
     sect('Next 30 days', d.d30.map(dateRow)) + sect(`Within ${s.eatFirstDays} days`, d.first.map(dateRow)) + sect(`Within ${s.soonDays} days`, d.soon.map(dateRow)) +
     (d.later.length ? `<details class="fold"><summary>Later (${d.later.length})</summary><ul class="rows">${d.later.map(dateRow).join('')}</ul></details>` : '') +
     (m.off.length ? `<details class="fold"><summary>Put off or hidden (${m.off.length})</summary><ul class="rows">${m.off.map(x => todoRow(x, true)).join('')}</ul></details>` : '') +
@@ -857,7 +870,7 @@ const FIGS = {
   's-ksurv': { def: 1600 }, 's-kstd': { def: 2100 }, 's-kact': { def: 2700 }, 's-prot': { def: 60 },
   's-drink': { def: 3, floor: 2.5, why: 'Under 2.5 L. Sphere gives 2.5 to 3 L as the least for drinking and food.' }, 's-drinkhot': { def: 4 },
   's-wbare': { def: 2, floor: 2, why: 'Under 2 L. Sphere gives 2 L as the least for basic hygiene.' }, 's-wbasic': { def: 5 }, 's-wcomf': { def: 12 },
-  's-petw': { def: 0.3 }, 's-reserve': { def: 1 }, 's-walert': { def: 2 }, 's-flame': { def: 30 }, 's-power': { def: 50 }, 's-boil': { def: 4 }, 's-noshop': { def: 3 },
+  's-petw': { def: 0.3 }, 's-reserve': { def: 1 }, 's-walert': { def: 2 }, 's-flame': { def: 30 }, 's-phonewh': { def: 18 }, 's-otherwh': { def: 10 }, 's-boil': { def: 4 }, 's-noshop': { def: 3 },
   's-oil': { def: 10 }, 's-sweet': { def: 0 }, 's-eat': { def: 90 }, 's-soon': { def: 180 }, 's-bagg': { def: 500 }, 's-bagl': { def: 1.5 }, 's-bagk': { def: 300 },
 };
 function figNote(id, value) {
@@ -895,7 +908,8 @@ function viewMore() {
         ${N('s-walert', 'In Live mode, warn when drinking water is under, days', s.waterAlertDays ?? 2)}
         <label class="f">Most drinking water your home can hold, L<input id="s-store" type="number" inputmode="decimal" step="1" min="0" value="${esc(val(s.storeL))}" placeholder="${esc(storeLimit())}"><small class="fig">${C.num(s.storeL) === null ? `Blank means 3 days and the reserve: ${n0(storeLimit())} L.` : 'Yours. Clear it to go back to 3 days and the reserve.'} The app never asks you to store more than this.</small></label></div>
       <h3>Fuel and power, a day</h3><div class="grid2">
-        ${N('s-flame', 'Cooking flame, min', s.flameMinPerDay, 1)}${N('s-power', 'Power, Wh', s.powerWhPerDay, 1)}
+        ${N('s-flame', 'Cooking flame, min', s.flameMinPerDay, 1)}${N('s-phones', 'Phones to keep charged', s.phones ?? Math.round(C.peopleOf(s).adults), 1)}
+        ${N('s-phonewh', 'Each phone, Wh (half of it at Bare minimum)', s.phoneWh ?? 18)}${N('s-otherwh', 'Light and other small things, Wh', s.otherWh ?? 10)}
         ${N('s-boil', 'Flame to boil a litre of water, min', s.boilMinPerL ?? 4)}</div>
       <h3>What counts</h3><div class="grid2">
         ${N('s-oil', 'Oil, at most % of kcal', Math.round(s.oilCap * 100), 1)}${N('s-sweet', 'Sweeteners, at most % (0 = no cap)', Math.round(s.sweetCap * 100), 1)}
@@ -918,9 +932,9 @@ function viewMore() {
 
     fold('situation', 'Your household and situation', (() => { const p = SIT.progress((s.situation || {}).answers, (s.situation || {}).other); return `${esc(hh)} · ${p.done} of ${p.total}`; })(), `
       <div class="actions start"><button class="btn small" data-act="journey" data-v="who">Change who is in the household</button></div>
-      <p class="note">Tap-through questions about your home, water, vehicle, bags, other places and plan. The answers flag gaps your supplies cannot show, and Ask Claude uses them. No addresses.</p>
-      <div class="actions start"><button class="btn primary small" data-act="journey">${journeyState().finished ? 'Go through the first run again' : journeyState().done ? 'Continue setting up' : 'Set up your household'}</button>
-        <button class="btn small" data-act="situation">All questions, as a list</button>
+      <p class="note">The first run covers the home, the taps, cooking, the fridge, light and phone power. The longer list covers water sources, vehicle, bags, other places, money and your plan. Each question lives in one place only. The answers flag gaps your supplies cannot show, and Ask Claude uses them. No addresses.</p>
+      <div class="actions start"><button class="btn primary small" data-act="journey"${journeyState().finished ? ' data-v="done"' : ''}>${journeyState().finished ? 'Your first-run answers' : journeyState().done ? 'Continue setting up' : 'Set up your household'}</button>
+        <button class="btn small" data-act="situation">More about your situation</button>
         ${SIT.flags((s.situation || {}).answers).length ? `<button class="btn small" data-act="situation" data-v="end">See what it flags (${SIT.flags((s.situation || {}).answers).length})</button>` : ''}</div>`) +
 
     fold('sync', 'Sync between devices', S.sync.code ? 'On' : 'Off', S.sync.code ? `
@@ -935,6 +949,7 @@ function viewMore() {
       <div class="actions start"><button class="btn primary small" data-act="sync-join">Join with this code</button></div>
       <h3>Or start here, if this is the first device</h3>
       <label class="f">Relay address<input id="y-url" type="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://prep-relay.your-name.workers.dev" value="${esc(RELAY_URL)}"></label>
+      <label class="f">Relay password, if the relay has one<input id="y-key" class="secret" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"><small class="fig">Only needed to start a new household. Joining with a code does not need it.</small></label>
       <div class="actions start"><button class="btn small" data-act="sync-start">Start syncing from this device</button></div>`) +
 
     fold('sources', 'Where the figures come from', `${SOURCES.filter(x => x.url).length} sourced, ${SOURCES.filter(x => !x.url).length} own rules`, `<ul class="sources">${SOURCES.map(x =>
@@ -1004,7 +1019,7 @@ function route() {
   main.scrollTop = 0;
 }
 
-function refresh() { render(); renderBanner(); }
+function refresh() { if (settleJourney()) guard(saveSettings); render(); renderBanner(); }
 
 // ---------- dialogs ----------
 let dlgCleanup = null;
@@ -1621,7 +1636,7 @@ function waterNotes(p, scn, r) {
   if (t.byPower) out.push(t.assumed ? 'This assumes your taps stop when the power goes, because you have not said. Answer it under More, in Your household and situation.'
     : t.stopsAfter > 0 ? `Your taps run for about ${plural(t.stopsAfter, 'day')} after the power goes, then stop.` : 'Your taps stop when the power goes, so this is a water cut too.');
   if (t.state === 'unsafe') out.push('The tap still washes. Water to drink must be bottled, filled earlier, or treated.' + (p.drinkDays === Infinity ? ' Boiling it on your hob covers drinking.' : ''));
-  if (scn.place === 'away') out.push(`On the move only drinking water is counted, at ${L(s.drinkHotL ?? 4)} a person a day.`);
+  if (scn.place === 'away') out.push(`On the move only drinking water is counted, at ${L(s.drinkHotL ?? 4)} a person a day. The bags carry the first day: ${L(p.D)}. For the days after, a filter or tablets in the bags count, with water found on the way.`);
   if (p.hot && scn.place !== 'away') out.push(`Drinking is counted at ${L(s.drinkHotL ?? 4)} a person, the figure for heat, because there is no cooling with the power off.`);
   const f = p.fill;
   if (f) {
@@ -1678,7 +1693,7 @@ function openScenario(id) {
     }
     if (i.cook > i.cookUsable + 1 && (h.kitchen || h.stove)) {
       notes.push(i.waterDays <= i.heatDays
-        ? (i.posture === 'bare' ? `At Bare minimum there is no water to cook with, so the ${n0(i.cook)} kcal of your food that needs cooking is not counted. Basic allows for it.` : `${n0(i.cook)} kcal of your food needs cooking. ${n0(i.cookUsable)} kcal of it is counted: water to cook with lasts ${fmtDays(i.waterDays)} days.`)
+        ? (i.posture === 'bare' ? `${n0(i.cook)} kcal of your food needs cooking. ${n0(i.cookUsable)} kcal of it is counted: at Bare minimum it is cooked with part of the drinking water, which lasts ${fmtDays(i.waterDays)} days.` : `${n0(i.cook)} kcal of your food needs cooking. ${n0(i.cookUsable)} kcal of it is counted: water to cook with lasts ${fmtDays(i.waterDays)} days.`)
         : `${n0(i.cook)} kcal of your food needs cooking. ${n0(i.cookUsable)} kcal of it is counted, limited by how long the fuel lasts.`);
     }
     if (i.oil > i.oilUsed + 1) notes.push(`Oil is capped at ${Math.round(s.oilCap * 100)}% of calories: ${n0(i.oilUsed)} of ${n0(i.oil)} kcal counted.`);
@@ -1840,6 +1855,8 @@ function openSituation(startAt) {
   const last = SIT.SECTIONS.length + 1;                 // 0 = locations, 1..n = sections, n+1 = summary
   let step = Math.max(0, Math.min(last, startAt || 0)), dirty = false;
   const save = async () => { if (dirty) { dirty = false; await guard(saveSettings); } };
+  // A question the first run asks on a screen of its own is not asked again here. The older yes-or-no about owning a stove is replaced by the list of stoves.
+  const guided = q => !!JN.stepOf(q.id) || q.id === 'stove';
   const head = t => `<div class="dlg-head"><h2>${esc(t)}</h2><button class="btn small" type="button" data-x="close">Close</button></div>
     <div class="bar"><i style="width:${(step / last * 100).toFixed(0)}%"></i></div>`;
   const foot = next => `<div class="dlg-foot">${step ? '<button class="btn small" data-x="back">Back</button>' : ''}<button class="btn primary grow" data-x="next">${next}</button></div>`;
@@ -1853,9 +1870,9 @@ function openSituation(startAt) {
       const sec = SIT.SECTIONS[step - 1];
       const count = (id, label, v) => `<label class="f">${label}<input id="${id}" type="number" inputmode="numeric" min="0" step="1" value="${esc(val(v))}"></label>`;
       dlg.innerHTML = `<div class="dlg">${head(sec.title)}<p class="note">${esc(sec.intro)} ${step} of ${SIT.SECTIONS.length}.</p>
-        ${sec.id === 'people' ? `<div class="grid3">${count('p-adults', 'Adults, and children aged 10 or over', s.adults)}${count('p-dogs', 'Dogs', s.dogs)}${count('p-cats', 'Cats', s.cats)}</div>
-          <div class="grid2">${C.KIDS.map(([kid, label]) => count('p-kid-' + kid, label, (s.kids || {})[kid] || 0)).join('')}</div><p class="note">These numbers drive every calculation in the app. Children under 10 are counted by age.</p>` : ''}
-        ${sec.qs.filter(q => SIT.asked(q, sit.answers)).map(q => { const cur = [].concat(sit.answers[q.id] || []);
+        ${sec.id === 'people' ? `<p class="note sug">${esc(whoText(s))}. Counted in the first run. <button class="link" type="button" data-x="jump" data-to="who">Change</button></p>` : ''}
+        ${sec.qs.some(q => guided(q)) ? `<p class="note sug">The ${sec.id === 'home' ? 'home itself, the taps in a power cut, cooking and the fridge' : 'questions with a drawing'} are in the first run. <button class="link" type="button" data-x="jump" data-to="">Open it</button></p>` : ''}
+        ${sec.qs.filter(q => SIT.asked(q, sit.answers) && !guided(q)).map(q => { const cur = [].concat(sit.answers[q.id] || []);
           if (q.num) return `<fieldset class="q"><legend>${esc(q.q)}</legend><div class="numrow"><input type="number" inputmode="decimal" min="0" step="any" data-num="${q.id}" aria-label="${esc(q.q)}" value="${typeof sit.answers[q.id] === 'number' ? esc(sit.answers[q.id]) : ''}"><span>${esc(q.num)}</span>
             <button class="chip" type="button" data-q="${q.id}" data-v="dk" aria-pressed="${sit.answers[q.id] === 'dk'}">Not sure</button></div>${q.hint ? `<p class="note">${esc(q.hint)}</p>` : ''}</fieldset>`;
           return `<fieldset class="q"><legend>${esc(q.q)}${q.multi ? ' <small>Pick any</small>' : ''}</legend><div class="chipwrap">${q.opts.map(o =>
@@ -1926,6 +1943,7 @@ function openSituation(startAt) {
       const x = b.dataset.x;
       if (x === 'close') return dlg.close();
       keepNote(); await save();
+      if (x === 'jump') { const to = b.dataset.to; dlg.close(); return openJourney(to || (journeyState().finished ? 'done' : undefined)); }
       if (x === 'review') { dlg.close(); return openAdvisor('review'); }
       step = Math.max(0, Math.min(last, step + (x === 'back' ? -1 : 1)));
       paint();
@@ -1956,19 +1974,44 @@ function journeyCtx() {
 }
 
 /** Where the household stands in the first run: the screens that apply, how many are done, and the first that is not. */
+/**
+ * Whether a first-run screen has nothing left to ask. It goes by what the app knows, wherever it was told: an answer given under More,
+ * water or a power bank logged under Supplies, a household that has been changed from the starting one. Going through the screen
+ * in the first run settles it too. Deleted items still count, so a screen never comes back because something was used up.
+ */
+function screenKnown(st, c) {
+  const s = S.settings, seen = (s.journey || {}).seen || {}, a = c.answers, had = test => S.items.some(test);
+  if (st.kind === 'fact') return JN.answered(st, a);
+  if (seen[st.id]) return true;
+  if (st.id === 'who') return (C.num(s.adults) || 0) !== DEFAULT_SETTINGS.adults || C.peopleOf(s).kids > 0 || (C.num(s.dogs) || 0) + (C.num(s.cats) || 0) > 0;
+  if (st.id === 'water') return had(i => i.area === 'water');
+  if (st.id === 'cook') return [].concat(a.cooking || []).length > 0 && (had(i => i.area === 'fuel' && i.type === 'stove') || a.stove === 'yes' || a.stove === 'no');
+  if (st.id === 'light') return had(i => i.area === 'power' && i.type === 'light') && had(i => i.area === 'power' && i.type !== 'light');      // both halves: a light, and power for the phones
+  return false;
+}
 function journeyState() {
-  const c = journeyCtx(), j = S.settings.journey || {}, seen = j.seen || {};
-  const list = JN.route({ ...c, fresh: false });
-  const isDone = st => (st.kind === 'fact' ? JN.answered(st, c.answers) : st.kind === 'result' ? !!j.finished : !!seen[st.id]);
-  const steps = list.filter(st => st.kind !== 'result'), next = list.find(st => !isDone(st));
-  return { steps, done: steps.filter(isDone).length, next: next ? next.id : 'done', finished: !!j.finished };
+  const c = journeyCtx(), j = S.settings.journey || {};
+  const steps = JN.route({ ...c, fresh: false }).filter(st => st.kind !== 'result'), open = steps.filter(st => !screenKnown(st, c));
+  // Finished when the last screen was closed with Done, or when nothing is left to ask: knowing the home is what counts, not having clicked through.
+  return { steps, done: steps.length - open.length, next: open.length ? open[0].id : 'done', finished: !!j.finished || !open.length };
+}
+
+/**
+ * Once nothing is left to ask, the first run is recorded as finished. Level 10 then stays passed for good:
+ * a screen added to the first run in a later version, or an item deleted, never takes it away.
+ */
+function settleJourney() {
+  const s = S.settings, j = s.journey || {};
+  if (S.error || j.finished || !journeyState().finished) return false;
+  s.journey = { ...j, started: j.started || nowISO(), finished: nowISO(), seen: { ...(j.seen || {}) } };
+  return true;
 }
 
 /** The checks behind each level the app can check so far. Levels are measured at the Bare minimum, so a level means the same in every household. */
 function levelChecks() {
   const s = S.settings, a = (s.situation || {}).answers || {}, items = live(), js = journeyState();
   // The same yardstick in every home: Bare minimum, and never less per day than the app's own defaults. A household may plan for more than that, not less.
-  const bare = { ...s, posture: 'bare', ...Object.fromEntries(['kcalSurvival', 'proteinPerDay', 'drinkL', 'drinkHotL', 'washBareL', 'petWaterEach', 'flameMinPerDay', 'boilMinPerL', 'powerWhPerDay'].map(k => [k, Math.max(C.num(s[k]) ?? 0, DEFAULT_SETTINGS[k])])) };
+  const bare = { ...s, posture: 'bare', ...Object.fromEntries(['kcalSurvival', 'proteinPerDay', 'drinkL', 'drinkHotL', 'washBareL', 'petWaterEach', 'flameMinPerDay', 'boilMinPerL', 'phoneWh', 'otherWh'].map(k => [k, Math.max(C.num(s[k]) ?? 0, DEFAULT_SETTINGS[k])])) };
   const pets = (C.num(s.dogs) || 0) + (C.num(s.cats) || 0);
   // Level 20: dry taps for 3 days, power on. Only water that is in the home counts: no empty containers, no river or pool.
   const wp = WT.plan({ id: 'level-20', place: 'home', grid: true, tap: false, shops: true, days: 3 }, items.filter(i => i.area === 'water'), bare, { ...a, containersL: 0, tubL: 0, source: [] }, { pets, target: 3 });
@@ -2106,7 +2149,7 @@ function openLevels() {
   openDlg(() => {
     const v = levelNow();
     dlg.innerHTML = `<div class="dlg"><div class="dlg-head"><h2>Your level: ${v.score} of 100</h2><button class="btn small" type="button" data-x="close">Close</button></div>
-      <p class="note">Each level is something your household can get through, checked from what you have told the app and logged. Levels come in order, and are measured at the Bare minimum.</p>
+      <p class="note">Each level is something your household can get through, checked from what you have told the app and logged. Levels come in order. The 3-day levels are measured at the Bare minimum, the longer ones at Basic.</p>
       <ol class="ladder">${LVL.LEVELS.slice().reverse().map(L => { const st = L.n <= v.passed ? 'done' : v.next && L.n === v.next.n ? 'now' : 'later';
         return `<li class="lv-${st}"><span class="lv-n">${L.n}</span><div><b>${esc(L.name)}</b><span class="note">${esc(L.can)}</span>
           ${st === 'now' && v.checks ? `<ul class="checks">${v.checks.map(c => `<li class="${c.ok ? 'ok' : 'no'}"><b>${c.ok ? '✓' : '○'}</b><span>${esc(c.label)}${c.ok ? '' : `<small>${esc(c.step)}</small>`}</span>${c.ok || !c.act ? '' : `<button class="btn small" type="button" data-go="${esc(c.act)}">Do it</button>`}</li>`).join('')}</ul>` : ''}
@@ -2121,6 +2164,11 @@ function openLevels() {
   });
 }
 
+/**
+ * Opens the first run. With no screen named it resumes: it starts at the first screen that still has something to ask,
+ * and Next goes to the next such screen, so nothing already known is asked again. With a screen named it opens there;
+ * once the run is finished that is a single change, and its button closes.
+ */
 function openJourney(at) {
   const s = S.settings;
   const sit = s.situation = Object.assign({ answers: {}, notes: {}, kinds: {}, other: {} }, s.situation || {});
@@ -2131,6 +2179,8 @@ function openJourney(at) {
   const run = () => S.scenarios.map(scn => C.evaluate(scn, live(), s, today(), typeLabel));
   let id = at && JN.ROUTE.some(x => x.id === at) ? at : fresh ? 'start' : journeyState().next;
   let dirty = false, base = null, touched = false, pend = {}, other = '', busy = false;
+  const single = !!at && at !== 'done' && journeyState().finished;       // one change to a finished run
+  let ret = false;                                                        // came here from the summary: go back to it
   if (!s.journey) { jr().started = nowISO(); dirty = true; }
   const save = async () => { if (dirty) { dirty = false; await guard(saveSettings); } };
   const pets = () => (C.num(s.dogs) || 0) + (C.num(s.cats) || 0);
@@ -2226,7 +2276,11 @@ function openJourney(at) {
 
     light: st => {
       const items = live().filter(it => it.area === 'power').sort(byAge), keys = POWER_GEAR.map(g => g.key), others = items.filter(x => !keys.includes(x.kind));
-      return `<section class="jq"><h2>${esc(st.title)}</h2><p class="jwhy">${esc(st.why)}</p><p class="note">${esc(st.pick)}</p>
+      const phones = C.num(s.phones) ?? Math.round(C.peopleOf(s).adults), wh = C.powerFor({ ...s, posture: 'bare' });
+      return `<section class="jq"><h2>${esc(st.title)}</h2><p class="jwhy">${esc(st.why)}</p>
+        <div class="jrows">${stepRow('phones', 'Phones to keep charged', phones, 'the ones you would rely on')}</div>
+        <p class="jmeans">Counted as ${n0(wh)} Wh a day at the Bare minimum: half a charge for each phone on low-power mode, and a little for light. For 3 days that is ${n0(wh * 3)} Wh.</p>
+        <p class="note">${esc(st.pick)}</p>
         <div class="jopts multi">${POWER_GEAR.map(g => { const mine = items.filter(x => x.kind === g.key);
           return `<button class="jopt" type="button" data-add="power" data-kind="${g.key}" aria-pressed="${mine.length > 0}"><i></i><span>${esc(g.label)}</span></button>
             ${mine.map(it => gearRow(it, 'Charged and tried')).join('')}${mine.length ? `${mine.some(x => x.tested === false) ? `<p class="jmeans">${esc(st.untried)}</p>` : ''}${g.set.type === 'station' && mine.some(x => C.num(x.cap) === null) ? '<p class="jmeans">Its watt-hours are not known yet, so it adds no days. Open it under Supplies and type them in from its label.</p>' : ''}
@@ -2238,14 +2292,17 @@ function openJourney(at) {
       const a = sit.answers, unsure = todoModel().finds.filter(x => x.f.unknown).length;
       const items = live(), stoves = items.filter(it => it.area === 'fuel' && it.type === 'stove'), lights = items.filter(it => it.area === 'power' && it.type === 'light'), banks = items.filter(it => it.area === 'power' && it.type !== 'light');
       const t = C.totals(items), lab = (sid, q) => { const p = JN.ROUTE.find(x => x.id === sid), part = p.q === q ? p : p.follow; return [].concat(a[q] ?? []).map(v => (part.labels || {})[v] || (p.kitchen || {})[v] || '').filter(Boolean).join(', '); };
-      const rows = [['Household', whoText(s)], ['Home', [lab('home', 'homeType'), lab('home', 'floor')].filter(Boolean).join(', ')], ['Taps in a power cut', [lab('taps', 'tapInCut'), lab('taps', 'tapRun')].filter(Boolean).join(', ')],
-        ['Drinking water', `${n1(t.water)} L`], ['Kitchen', lab('cook', 'cooking')], ['Stoves', stoves.map(x => x.name).join(', ')], ['Fridge and freezer', [lab('fridge', 'fridgeDays'), lab('fridge', 'freezerFull')].filter(Boolean).join(', ')],
-        ['Light', lights.map(x => x.name).join(', ')], ['Phone power', banks.map(x => x.name).join(', ')]];
-      const left = (() => { const c = journeyCtx(), seen = (s.journey || {}).seen || {}; return route().filter(x => x.kind !== 'start' && x.kind !== 'result' && !(x.kind === 'fact' ? JN.answered(x, c.answers) : seen[x.id])); })();
+      // Each line names the screen that holds it, so a tap on the line opens that screen.
+      const rows = [['Household', whoText(s), 'who'], ['Home', [lab('home', 'homeType'), lab('home', 'floor')].filter(Boolean).join(', '), 'home'], ['Taps in a power cut', [lab('taps', 'tapInCut'), lab('taps', 'tapRun')].filter(Boolean).join(', '), 'taps'],
+        ['Drinking water', `${n1(t.water)} L`, 'water'], ['Kitchen', lab('cook', 'cooking'), 'cook'], ['Stoves', stoves.map(x => x.name).join(', ') || (a.stove === 'yes' ? 'A portable stove, not listed by name yet' : ''), 'cook'],
+        ...(route().some(x => x.id === 'flame') ? [['Where a flame is used', lab('flame', 'stoveWhere'), 'flame']] : []),
+        ['Fridge and freezer', [lab('fridge', 'fridgeDays'), lab('fridge', 'freezerFull')].filter(Boolean).join(', '), 'fridge'],
+        ['Light', lights.map(x => x.name).join(', '), 'light'], ['Phone power', banks.map(x => x.name).join(', '), 'light']];
+      const left = (() => { const c = journeyCtx(); return route().filter(x => x.kind !== 'start' && x.kind !== 'result' && !screenKnown(x, c)); })();
       if (left.length) return `<section class="jq"><h2>Almost there</h2><p class="jwhy">${plural(left.length, 'step')} still ${left.length === 1 ? 'needs' : 'need'} an answer before the app can give your level.</p>
         <div class="jopts">${left.map(x => `<button class="jopt" type="button" data-goto="${x.id}"><i></i><span>${esc(x.title)}</span></button>`).join('')}</div></section>`;
-      return `<section class="jq"><h2>${esc(st.title)}</h2><p class="jwhy">This is what the app now knows about your home. You can change any of it later under More.</p>
-        <dl class="jsum">${rows.map(r => `<div><dt>${esc(r[0])}</dt><dd>${r[1] ? esc(r[1]) : '<span class="note">nothing listed</span>'}</dd></div>`).join('')}</dl></section>
+      return `<section class="jq"><h2>${esc(st.title)}</h2><p class="jwhy">This is what the app now knows about your home. Tap a line to change it.</p>
+        <div class="jsum">${rows.map(r => `<button type="button" data-goto="${r[2]}" aria-label="${esc(r[0])}: change"><span class="k">${esc(r[0])}</span><span class="v">${r[1] ? esc(r[1]) : '<span class="note">nothing listed</span>'}</span><i aria-hidden="true">›</i></button>`).join('')}</div></section>
         ${(() => { const v = LVL.assess({ ...levelChecks(), 10: [{ id: 'run', ok: true }] }), todo = (v.checks || []).filter(c => !c.ok);
           const rk = LVL.rankOf(v.passed);
           return `<section class="jq"><h3>Your level</h3><div class="lvlsum"><b>${v.score}</b><span><span class="mono">of 100 · Rank ${rk.tag} ${esc(rk.name)}</span>
@@ -2264,11 +2321,13 @@ function openJourney(at) {
     dlg.innerHTML = `<div class="dlg journey" data-screen="${st.id}"><div class="dlg-head"><span class="jstep">${n >= 0 ? `Step ${n + 1} of ${steps.length}` : st.kind === 'result' ? 'Done' : 'Welcome'}</span><button class="btn small" type="button" data-x="close">${st.kind === 'start' ? 'Skip for now' : 'Close'}</button></div>
       ${n >= 0 ? `<div class="bar"><i style="width:${((n + (done ? 1 : 0.5)) / steps.length * 100).toFixed(0)}%"></i></div>` : ''}
       ${(screens[st.kind] || screens.fact)(st)}
-      ${st.kind === 'start' ? '' : `<div class="dlg-foot">${first ? '' : '<button class="btn small" type="button" data-x="back">Back</button>'}<button class="btn primary grow" type="button" data-x="${st.kind === 'result' ? 'finish' : 'next'}">${st.kind === 'result' ? (journeyState().done === journeyState().steps.length ? 'Done' : 'Finish later') : adding ? 'Add and continue' : done ? 'Next' : 'Skip for now'}</button></div>`}</div>`;
+      ${st.kind === 'start' ? '' : `<div class="dlg-foot">${first || ((ret || single) && st.kind !== 'result') ? '' : '<button class="btn small" type="button" data-x="back">Back</button>'}<button class="btn primary grow" type="button" data-x="${st.kind === 'result' ? 'finish' : 'next'}">${st.kind === 'result' ? (journeyState().done === journeyState().steps.length ? 'Done' : 'Finish later') : ret || single ? (adding ? 'Add' : ret ? 'Back to the summary' : 'Done') : adding ? 'Add and continue' : done ? 'Next' : 'Skip for now'}</button></div>`}</div>`;
     dlg.scrollTop = keep ? y : 0;
   };
   const go = to => { id = to; base = run(); touched = false; pend = {}; other = ''; paint(); };
   const step = d => { const list = route(), i = list.findIndex(x => x.id === id); return list[Math.max(0, Math.min(list.length - 1, i + d))].id; };
+  /** Where Next leads: the next screen that still has something to ask, and the summary when there is none. */
+  const onward = () => { const list = route(), i = list.findIndex(x => x.id === id), c = journeyCtx(), nx = list.slice(i + 1).find(x => x.kind !== 'result' && !screenKnown(x, c)); return nx ? nx.id : 'done'; };
 
   /** Adds what the water screen's counters hold, to the home's stock. */
   const addWater = async () => {
@@ -2298,11 +2357,12 @@ function openJourney(at) {
       const el = e.target.closest('[data-step],[data-q],[data-add],[data-used],[data-goto],[data-x]');
       if (!el) return;
       const d = el.dataset;
-      if (d.goto !== undefined) { await save(); return go(d.goto); }
+      if (d.goto !== undefined) { await save(); ret = id === 'done'; return go(d.goto); }
       if (d.step !== undefined) {                                     // a counter: people, pets, or bottles to add
         const by = Number(d.d), [kind, key] = d.step.split(':');
         if (kind === 'add') pend[key] = Math.max(0, (pend[key] || 0) + by);
         else if (kind === 'kid') { s.kids = Object.assign({}, s.kids); s.kids[key] = Math.max(0, (C.num(s.kids[key]) || 0) + by); dirty = true; }
+        else if (kind === 'phones') { s.phones = Math.max(0, (C.num(s.phones) ?? Math.round(C.peopleOf(s).adults)) + by); dirty = true; }
         else { s[kind] = Math.max(kind === 'adults' ? 1 : 0, (C.num(s[kind]) || 0) + by); dirty = true; }
         touched = true; return paint(true);
       }
@@ -2368,7 +2428,9 @@ function openJourney(at) {
         }
         await save(); busy = false;
         if (x === 'finish') { dlg.close(); if (S.view !== 'ready') location.hash = '#ready'; if ((s.journey || {}).finished) toast('Saved. Your level is on Ready.'); return; }
-        go(step(x === 'back' ? -1 : 1));
+        if (x === 'next' && ret) { ret = false; return go('done'); }
+        if (x === 'next' && single) return dlg.close();
+        go(x === 'back' ? step(-1) : onward());
       }
     };
   });
@@ -2639,7 +2701,7 @@ document.addEventListener('click', async e => {
       const url = SY.cleanUrl($('#y-url').value);
       if (!url) { toast('Enter the relay address, starting with https://'); break; }
       b.disabled = true;
-      if (await syncEnable(SY.makeCode(url), true)) toast('Syncing is on. Enter the code on your other devices.'); else toast(syncText());
+      if (await syncEnable(SY.makeCode(url), true, ($('#y-key').value || '').trim())) toast('Syncing is on. Enter the code on your other devices.'); else if (S.sync.code) toast(syncText());
       break;
     }
     case 'sync-stop':
@@ -2650,9 +2712,13 @@ document.addEventListener('click', async e => {
       const p = SY.parseCode(S.sync.code);
       if (!p) break;
       b.disabled = true;
-      try { const k = await SY.deriveKeys(p.secret); await SY.post(p.url, '/v1/wipe', { hh: k.hh, auth: k.auth }); }
-      catch (x) { toast(x && x.userMessage ? x.userMessage : 'Could not reach the relay.'); render(); break; }
-      if (await syncEnable(SY.makeCode(p.url), true)) toast('New code made. Enter it on your other devices.');
+      // The new household is started first and the old copy erased only once that worked, so a relay that asks for its password cannot leave you with neither.
+      const fresh = SY.makeCode(p.url), key = (await DB.get('meta', 'relayKey')) || '';
+      try {
+        const nk = await SY.deriveKeys(SY.parseCode(fresh).secret); await SY.post(p.url, '/v1/sync', { hh: nk.hh, auth: nk.auth, since: 0, create: true, ...(key ? { key } : {}), push: [] });
+        const k = await SY.deriveKeys(p.secret); await SY.post(p.url, '/v1/wipe', { hh: k.hh, auth: k.auth });
+      } catch (x) { toast(x && x.code === 'key' ? 'This relay now needs its password to make a new code. Stop syncing, then start again with the password.' : x && x.userMessage ? x.userMessage : 'Could not reach the relay.'); render(); break; }
+      if (await syncEnable(fresh, true, key)) toast('New code made. Enter it on your other devices.');
       break;
     }
     case 'area': S.f.area = b.dataset.v; render(); break;
@@ -2719,7 +2785,7 @@ main.addEventListener('submit', async e => {
     Object.assign(S.settings, {
       kcalSurvival: g('s-ksurv') || 1600, kcalStandard: g('s-kstd') || 2100, kcalActive: g('s-kact') || 2700, proteinPerDay: g('s-prot') ?? 0,
       drinkL: g('s-drink') ?? 3, drinkHotL: g('s-drinkhot') ?? 4, washBareL: g('s-wbare') ?? 2, washBasicL: g('s-wbasic') ?? 5, washComfortL: g('s-wcomf') ?? 12, reserveDays: g('s-reserve') ?? 1, waterAlertDays: g('s-walert') ?? 2,
-      petWaterEach: g('s-petw') ?? 0, flameMinPerDay: g('s-flame') ?? 0, powerWhPerDay: g('s-power') ?? 0, boilMinPerL: g('s-boil') ?? 4, noResupplyDays: Math.round(g('s-noshop') ?? 3),
+      petWaterEach: g('s-petw') ?? 0, flameMinPerDay: g('s-flame') ?? 0, phones: g('s-phones') === null ? null : Math.max(0, Math.round(g('s-phones'))), phoneWh: g('s-phonewh') ?? 18, otherWh: g('s-otherwh') ?? 10, boilMinPerL: g('s-boil') ?? 4, noResupplyDays: Math.round(g('s-noshop') ?? 3),
       oilCap: Math.min(0.95, (g('s-oil') ?? 0) / 100), sweetCap: Math.min(0.95, (g('s-sweet') ?? 0) / 100),
       eatFirstDays: Math.round(g('s-eat') ?? 90), soonDays: Math.round(g('s-soon') ?? 180), bagMaxG: g('s-bagg') ?? 500, bagMaxL: g('s-bagl') ?? 1.5, bagMinKcal100: g('s-bagk') ?? 300,
       proteinLimits: $('#s-protlim').checked, countExpired: $('#s-expired').checked,
@@ -2871,6 +2937,7 @@ async function start() {
     console.error(e);
     S.error = 'This browser would not open the app\'s storage. Private or incognito windows often block it. Open the app in a normal window.';
   }
+  if (settleJourney()) guard(saveSettings);
   route(); renderBanner();
   try { if (!S.error && S.view === 'ready' && journeyCtx().fresh && !sessionStorage.getItem('prep.noauto')) openJourney(); } catch (e) { /* the card on Ready still offers it */ }
   try { const from = sessionStorage.getItem('prep.updatedFrom'); if (from) { sessionStorage.removeItem('prep.updatedFrom'); if (from !== APP_VERSION) toast(`Updated to version ${APP_VERSION}.`); } } catch (e) { /* ignore */ }

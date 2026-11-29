@@ -26,7 +26,8 @@ export function context({ settings, locations, scenarioLines, note, today, plan 
     `Household: ${s.adults} adult(s) (anyone aged 10 or over)${KIDS.filter(k => ((s.kids || {})[k[0]] || 0) > 0).map(k => `, ${(s.kids || {})[k[0]]} × ${k[1].toLowerCase()}`).join('')}, ${s.dogs || 0} dog(s), ${s.cats || 0} cat(s). Children under 10 are counted as a share of an adult for water and food.`,
     `Their own planning figures, per adult a day, with how far they have chosen to cut back (${POSTURES.find(x => x[0] === postureOf(s))[1]}): ${postureOf(s) === 'bare' ? s.kcalSurvival : s.kcalStandard} kcal, ${s.proteinPerDay} g protein, ` +
       `${s.drinkL ?? 3} L of drinking water (${s.drinkHotL ?? 4} L with the power off or on the move), ${washLitres(s)} L of water for washing and cooking. ` +
-      `Washing water can be any clean water. At home, ${s.reserveDays ?? 1} day(s) of sealed drinking water per person is held back and not counted.`,
+      `Washing water can be any clean water. At home, ${s.reserveDays ?? 1} day(s) of sealed drinking water per person is held back and not counted. ` +
+      `Stored power is counted for ${s.phones ?? s.adults} phone(s) at ${s.phoneWh ?? 18} Wh each a day (half of that when they cut back to Bare minimum) plus ${s.otherWh ?? 10} Wh for light.`,
     `For a carried bag they want single items no heavier than ${s.bagMaxG ?? 500} g and water bottles no larger than ${s.bagMaxL ?? 1.5} L.`,
     p && p.store !== undefined && p.store !== null ? `Their home can hold at most ${p.store} L of stored drinking water. That is a hard limit.` : '',
     p ? `The app scores readiness as a level out of 100, on a ladder of ten steps. Their level is ${p.score}.${p.next ? ` They are working on level ${p.next}: ${p.nextName}` : ''}${p.mission ? ` Their next step there, in the app's words: ${p.mission}` : ''}` : '',

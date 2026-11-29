@@ -109,6 +109,15 @@ export function applyCaps(base, groups) {
   return { total, used };
 }
 
+/**
+ * Stored power used in a day, in Wh: a charge a day for each phone the household keeps going, half of that at Bare minimum
+ * (low-power mode, one phone kept for news and calls), and a little for light. With no count given, one phone for each adult.
+ */
+export function powerFor(s) {
+  const phones = Math.max(0, num(s.phones) ?? Math.round(W.peopleOf(s).adults));
+  return phones * (num(s.phoneWh) ?? 18) * (W.postureOf(s) === 'bare' ? 0.5 : 1) + (num(s.otherWh) ?? 10);
+}
+
 /** kcal per adult a day. Bare minimum eats the survival ration; Basic and Comfortable eat the standard one. */
 export function kcalFor(scn, s) {
   if (scn.ration === 'active') return num(s.kcalActive) || 0;
@@ -201,7 +210,9 @@ export function evaluate(scn, items, s, today, labelOf) {
   const wp = W.plan(scn, w, s, a, wo);
   if (wp.needed) {
     const wl = (key, label, days, perDay, extra) => Object.assign({ key, label, have: Number.isFinite(days) ? days * perDay : Infinity, unit: 'L', perDay, days }, extra || {});
-    const lines = [wl('water', 'Drinking water', wp.drinkDays, wp.D)];
+    // In the bags, what is short is the rest of the first day's water (short) and a way to treat water for the days after (treatShort).
+    const cr = wp.carry, bag = cr ? { short: Math.max(0, cr.day - cr.have), treatShort: wp.drinkDays >= target ? 0 : Math.max(0, cr.treatNeed - cr.treat) } : null;
+    const lines = [wl('water', 'Drinking water', wp.drinkDays, wp.D, bag)];
     if (wp.washCounted) lines.push(wl('wash', 'Washing water', wp.washDays, wp.W, { soft: true }));
     needs.push(need('water', 'Water', lines, target, { logged: w.length > 0 || wp.drinkDays > 0, info: wp }));
   }
@@ -226,9 +237,11 @@ export function evaluate(scn, items, s, today, labelOf) {
     const heatDays = heat.kitchen ? Infinity : heat.stove ? (flame > 0 ? cookFuel / flame : Infinity) : 0;
     let waterDays = Infinity;
     if (!away && wp.needed && wp.washCounted) {
-      // Bare minimum allows no cooking water. Above it, cooking shares the washing water, and a pool cannot stand in for that.
+      // At Bare minimum there is no washing water to cook with, so food is cooked with part of the drinking water: the water ends up
+      // in the food, and the survival figures for drinking count drinking and food together. So cooking lasts as long as drinking water does.
+      // Above Bare minimum, cooking shares the washing water, and a pool cannot stand in for that.
       const pool = [].concat(a.source || []).includes('pool');
-      waterDays = wp.posture === 'bare' ? 0 : pool ? W.plan(scn, w, s, { ...a, source: [].concat(a.source || []).filter(x => x !== 'pool') }, wo).washDays : wp.washDays;
+      waterDays = wp.posture === 'bare' ? wp.drinkDays : pool ? W.plan(scn, w, s, { ...a, source: [].concat(a.source || []).filter(x => x !== 'pool') }, wo).washDays : wp.washDays;
     }
     const cookDays = Math.min(heatDays, waterDays);
     const cookUsable = Number.isFinite(cookDays) ? Math.min(cook, cookDays * D) : cook;
@@ -252,7 +265,7 @@ export function evaluate(scn, items, s, today, labelOf) {
 
   if (!scn.grid || away) {
     const p = by('power').filter(it => !isGear(it));
-    needs.push(need('power', 'Power', [line('power', 'Stored power', stock(p), 'Wh', num(s.powerWhPerDay) || 0)], target, { logged: p.length > 0 }));
+    needs.push(need('power', 'Power', [line('power', 'Stored power', stock(p), 'Wh', powerFor(s))], target, { logged: p.length > 0 }));
   }
 
   if (!scn.shops || away) {
@@ -318,13 +331,14 @@ export function gaps(scenarios, items, s, today, labelOf) {
     for (const n of r.needs) {
       for (const l of n.lines) {
         if (l.essential === false || !(l.days < n.target)) continue;
-        const short = n.target * l.perDay - l.have, away = scn.place === 'away';
+        const short = l.short !== undefined ? l.short : n.target * l.perDay - l.have, away = scn.place === 'away';
         const key = n.id + ':' + l.key + (away ? '@away' : '');
         const g = out.get(key) || { key, line: n.id + ':' + l.key, need: n.id, needName: n.name, label: l.label, unit: l.unit, short: 0, perDay: 0, worst: '', scenarios: [], soonest: Infinity, soonestIn: '', soonestTarget: 0,
           logged: n.logged !== false, where: away ? 'away' : 'home', locations: [] };
         g.scenarios.push(scn.name);
         if (away) for (const loc of Array.isArray(scn.locations) ? scn.locations : []) if (!g.locations.includes(loc)) g.locations.push(loc);
         if (short > g.short) { g.short = short; g.worst = scn.name; g.perDay = l.perDay; }
+        if (l.treatShort > (g.treatShort || 0)) g.treatShort = l.treatShort;
         if (l.days < g.soonest) { g.soonest = l.days; g.soonestIn = scn.name; g.soonestTarget = n.target; }
         out.set(key, g);
       }

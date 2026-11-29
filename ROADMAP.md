@@ -16,17 +16,19 @@ The app has two modes. **Prep mode** is for getting and staying ready. **Live mo
 7. **Water by routes.** The app never asks for more stored water than the home can hold (3 days and the reserve unless set). Past that, To do offers the next route the household has not opened: containers to fill, a way to make water safe, a source nearby. Containers count when there is time to fill them.
 8. **The home screen is the level and one mission.** A dial shows the level out of 100 and the rank, three readouts show how long water, food and power would last if everything stopped today, and one mission card gives the next step with a briefing (why, steps, proof). To do leads with the missions of the level being worked on. Two looks: Prep season (full display) and SHTF (black and still, to spare the battery), which comes on by itself in Live mode and on a low battery where the browser reports it.
 9. **An audit of every screen and every figure.** Stove advice fits what burns (wood and charcoal never indoors). Bag gaps are a list of their own. Food is asked for in days. Each default has an entry under Where the figures come from that says what its source says. The level is measured with the defaults at least, and Ask Claude is told the level, the next step and the storage limit.
+10. **The first run resumes, and the six decisions from the audit.** A first-run screen is done when the app knows its answer, wherever it was told, so nothing is asked twice; the summary opens any line for a change; the longer list no longer repeats first-run questions. To do is sized by the level being worked on. Food that needs cooking counts at Bare minimum when there is fuel and drinking water. Levels of a week or more are measured at Basic. The bags carry one day of water, and a filter or tablets cover the rest. Power is counted for each phone, half as much at Bare minimum. The relay can ask for a password before it starts a new household.
 
 ## Next, in order
-10. **Pets.** Dogs by weight.
-11. **Events that change.** Stages (warning, event, recovery), "cannot go outside", haze with windows shut, one resupply rule for every need. Flood as the first staged scenario.
-12. **Leaving.** What the bags are for, what each adult can carry (water included: a litre is a kilogram), the vehicle's range and reserve, a destination. Live mode away from home.
-13. **Power in detail, and the rest.** Devices and their watts instead of a flat figure, the car and solar as sources, power banks not checked shown as unverified, dates checked against a scenario's length, triggers.
+11. **Pets.** Dogs by weight.
+12. **Events that change.** Stages (warning, event, recovery), "cannot go outside", haze with windows shut, one resupply rule for every need. Flood as the first staged scenario.
+13. **Leaving.** What the bags are for, what each adult can carry (water included: a litre is a kilogram), the vehicle's range and reserve, a destination. Live mode away from home.
+14. **Power in detail, and the rest.** Devices and their watts instead of a flat figure, the car and solar as sources, power banks not checked shown as unverified, dates checked against a scenario's length, triggers.
 
 ## Also wanted
 - **The level ladder, levels 40 to 100.** Each level opens its own short chapter of questions and lists: Ready to leave (bags, documents, a place to go), Cook and make water safe (fuel for each stove, treating water, a first test of each stove), A week at home, Informed and in touch, Two weeks, Proven (a drill), A month.
 - **Adaptive plans for food, cooking fuel and power**, the same way as water: routes by the household's state, real limits, and clever moves first (what the home already has, things that do two jobs, things that store flat).
-- To do sized by level: what it asks for follows the level being worked on (3 days first), not every scenario's full length at once.
+- The rest of the questions as a short chapter for each level, starting with level 40, and the long list retired.
+- A question in the first run about medicine and powered equipment that someone depends on.
 - The four surfaces: Coach, Kit, Command, Library.
 - Decided: a stove beside a wide-open window counts, with a warning (the CDC and Health Canada say never indoors; Singapore's product-safety office asks only for a well-ventilated place).
 - Live mode: daily use for food, fuel and power as well as water; Supplies tuned for using.

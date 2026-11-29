@@ -76,7 +76,10 @@ export const DEFAULT_SETTINGS = {
   // Water, in litres per person a day. Washing follows the posture: bare minimum, basic or comfortable.
   drinkL: 3, drinkHotL: 4, washBareL: 2, washBasicL: 5, washComfortL: 12, reserveDays: 1, waterAlertDays: 2, petWaterEach: 0.3,
   waterPerPerson: 4,          // the single figure used before water was split into drinking and washing; kept for older versions
-  flameMinPerDay: 30, boilMinPerL: 4, powerWhPerDay: 50,
+  flameMinPerDay: 30, boilMinPerL: 4,
+  // Power: counted for each phone, and less at Bare minimum. phones: null means one for each adult.
+  phones: null, phoneWh: 18, otherWh: 10,
+  powerWhPerDay: 50,          // the single figure used before power was counted by the phone; kept for older versions
   noResupplyDays: 3,           // shops that are open are still not counted on for this many days at the start of an event
   oilCap: 0.1, oilCategory: 'Oil & Fat', sweetCap: 0, sweetCategory: 'Honey & Sweeteners',
   eatFirstDays: 90, soonDays: 180, bagMaxG: 500, bagMaxL: 1.5, bagMinKcal100: 300, areas: ACTIVE.slice(), countExpired: true,
@@ -103,7 +106,7 @@ export const SOURCES = [
     why: 'Sphere gives 2.5 to 3 L a day for drinking and food as a survival need, more in a hot climate. A WHO technical note gives 3 to 4 L. The app uses 4 L when the power is off or you are on the move.',
     url: 'https://sphereprototype.conted.ox.ac.uk/standards/watersupply/accessAndWaterQuantity.html', from: 'Sphere standards' },
   { what: 'Washing and cooking water: 2, 5 or 12 litres per person a day',
-    why: 'Sphere gives 2 to 6 L for basic hygiene and 3 to 6 L for basic cooking. Bare minimum is the low end of hygiene alone, Basic the low ends of both, Comfortable the high ends of both. With drinking that makes 5, 8 and 15 L. Sphere’s minimum total is 7.5 L, so Bare minimum is for a few days only.',
+    why: 'Sphere gives 2 to 6 L for basic hygiene and 3 to 6 L for basic cooking. Bare minimum is the low end of hygiene alone, Basic the low ends of both, Comfortable the high ends of both. At Bare minimum, food is cooked with part of the drinking water: Sphere’s 2.5 to 3 L is for “drinking and food”, and a WHO note’s 7 L survival allowance includes preparing food. With drinking that makes 5, 8 and 15 L. Sphere’s minimum total is 7.5 L, so Bare minimum is for a few days only.',
     url: 'https://sphereprototype.conted.ox.ac.uk/standards/watersupply/accessAndWaterQuantity.html', from: 'Sphere standards' },
   { what: 'Water you fill yourself, replaced every 6 months',
     why: 'The CDC says to replace water you stored yourself every six months, and to keep it somewhere cool and out of direct sunlight. Sealed bottles keep to their printed date. Bottled water is used before treated water.',
@@ -171,9 +174,9 @@ export const SOURCES = [
   { what: 'No shopping for the first 3 days of an event',
     why: 'A working rule, not a published figure: open shops are busiest and emptiest at the start, so food, fuel and pet food are counted for those days even when shops are open. Set it to 0 to count on open shops from day one.',
     url: '', from: 'Working rule. Change it under Rations and rules.' },
-  { what: 'Power, 50 Wh a day; power bank Wh from mAh',
-    why: 'An estimate, not a published standard: two phone charges at roughly 15 to 20 Wh each plus a small light. Power bank energy is mAh × 3.7 V ÷ 1000, times 0.85 for conversion loss.',
-    url: '', from: 'Estimate. Change it to match your devices.' },
+  { what: 'Power: 18 Wh a day for each phone, half of that at Bare minimum, and 10 Wh for light',
+    why: 'An estimate, not a published standard. One full charge of a phone is about 15 to 19 Wh (a 4,000 to 5,000 mAh battery at 3.85 V). At Bare minimum the app counts half a charge a day: low-power mode, and one phone kept for news and calls. 10 Wh runs a small LED lantern for a few hours. Power bank energy is mAh × 3.7 V ÷ 1000, times 0.85 for conversion loss.',
+    url: '', from: 'Estimate. Change it under Rations and rules to match your devices.' },
   { what: 'Scenario lengths',
     why: 'Three days for a grab bag and two weeks at home follow common public-health advice. The other lengths are planning choices. Change them freely.',
     url: 'https://www.cdc.gov/water-emergency/about/how-to-create-and-store-an-emergency-water-supply.html', from: 'CDC' },

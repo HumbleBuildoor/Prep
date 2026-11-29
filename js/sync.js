@@ -59,6 +59,7 @@ export async function post(url, path, body) {
   let data = null;
   try { data = await res.json(); } catch (e) { /* not JSON */ }
   if (res.ok && data && data.ok) return data;
+  if (res.status === 401) throw new SyncError('key', 'This relay needs its password to start a new household. Enter it and try again.');
   if (res.status === 403) throw new SyncError('code', 'The relay did not accept this code.');
   if (res.status === 404) throw new SyncError('unknown', 'No household uses this code. Check it was copied in full.');
   if (res.status === 507) throw new SyncError('full', 'The relay has no room left for this household.');

@@ -58,7 +58,8 @@ export function washLitres(s, posture) {
  *            boil?: litres that can be boiled (Infinity on a hob that works, a number on a stove's fuel, 0 with no way to boil).
  *            Left out, it is Infinity when mains power is on and 0 otherwise. }
  *
- * Returns { needed, D, W, drinkDays, washDays, washCounted, stock, tap, hot, fill, posture, boiledL }.
+ * Returns { needed, D, W, drinkDays, washDays, washCounted, stock, tap, hot, fill, posture, boiledL, carry }.
+ * carry (away from home only): { day: litres for one day, have: litres carried, treat: litres the filter or tablets can treat, treatNeed }.
  * boiledL is the water boiled on limited fuel within the target days, so that fuel can be charged for it.
  * Days are Infinity when the water comes from something that does not run out.
  */
@@ -89,7 +90,11 @@ export function plan(scn, items, s, a, o) {
   if (!away) stock.reserve = Math.min(stock.sealed, Math.max(0, num(s.reserveDays) ?? 1) * people * drink);
 
   const needed = !(state === 'on' && tap.stopsAfter === null);
-  const out = { needed, D, W, drinkDays: Infinity, washDays: Infinity, washCounted: false, stock, tap, hot, posture, fill: null, boiledL: 0 };
+  // On the move, nobody carries three days of water: a litre weighs a kilogram. The bags carry the first day. For the days after,
+  // a filter or tablets in the bags make water found on the way safe, and that counts once a full first day is carried.
+  const carried = stock.sealed + stock.filled;
+  const out = { needed, D, W, drinkDays: Infinity, washDays: Infinity, washCounted: false, stock, tap, hot, posture, fill: null, boiledL: 0,
+    carry: away ? { day: D, have: carried, treat: stock.treat, treatNeed: Math.max(0, target - 1) * D } : null };
   if (!needed) return out;
 
   // Outside sources. A pool washes and nothing else. A river washes, and can be drunk once treated.
@@ -126,6 +131,7 @@ export function plan(scn, items, s, a, o) {
         const cap = hob ? Infinity : treat + boilLeft;
         let got = 0;
         if (now === 'unsafe') got = Math.min(need, cap);
+        else if (away) { if (carried >= D - 1e-9) got = Math.min(need, treat); }
         else {
           if (river) { got = Math.min(need, cap, carryLeft); carryLeft -= got; }
           const fromStock = Math.min(need - got, cap - got, wash);

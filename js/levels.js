@@ -4,16 +4,24 @@
 
 export const LEVELS = [
   { n: 10, name: 'Know your home', can: 'Say how the home behaves when water or power stops.' },
-  { n: 20, name: 'Water for 3 days', can: 'Drink for 3 days with dry taps, pets included.' },
-  { n: 30, name: 'Three days, power off', can: 'Eat, see and keep phones alive through a 3-day power cut.' },
-  { n: 40, name: 'Ready to leave', can: 'Be out of the door in minutes and manage 3 days away.' },
-  { n: 50, name: 'Cook and make water safe', can: 'Cook and treat water when the kitchen is dead.' },
-  { n: 60, name: 'A week at home', can: 'Last 7 days with water and power off.' },
-  { n: 70, name: 'Informed and in touch', can: 'Get news and find each other without mobile data.' },
-  { n: 80, name: 'Two weeks, everything off', can: 'Last 14 days with shops shut and nothing running.' },
-  { n: 90, name: 'Proven', can: 'Show that it works.' },
-  { n: 100, name: 'A month, and backup brains', can: 'Last 30 days and solve problems offline.' },
+  { n: 20, days: 3, name: 'Water for 3 days', can: 'Drink for 3 days with dry taps, pets included.' },
+  { n: 30, days: 3, name: 'Three days, power off', can: 'Eat, see and keep phones alive through a 3-day power cut.' },
+  { n: 40, days: 3, name: 'Ready to leave', can: 'Be out of the door in minutes and manage 3 days away.' },
+  { n: 50, days: 3, name: 'Cook and make water safe', can: 'Cook and treat water when the kitchen is dead.' },
+  { n: 60, days: 7, name: 'A week at home', can: 'Last 7 days with water and power off.' },
+  { n: 70, days: 7, name: 'Informed and in touch', can: 'Get news and find each other without mobile data.' },
+  { n: 80, days: 14, name: 'Two weeks, everything off', can: 'Last 14 days with shops shut and nothing running.' },
+  { n: 90, days: 14, name: 'Proven', can: 'Show that it works.' },
+  { n: 100, days: 30, name: 'A month, and backup brains', can: 'Last 30 days and solve problems offline.' },
 ];
+
+/**
+ * How a level is measured. The 3-day levels use the Bare minimum. From a week up they use Basic, because the Bare minimum
+ * (5 L of water and a deliberate shortfall of food) is a way to get through a few days, not a way to live for weeks.
+ */
+export const yardstick = L => { const d = (L && L.days) || 3; return { days: d, posture: d > 3 ? 'basic' : 'bare' }; };
+/** What To do plans for: the days of the level being worked on, so a household on a 3-day level is never asked for a month of supplies. */
+export const horizon = v => yardstick((v && v.next) || LEVELS[LEVELS.length - 1]);
 
 /**
  * checks: { 10: [{ id, label, ok, share?, step?, act? }], 20: [...] } for every level the app can check so far.

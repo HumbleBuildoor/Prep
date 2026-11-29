@@ -578,3 +578,8 @@ body.tac .lvl-rank { position: static; justify-content: flex-start; } body.tac .
 .lvlsum > span { display: flex; flex-direction: column; gap: 3px; min-width: 0; font-size: 16px; } .lvlsum .mono { color: var(--accent); }
 .lvlsum + .bar i { background: var(--accent); }
 details.fold2 > summary h2 { flex: 1 1 45%; } details.fold2 > summary .state { flex: 0 1 auto; min-width: 0; max-width: 55%; white-space: normal; text-align: right; overflow-wrap: anywhere; }
+
+/* the first-run summary: every line opens the screen that holds it */
+.jsum > button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 48px; padding: 9px 12px; border: 0; background: none; color: var(--ink); font-size: 15px; text-align: left; }
+.jsum > button + button { border-top: 1px solid var(--line); }
+.jsum .k { color: var(--muted); flex: none; } .jsum .v { flex: 1; text-align: right; font-weight: 600; min-width: 0; } .jsum i { flex: none; color: var(--accent); font-style: normal; font-size: 18px; }

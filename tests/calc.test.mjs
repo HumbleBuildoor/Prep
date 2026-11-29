@@ -80,7 +80,8 @@ test('power off at home: food that needs cooking counts only with a usable stove
   const r = C.evaluate(scn('all-off'), all, at(stove), TODAY);
   near(r.needs.find(n => n.id === 'food').lines[0].have, 3200 + 2 * 4200); // rice for the 2 days the fuel lasts, at 4,200 kcal a day
   near(r.needs.find(n => n.id === 'fuel').days, 2);
-  near(kcalOf(all, at(stove, 'bare')), 3200);                             // bare minimum allows no cooking water
+  near(kcalOf(all, at(stove, 'bare')), 3200 + 2 * 3200);                  // bare minimum: cooked with part of the drinking water, for the 2 days the fuel lasts, at 3,200 kcal a day
+  near(kcalOf([rice, tins, twoCans], at(stove, 'bare')), 3200);            // and with no water at all, nothing can be cooked
   near(kcalOf([rice, tins, twoCans, { ...drink, qty: 25 }], at(stove)), 3200);   // basic, but nothing to cook in: every litre is needed for drinking
   // a gas hob that lights without mains is a working kitchen: all the rice counts and stored fuel is not a need
   const gas = C.evaluate(scn('all-off'), [rice, tins, drink, wash], at({ cooking: ['cylinder'], hobNoMains: 'yes' }), TODAY);
@@ -219,7 +220,7 @@ test('gaps: the largest shortfall of each line across all scenarios', () => {
   // What is short in the bags is a gap of its own: water at home cannot close it.
   const bag = g.find(x => x.key === 'water:water@away');
   assert.equal(bag.where, 'away'); assert.equal(bag.line, 'water:water'); assert.deepEqual(bag.locations, ['Bag 1', 'Bag 2']); assert.deepEqual(bag.scenarios, ['Leave with the bags']);
-  near(bag.short, 3 * 8.9);
+  near(bag.short, 8.9); near(bag.treatShort, 2 * 8.9);                    // the bags carry the first day; a filter or tablets cover the other two
   assert.ok(g.findIndex(x => x.where === 'away') > g.findIndex(x => x.key === 'water:wash'));       // every gap at home comes before the bags
   const wash = g.find(x => x.key === 'water:wash');
   near(wash.short, 14 * 4); assert.equal(wash.label, 'Washing water');
@@ -722,4 +723,25 @@ test('audit: stove advice fits what burns, and Ask Claude is told the coach\'s p
   assert.match(text, /at most 36 L of stored drinking water/); assert.match(text, /Their level is 13\. They are working on level 20/); assert.match(text, /Add 17\.7 L\./);
   assert.doesNotMatch(ADV2.context({ settings: DEFAULT_SETTINGS, locations: ['Home'], scenarioLines: '-', note: '', today: TODAY }), /level is/);
   assert.match(ADV2.itemLines([{ area: 'fuel', type: 'stove', name: 'Iwatani', qty: 1, tested: false, location: 'Home' }], () => 'Stove'), /gear, not used up, not tried yet/);
+});
+
+test('bags: one day of water carried and a filter or tablets for the rest counts as covered', () => {
+  const bags = scn('bags'), inBag = o => Object.assign({ area: 'water', location: 'Bag 1' }, o);
+  const days = items => C.evaluate(bags, items, S, TODAY).needs.find(n => n.id === 'water').days;
+  const bottles = inBag({ type: 'drinking', qty: 6, cap: 1.5 }), filter = inBag({ type: 'treatment', qty: 1, cap: 1000 });     // 9 L against 8.9 L a day
+  near(days([bottles]), 9 / 8.9);                          // water alone lasts as long as it lasts
+  assert.ok(days([bottles, filter]) >= 3);                 // a full first day and a filter: the 3 days are covered
+  near(days([filter]), 0);                                 // a filter with no water carried covers nothing yet
+  near(days([inBag({ type: 'drinking', qty: 3, cap: 1.5 }), filter]), 4.5 / 8.9);      // under one day carried: the filter does not count yet
+  const g = C.gaps([bags], [bottles], S, TODAY).find(q => q.key === 'water:water@away');
+  near(g.short, 0); near(g.treatShort, 2 * 8.9);           // nothing more to carry, only the way to treat water is missing
+  assert.ok(!C.gaps([bags], [bottles, filter], S, TODAY).some(q => q.need === 'water'));
+  // water kept at home does not count for the bags, filter or not
+  near(days([{ area: 'water', type: 'drinking', qty: 40, cap: 1.5, location: 'Home' }, filter]), 0);
+});
+test('power is counted for each phone, and half as much at Bare minimum', () => {
+  near(C.powerFor({ ...S, posture: 'basic', phones: 2 }), 2 * 18 + 10);
+  near(C.powerFor({ ...S, posture: 'bare', phones: 2 }), 2 * 9 + 10);
+  near(C.powerFor({ ...S, posture: 'bare', phones: null, adults: 3 }), 3 * 9 + 10);     // no count given: one phone for each adult
+  near(C.powerFor({ ...S, posture: 'bare', phones: 0 }), 10);
 });

@@ -1,6 +1,8 @@
 // Prep relay: a Cloudflare Worker that passes encrypted changes between one household's devices.
 // It stores only scrambled text. The key never leaves the devices, so nothing here can be read by the host.
 // Needs one binding: a D1 database named DB. The tables are created on first use.
+// Optional: a secret named CREATE_KEY. When it is set, only someone who sends it can start a new household, so a stranger who
+// finds the relay's address cannot fill it up. Households that already exist carry on without it.
 
 const MAX_BODY = 200000;      // largest single encrypted record, in characters
 const MAX_PUSH = 200;         // records accepted in one request
@@ -48,6 +50,7 @@ export default {
     if (!row) {
       if (path === '/v1/wipe') return json(200, { ok: true });
       if (!q.create) return json(404, { error: 'unknown household' });
+      if (env.CREATE_KEY && q.key !== env.CREATE_KEY) return json(401, { error: 'create key needed' });
       await db.prepare('INSERT OR IGNORE INTO households (hh, auth, created) VALUES (?, ?, ?)').bind(hh, hash, Date.now()).run();
     }
 
