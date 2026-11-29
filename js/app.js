@@ -12,7 +12,7 @@ import * as WT from './water.js';
 import * as LV from './live.js';
 import * as JN from './journey.js';
 
-const APP_VERSION = '1.20.0';
+const APP_VERSION = '1.20.1';
 const MAX_PHOTOS = 3;
 
 // ---------- small helpers ----------

@@ -1,6 +1,8 @@
 // Reads a pack's label from photos with the Claude API, using the owner's own API key.
 // The key and the photos go straight from this device to api.anthropic.com and nowhere else.
 // Docs: https://platform.claude.com/docs/en/build-with-claude/vision
+//       https://platform.claude.com/docs/en/build-with-claude/thinking
+//       https://platform.claude.com/docs/en/build-with-claude/effort
 //       https://platform.claude.com/docs/en/manage-claude/authentication#browser-based-applications
 
 import { num } from './calc.js';
@@ -122,6 +124,26 @@ async function call(apiKey, body) {
   }
 }
 
+// The current models think before they answer, and that thinking counts toward max_tokens. A small limit can run out
+// before a single word of the answer is written, which the app could only report as an answer cut short. So the limit
+// leaves room for both, and the effort is set to medium (some models default to high) to keep these routine jobs quick.
+const ROOM = 16000;
+
+/** One request with room to think. If the room still runs out, it is asked once more with less thinking. */
+async function ask(apiKey, body) {
+  let effortOk = true;
+  const send = effort => call(apiKey, { ...body, max_tokens: ROOM, ...(effort && effortOk ? { output_config: { effort } } : {}) });
+  let data;
+  try { data = await send('medium'); } catch (e) {
+    if (!(e instanceof ReadError) || e.code !== 'request') throw e;
+    effortOk = false; data = await send(null);                          // a model that does not take an effort setting
+  }
+  if (data.stop_reason === 'max_tokens' && effortOk) {
+    try { data = await send('low'); } catch (e) { if (!(e instanceof ReadError) || e.code !== 'request') throw e; }   // keep the first answer, cut short as it is
+  }
+  return data;
+}
+
 /**
  * Sends up to three photos and returns the fields that could be read.
  * area: the area the person already chose, or null to let Claude suggest one.
@@ -132,7 +154,7 @@ export async function readLabel({ apiKey, model, blobs, area, categories, types,
     content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: await blobToBase64(b) } });
   }
   content.push({ type: 'text', text: buildPrompt(area, categories, types, areas) });   // images first, then the question
-  const data = await call(apiKey, { model, max_tokens: 4096, messages: [{ role: 'user', content }] });
+  const data = await ask(apiKey, { model, messages: [{ role: 'user', content }] });
   const text = (Array.isArray(data.content) ? data.content : []).filter(b => b && b.type === 'text').map(b => b.text).join('\n');
   const json = extractJson(text);
   if (!json || typeof json !== 'object') {
@@ -145,14 +167,14 @@ export async function readLabel({ apiKey, model, blobs, area, categories, types,
 
 /** Asks a text-only question and returns the JSON object in the answer. Sends no photos. */
 export async function askJson({ apiKey, model, system, prompt }) {
-  const data = await call(apiKey, { model, max_tokens: 4096, system, messages: [{ role: 'user', content: prompt }] });
+  const data = await ask(apiKey, { model, system, messages: [{ role: 'user', content: prompt }] });
   const text = (Array.isArray(data.content) ? data.content : []).filter(b => b && b.type === 'text').map(b => b.text).join('\n');
   const json = extractJson(text);
   if (!json || typeof json !== 'object') throw new ReadError('parse', data.stop_reason === 'max_tokens' ? 'The answer was cut short. Try again.' : 'The answer could not be read. Try again.');
   return json;
 }
 
-/** Makes the smallest possible request to confirm that the key and model work. */
+/** Makes the smallest possible request to confirm that the key and model work. Its answer is not read: a reply cut off while thinking still proves both. */
 export async function testKey(apiKey, model) {
   await call(apiKey, { model, max_tokens: 64, messages: [{ role: 'user', content: 'Reply with the single word OK.' }] });
   return true;
