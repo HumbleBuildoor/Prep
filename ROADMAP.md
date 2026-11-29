@@ -24,11 +24,13 @@ The app has two modes. **Prep mode** is for getting and staying ready. **Live mo
 
 15. **A level for every place, and Gear as a tab.** Each location is a place with a kind: at home, a grab bag, a vehicle or a second place. The kind decides what it is measured against. Each bag is measured on its own, for an equal share of the household, so whoever carries it can manage alone. A vehicle is asked for fuel kept above half and a kit in the car (Ready.gov's list, without the pieces for snow and ice). A second place is asked for a way to get there and 3 days of water kept there, and its stock is no longer counted at home. A vehicle and a second place never hold the rank back: their missions are side missions. The pets have a level of their own. Places are set and added on one screen of pictures. Gear has its own tab, with a tally at its head, and the log is opened from More.
 
+16. **Boards for water, food and power.** Each of the three has a board at its head on Supplies: the amount, how long it lasts at home, a bar split by place, and a tap on a place to see only what is kept there.
+
 ## Next, in order
-16. **Pets.** Dogs by weight.
-17. **Events that change.** Stages (warning, event, recovery), "cannot go outside", haze with windows shut, one resupply rule for every need. Flood as the first staged scenario.
-18. **Leaving.** What the bags are for, what each adult can carry (water included: a litre is a kilogram), the vehicle's range and reserve, a destination. Live mode away from home.
-19. **Power in detail, and the rest.** Devices and their watts instead of a flat figure, the car and solar as sources, power banks not checked shown as unverified, dates checked against a scenario's length, triggers.
+17. **Pets.** Dogs by weight.
+18. **Events that change.** Stages (warning, event, recovery), "cannot go outside", haze with windows shut, one resupply rule for every need. Flood as the first staged scenario.
+19. **Leaving.** What the bags are for, what each adult can carry (water included: a litre is a kilogram), the vehicle's range and reserve, a destination. Live mode away from home.
+20. **Power in detail, and the rest.** Devices and their watts instead of a flat figure, the car and solar as sources, power banks not checked shown as unverified, dates checked against a scenario's length, triggers.
 
 ## Also wanted
 - **The level ladder, levels 50 to 100.** Each level opens its own short chapter of questions and lists: Cook and make water safe (fuel for each stove, treating water, a first test of each stove), A week at home, Informed and in touch, Two weeks, Proven (a drill), A month.
@@ -37,7 +39,7 @@ The app has two modes. **Prep mode** is for getting and staying ready. **Live mo
 - **Adaptive plans for food, cooking fuel and power**, the same way as water: routes by the household's state, real limits, and clever moves first (what the home already has, things that do two jobs, things that store flat).
 - The rest of the questions as a short chapter for each level, and the long list retired.
 - **Pictures before words, across the rest of the app.** To do rows, briefings, the ladders, Supplies, Live mode and More, in the style of the home screen.
-- **A board for water, food and power**, like the Gear board: the amount and the days at the top, a bar split by place, a toggle between places, then the items.
+- **More than one measure of readiness.** Rank counts time for now. Safety, comfort and proof (gear tried, a drill done) join it once the app has features that can measure them properly.
 - **Manuals for the exact gear.** With a brand and model, the app finds the maker's manual and keeps a short field card of it on the device: how to use it, its limits, its safety warnings, how to fix it. Advice in an event is then drawn from the gear really at hand.
 - **What to get for each gap**: what to look for first, then products that meet it.
 - **More rungs for each place, and more things with a level.** The vehicle's range and reserve; food, light and power at a second place, after a short set of questions about it; a bag sized to who carries it. An operator level for each person once training and drills exist. Leaving by terrain: one core that every bag shares, and add-ons for the terrain a household would really enter, the city first.

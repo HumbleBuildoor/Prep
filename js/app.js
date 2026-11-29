@@ -14,7 +14,7 @@ import * as JN from './journey.js';
 import * as LVL from './levels.js';
 import * as GEAR from './gear.js';
 
-const APP_VERSION = '1.30.0';
+const APP_VERSION = '1.31.0';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -567,15 +567,39 @@ function viewGear() {
       || `<p class="empty">${b.all ? 'No gear is kept here.' : 'No gear is logged yet. The sweep takes it one area at a time: tap what you own.'}</p>`}`;
 }
 
+/**
+ * The board at the head of Water, Food and Power: how much there is, how long it would last at home if everything stopped, and where
+ * it is kept. A tap on a place shows only what is there. The days are for the whole home, so they show only with every place in view.
+ */
+function supplyBoard(area) {
+  const s = S.settings, all = live().filter(it => uiArea(it.area) === area), loc = s.locations.includes(S.f.loc) ? S.f.loc : '';
+  const amt = its => { const t = C.totals(its); return area === 'water' ? t.water : area === 'food' ? t.kcal : t.power; };
+  const unit = area === 'water' ? 'L' : area === 'food' ? 'kcal' : 'Wh', said = area === 'water' ? 'litres of drinking water' : area === 'food' ? 'kcal of food' : 'Wh of stored power';
+  const mine = loc ? all.filter(it => it.location === loc) : all, t = C.totals(mine), n = amt(mine), fmt = v => (area === 'water' ? n1(v) : n0(v));
+  const by = s.locations.map(l => ({ l, n: all.filter(it => it.location === l).length, a: amt(all.filter(it => it.location === l)) })).filter(x => x.n);
+  const d = (stopDays().find(x => x.id === area) || {}).days, days = d === null || d === undefined ? '–' : d >= 30 ? '30+' : fmtDays(d);
+  const lights = mine.filter(it => it.area === 'power' && it.type === 'light').length;
+  const side = area === 'water' ? [['Washing', n1(t.wash), 'L'], ['Can treat', n0(t.treat), 'L']] : area === 'food' ? [['Protein', n0(t.protein), 'g'], ['Packs', String(mine.length), '']] : [['Burn time', n0(t.fuel), 'min'], ['Lights', String(lights), '']];
+  const sum = by.reduce((x, y) => x + y.a, 0);
+  return `<div class="ghero sboard" role="img" aria-label="${fmt(n)} ${said}${loc ? ` in ${esc(loc)}` : `. Lasts ${days === '–' ? 'an unknown number of' : days} days at home if everything stopped, at the Bare minimum`}. ${side.map(x => `${x[0]}: ${x[1]} ${x[2]}`.trim()).join('. ')}.">
+      <div class="gh-n"><b>${fmt(n)}</b><span class="mono">${unit}${loc ? ` · ${esc(loc)}` : ''}</span></div>
+      <div class="gh-m">${loc ? '' : `<div class="gm"><span class="mono">Lasts</span><span class="bar"><i style="width:${d ? Math.round(Math.min(1, d / 14) * 100) : 0}%"></i></span><b>${days} d</b></div>`}
+        ${side.map(x => `<div class="gm"><span class="mono">${x[0]}</span><span></span><b>${x[1]}${x[2] ? ' ' + x[2] : ''}</b></div>`).join('')}</div></div>
+    ${by.length > 1 && sum > 0 ? `<span class="locbar" aria-hidden="true">${by.filter(x => x.a > 0).map((x, i) => `<i class="lb${i % 4}${loc && loc !== x.l ? ' dim' : ''}" style="flex:${x.a}"></i>`).join('')}</span>` : ''}
+    ${by.length ? `<div class="chiprow" role="group" aria-label="Where it is kept"><button class="chip" data-act="sloc" data-v="" aria-pressed="${!loc}">All<b>${all.length}</b></button>${by.map(x => `<button class="chip" data-act="sloc" data-v="${esc(x.l)}" aria-pressed="${loc === x.l}">${esc(x.l)}<b>${x.n}</b></button>`).join('')}</div>` : ''}`;
+}
+
 function viewSupplies() {
   // Gear has a tab of its own: what matters there is what the household can do and where each piece is, not dates and amounts.
   if (S.f.area === 'kit') S.f.area = '';
   const f = S.f, s = S.settings, list = filtered(), total = live().filter(it => it.area !== 'kit').length;
   const chip = (id, label) => `<button class="chip" data-act="area" data-v="${id}" aria-pressed="${f.area === id}">${id ? areaIcon(id) : ''}${esc(label)}</button>`;
-  const active = (f.loc ? 1 : 0) + (f.st ? 1 : 0) + (f.sort && f.sort !== 'due' ? 1 : 0), open = f.open || active > 0;
+  const board = ['water', 'food', 'power'].includes(f.area);      // on a board the place is chosen by its chips, so it does not open the filters
+  const active = (f.loc && !board ? 1 : 0) + (f.st ? 1 : 0) + (f.sort && f.sort !== 'due' ? 1 : 0), open = f.open || active > 0;
   return `<div class="searchrow"><input type="search" id="f-q" data-f="q" placeholder="Search ${total} items" value="${esc(f.q)}" aria-label="Search">
       <button class="btn icon${active ? ' on' : ''}" data-act="filters" aria-expanded="${open}" aria-label="Filters and sorting">${svg(FILTER)}${active ? `<b>${active}</b>` : ''}</button></div>
     <div class="chiprow" role="group" aria-label="Area">${chip('', 'All')}${UI_AREAS.filter(a => a.id !== 'kit').map(a => chip(a.id, a.short)).join('')}</div>
+    ${['water', 'food', 'power'].includes(f.area) ? supplyBoard(f.area) : ''}
     <div class="filters"${open ? '' : ' hidden'}>
       <select id="f-loc" data-f="loc" aria-label="Location">${opt('', 'All locations', f.loc)}${s.locations.map(l => opt(l, l, f.loc)).join('')}</select>
       <select id="f-st" data-f="st" aria-label="Status">${opt('', 'Any status', f.st)}${opt('expired', 'Past date or check overdue', f.st)}${opt('eatfirst', 'Use first', f.st)}${opt('soon', 'Soon', f.st)}${opt('nodate', 'No date', f.st)}${opt('low', 'Low or out', f.st)}${opt('draft', 'Needs details', f.st)}${opt('uncounted', 'Quantity not counted', f.st)}${opt('estimate', 'Nutrition is an estimate', f.st)}${opt('notlabel', 'Nutrition not from the label', f.st)}</select>
@@ -3201,6 +3225,7 @@ document.addEventListener('click', async e => {
     case 'thing': openThing(b.dataset.v); break;
     case 'places': openPlaces(); break;
     case 'gloc': S.f.gloc = b.dataset.v; render(); break;
+    case 'sloc': S.f.loc = b.dataset.v; render(); break;
     case 'gearstep': openJourney('g-' + b.dataset.v, { chapter: 45 }); break;
     case 'chapter': openJourney(undefined, { chapter: Number(b.dataset.v) }); break;
     case 'mission': openMission(b.dataset.k); break;
