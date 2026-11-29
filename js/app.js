@@ -10,8 +10,9 @@ import * as SIT from './situation.js';
 import * as TD from './todo.js';
 import * as WT from './water.js';
 import * as LV from './live.js';
+import * as JN from './journey.js';
 
-const APP_VERSION = '1.19.1';
+const APP_VERSION = '1.20.0';
 const MAX_PHOTOS = 3;
 
 // ---------- small helpers ----------
@@ -449,6 +450,7 @@ function viewReady() {
         <div class="hero-line">${weak ? `Weakest: <b>${esc(weak.scn.name)}</b>, ${weak.v.days === null ? esc(weak.v.limit.toLowerCase()) : `${fmtDays(weak.v.days)} of ${plural(weak.v.of, 'day')}`}` : 'Everything you have logged covers every scenario.'}</div>
         <div class="hero-sub">${esc(hh)}</div></div></section>`;
   if (items.length) h += '<button class="livelink" data-act="live-go">Something is happening now<small>Start Live mode</small></button>';
+  h += `<button class="livelink jlink" data-act="journey">New: guided questions<small>Try ${JN.STEPS.length} sample screens</small></button>`;
   const m = todoModel(), nx = TD.next([m.gaps, m.now, m.finds, m.flags], 3), count = m.gaps.length + m.now.length + m.finds.length + m.flags.length;
   if (nx.length && items.length) {
     h += `<div class="card nextcard"><div class="askrow"><h2>Next</h2>${count > nx.length ? `<a class="state" href="#todo">All ${count} to do</a>` : ''}</div><ul class="rows">${nx.map(x => todoRow(x)).join('')}</ul></div>`;
@@ -870,6 +872,7 @@ function viewMore() {
     fold('situation', 'Your household and situation', (() => { const p = SIT.progress((s.situation || {}).answers, (s.situation || {}).other); return `${esc(hh)} · ${p.done} of ${p.total}`; })(), `
       <div class="actions start"><button class="btn small" data-act="situation" data-v="people">Change who is in the household</button></div>
       <p class="note">Tap-through questions about your home, water, vehicle, bags, other places and plan. The answers flag gaps your supplies cannot show, and Ask Claude uses them. No addresses.</p>
+      <div class="actions start"><button class="btn small" data-act="journey">Try the guided version (${JN.STEPS.length} sample screens)</button></div>
       <div class="actions start"><button class="btn primary small" data-act="situation">${SIT.progress((s.situation || {}).answers, (s.situation || {}).other).done ? 'Continue the questions' : 'Answer the questions'}</button>
         ${SIT.flags((s.situation || {}).answers).length ? `<button class="btn small" data-act="situation" data-v="end">See what it flags (${SIT.flags((s.situation || {}).answers).length})</button>` : ''}</div>`) +
 
@@ -1871,6 +1874,99 @@ function openSituation(startAt) {
   });
 }
 
+// ---------- guided questions ----------
+// One question to a screen: why it matters, a drawing, big answers, what the answer means, and what it changed.
+// The answers land in the same place as the questionnaire's, so the rest of the app does not care which was used.
+function openJourney(at) {
+  const s = S.settings;
+  const sit = s.situation = Object.assign({ answers: {}, notes: {}, kinds: {}, other: {} }, s.situation || {});
+  const qOf = id => SIT.SECTIONS.flatMap(x => x.qs).find(q => q.id === id);
+  const N = JN.STEPS.length;
+  let i = Math.max(0, Math.min(N, at || 0)), dirty = false, before = JSON.stringify(sit.answers);
+  const save = async () => { if (dirty) { dirty = false; await guard(saveSettings); } };
+  const run = answers => S.scenarios.map(scn => C.evaluate(scn, live(), { ...s, situation: { ...sit, answers } }, today(), typeLabel));
+  const state = n => (!n.logged ? `${n.name}: nothing logged yet` : n.days === Infinity ? `${n.name} does not run out` : `${n.name} lasts ${plural(fmtDays(n.days), 'day')}`);
+  const short = n => (!n.logged ? 'nothing logged' : n.days === Infinity ? 'did not run out' : plural(fmtDays(n.days), 'day'));
+
+  // What the answers on this screen did, need by need, against how things stood when the screen opened.
+  const effect = () => {
+    if (JSON.stringify(sit.answers) === before) return '';
+    const was = run(JSON.parse(before)), now = run(sit.answers), lines = [];
+    S.scenarios.forEach((scn, k) => {
+      const a = new Map(was[k].needs.map(n => [n.id, n])), b = new Map(now[k].needs.map(n => [n.id, n]));
+      for (const [id, n] of b) {
+        const o = a.get(id), need = `You need ${plural(n.target, 'day')}.`;
+        if (!o) lines.push([scn.name, state(n), `Not counted before. ${need}`]);
+        else if (state(o) !== state(n)) lines.push([scn.name, state(n), `Was ${short(o)}. ${need}`]);
+      }
+      for (const [id, o] of a) if (!b.has(id)) lines.push([scn.name, `No stored ${o.name.toLowerCase()} needed`, `Was ${short(o)}.`]);
+    });
+    return `<div class="jeffect"><b>What this changed</b>${lines.length
+      ? `<ul>${lines.slice(0, 4).map(l => `<li><span>${esc(l[0])}</span><b>${esc(l[1])}</b><small>${esc(l[2])}</small></li>`).join('')}</ul>${lines.length > 4 ? `<p class="note">And ${lines.length - 4} more in your other scenarios.</p>` : ''}`
+      : '<p class="note">Your days stay the same. The app had already assumed this, or nothing you have logged depends on it yet.</p>'}</div>`;
+  };
+
+  const part = (p, k) => {
+    const q = qOf(p.q), cur = [].concat(sit.answers[q.id] ?? []);
+    return `<section class="jq">${k ? `<h3>${esc(p.title)}</h3>` : `<h2>${esc(p.title)}</h2>`}
+      ${p.why ? `<p class="jwhy">${esc(p.why)}</p>` : ''}${p.pick ? `<p class="note">${esc(p.pick)}</p>` : ''}
+      <div class="jopts${q.multi ? ' multi' : ''}">${q.opts.map(o => { const on = cur.includes(o[0]); return `<button class="jopt" type="button" data-q="${q.id}" data-v="${o[0]}" aria-pressed="${on}"><i></i><span>${esc(p.labels[o[0]] || o[1])}</span></button>
+        ${on && p.means[o[0]] ? `<p class="jmeans">${esc(p.means[o[0]])}</p>` : ''}`; }).join('')}</div>
+      ${p.how ? `<p class="note">${esc(p.how)}</p>` : ''}</section>`;
+  };
+
+  const paint = keep => {
+    const y = dlg.scrollTop;
+    if (i >= N) {
+      const lines = JN.STEPS.flatMap(st => JN.parts(st, sit.answers)).map(p => { const q = qOf(p.q), cur = [].concat(sit.answers[q.id] ?? []);
+        return `<li>${esc(p.title)} <b>${cur.length ? esc(cur.map(v => p.labels[v] || v).join(', ')) : 'not answered'}</b></li>`; });
+      dlg.innerHTML = `<div class="dlg journey"><div class="dlg-head"><h2>That is the sample</h2><button class="btn small" type="button" data-x="close">Close</button></div>
+        <p>These are ${N} of about 12 screens. Your answers are saved and already count in every scenario.</p>
+        <ul class="plain jsum">${lines.join('')}</ul>
+        <p class="note">Anything answered “Not sure yet” is now a job under To do. This is a sample: the other screens get built the same way once these three read right.</p>
+        <div class="dlg-foot"><button class="btn small" type="button" data-x="back">Back</button><button class="btn primary grow" type="button" data-x="close">Done</button></div></div>`;
+      dlg.scrollTop = 0; return;
+    }
+    const step = JN.STEPS[i], done = JN.answered(step, sit.answers);
+    dlg.innerHTML = `<div class="dlg journey"><div class="dlg-head"><span class="jstep">Question ${i + 1} of ${N}</span><button class="btn small" type="button" data-x="close">Close</button></div>
+      <div class="bar"><i style="width:${((i + (done ? 1 : 0.5)) / N * 100).toFixed(0)}%"></i></div>
+      <div class="jartbox">${JN.ART[step.art] || ''}</div>
+      ${JN.parts(step, sit.answers).map(part).join('')}
+      ${effect()}
+      <div class="dlg-foot">${i ? '<button class="btn small" type="button" data-x="back">Back</button>' : ''}<button class="btn primary grow" type="button" data-x="next">${done ? 'Next' : 'Skip for now'}</button></div></div>`;
+    dlg.scrollTop = keep ? y : 0;
+  };
+
+  openDlg(() => {
+    dlgCleanup = () => { save().then(() => { if (S.view !== 'log') render(); }); };
+    paint();
+    dlg.onclick = async e => {
+      const c = e.target.closest('[data-q]');
+      if (c) {
+        const q = qOf(c.dataset.q), v = c.dataset.v, lone = ['none', 'no', 'dk', 'na'];
+        let cur = [].concat(sit.answers[q.id] ?? []);
+        if (!q.multi) cur = cur.includes(v) ? [] : [v];
+        else if (cur.includes(v)) cur = cur.filter(x => x !== v);
+        else cur = lone.includes(v) ? [v] : cur.filter(x => !lone.includes(x)).concat(v);
+        if (cur.length) sit.answers[q.id] = q.multi ? cur : cur[0]; else delete sit.answers[q.id];
+        dirty = true; paint(true);
+        // Bring what the answer led to into view: a follow-up question if one is still open, otherwise what it changed.
+        const open = [...dlg.querySelectorAll('.jq')].find(x => !x.querySelector('[aria-pressed="true"]'));
+        const show = open && open !== c.closest('.jq') ? open : JN.answered(JN.STEPS[i], sit.answers) ? dlg.querySelector('.jeffect') : null;
+        if (show && show.scrollIntoView) show.scrollIntoView({ block: show === open ? 'start' : 'end', behavior: 'smooth' });
+        return;
+      }
+      const b = e.target.closest('[data-x]');
+      if (!b) return;
+      if (b.dataset.x === 'close') return dlg.close();
+      await save();
+      i = Math.max(0, Math.min(N, i + (b.dataset.x === 'back' ? -1 : 1)));
+      before = JSON.stringify(sit.answers);
+      paint();
+    };
+  });
+}
+
 // ---------- ask Claude: where things should go, and a review ----------
 async function applyMoves(moves) {
   let done = 0;
@@ -2055,7 +2151,7 @@ document.addEventListener('click', async e => {
       if (!x) break;
       if (x.kind === 'gap') { if (x.g.key === 'water:wash') openItem(null, { area: 'water', type: 'washing' }); else openItem(null, null, x.g.need); }
       else if (x.f.item) openItem(null, x.f.item);
-      else openSituation(x.f.step);
+      else { const qid = x.f.qid || (x.key.startsWith('flag:') ? x.key.split(':')[1] : ''), at = JN.stepOf(qid); if (at >= 0) openJourney(at); else openSituation(x.f.step); }
       break;
     }
     case 'todo-later': {
@@ -2066,6 +2162,7 @@ document.addEventListener('click', async e => {
       break;
     }
     case 'todo-back': await todoOff(b.dataset.k, ''); break;
+    case 'journey': openJourney(Number(b.dataset.v) || 0); break;
     case 'live-go': {
       const home = S.scenarios.filter(x => x.place !== 'away');
       const v = await choose('What is happening? Pick the closest. You can change what is working once it has started.', home.map(x => [x.id, x.name]).concat([['other', 'Something else']]));
@@ -2307,21 +2404,39 @@ function offerDirect() {
   UP.force = true; renderBanner();
 }
 
-/** The direct way: fetch the new files past every cache, drop the old offline copy, and start again. Data is not touched. */
+const refetch = list => Promise.all(list.map(u => fetch(u, { cache: 'reload' }).catch(() => null)));
+
+/**
+ * The direct way: drop the old offline copy, fetch the new files past every cache, and start again. Data is not touched.
+ * While the old offline copy still answers for this page, nothing fetched here reaches the browser's own store, and the next start
+ * would load the old files from it again. So a page that has an offline copy starts again without it first, and fetches then (see start).
+ */
 async function forceRefresh() {
+  let list = [];
   try {
     const text = await (await fetch('./sw.js?t=' + Date.now(), { cache: 'no-store' })).text();
-    const list = JSON.parse('[' + ((text.match(/const FILES = \[(.*?)\];/s) || [])[1] || '') + ']');
-    await Promise.all(list.map(u => fetch(u, { cache: 'reload' }).catch(() => null)));
-  } catch (e) { /* carry on: a plain reload still helps */ }
+    list = JSON.parse('[' + ((text.match(/const FILES = \[(.*?)\];/s) || [])[1] || '') + ']');
+  } catch (e) { /* handled below */ }
+  if (!list.length) { toast('Could not reach the server. Nothing was changed. Try again with a better connection.'); renderBanner(); return; }   // never drop the offline copy with nothing to replace it
+  const controlled = !!(navigator.serviceWorker && navigator.serviceWorker.controller);
   try { if ('serviceWorker' in navigator) for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); } catch (e) { /* ignore */ }
   try { if (window.caches) for (const k of await caches.keys()) if (k.startsWith('prep-')) await caches.delete(k); } catch (e) { /* ignore */ }
   try { sessionStorage.setItem('prep.updatedFrom', APP_VERSION); } catch (e) { /* ignore */ }
+  let later = false;
+  if (controlled) { try { sessionStorage.setItem('prep.refetch', JSON.stringify(list)); later = true; } catch (e) { /* no session storage: fetch here, which is better than nothing */ } }
+  if (!later) await refetch(list);
   location.reload();
 }
 
 // ---------- start ----------
 async function start() {
+  // The second half of the direct update: this start has no offline copy in the way, so the new files are fetched for real, then loaded.
+  let again = null;
+  try { again = JSON.parse(sessionStorage.getItem('prep.refetch') || 'null'); sessionStorage.removeItem('prep.refetch'); } catch (e) { /* ignore */ }
+  if (Array.isArray(again) && again.length && !(navigator.serviceWorker && navigator.serviceWorker.controller)) {
+    main.innerHTML = '<div class="empty"><p>Getting the new version…</p></div>';
+    await refetch(again); location.reload(); return;
+  }
   net();
   try {
     await load();

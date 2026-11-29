@@ -600,3 +600,25 @@ test('live: a day of water is drawn from filled water first, then bottles, and n
   assert.deepEqual(LV.dayWater(items, p, 'on').lines, []);
   assert.ok(LV.dayWater(items, p, 'unsafe').lines.every(l => l.use === 'drink'));                              // an unsafe tap still washes
 });
+
+import * as JN from '../js/journey.js';
+test('guided questions: every screen asks a real question, words and explains every answer, and has its drawing', () => {
+  const qs = new Map(SIT.SECTIONS.flatMap(s => s.qs).map(q => [q.id, q]));
+  for (const st of JN.STEPS) {
+    assert.ok(JN.ART[st.art] && JN.ART[st.art].startsWith('<svg'), st.id);
+    assert.ok(st.title.endsWith('?') && st.why.length > 20, st.id);
+    for (const p of [st, st.follow].filter(Boolean)) {
+      const q = qs.get(p.q);
+      assert.ok(q, p.q);
+      assert.deepEqual(Object.keys(p.labels).sort(), q.opts.map(o => o[0]).sort(), p.q);      // every answer has its wording, and no stray ones
+      for (const o of q.opts) assert.ok(p.means[o[0]] && p.means[o[0]].length > 20, `${p.q}:${o[0]} says what it means`);
+    }
+    // a follow-up is asked in exactly the cases the questionnaire asks it
+    for (const a of [{}, { tapInCut: 'while' }, { tapInCut: 'no' }, { cooking: ['mains'] }, { cooking: ['electric'] }, { cooking: ['portable'] }, { stove: 'yes' }, { stove: 'no' }])
+      assert.equal(!!st.follow.when(a), !!qs.get(st.follow.q).when(a), st.follow.q);
+  }
+  assert.equal(JN.stepOf('tapInCut'), 0); assert.equal(JN.stepOf('tapRun'), 0); assert.equal(JN.stepOf('stoveWhere'), 2); assert.equal(JN.stepOf('cash'), -1);
+  assert.equal(JN.parts(JN.STEPS[0], {}).length, 1); assert.equal(JN.parts(JN.STEPS[0], { tapInCut: 'while' }).length, 2);
+  assert.equal(JN.answered(JN.STEPS[0], { tapInCut: 'yes' }), true); assert.equal(JN.answered(JN.STEPS[0], { tapInCut: 'while' }), false);
+  assert.equal(JN.answered(JN.STEPS[0], { tapInCut: 'while', tapRun: 'day' }), true); assert.equal(JN.answered(JN.STEPS[1], { cooking: [] }), false);
+});

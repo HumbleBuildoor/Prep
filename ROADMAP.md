@@ -17,7 +17,8 @@ The app has two modes. **Prep mode** is for getting and staying ready. **Live mo
 8. **Power in detail, and the rest.** Devices and their watts instead of a flat figure, the car and solar as sources, power banks not checked shown as unverified, dates checked against a scenario's length, triggers.
 
 ## Also wanted
-- A guided start for a new household: questionnaire, first item by photo, then backup. Needed before sharing the app with other households.
+- **Guided questions (in progress).** The questionnaire as a journey: one question to a screen, why it matters, a drawing, what each answer means and what it changed. A sample of three screens (taps, cooking, stove) is in the app. Next: the essentials route of about twelve screens (household, home, water, cooking, fridge), opening by itself on a new install; the other topics as later chapters offered from To do. Then first item by photo, then backup. Needed before sharing the app with other households.
+- **To decide: a stove indoors.** The CDC and Health Canada say never to use a portable gas stove indoors, the CDC adds even with windows open; Singapore's product-safety office asks only for a well-ventilated place. The app counts a stove beside a wide-open window, with a warning. The stricter choice is to count open air only.
 - Live mode: daily use for food, fuel and power as well as water; Supplies tuned for using.
 - The questionnaire's location kinds used by the location suggestions.
 

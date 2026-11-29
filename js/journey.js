@@ -1,0 +1,145 @@
+// The guided questions: one question to a screen, with why it matters, a drawing where words are not enough,
+// and what each answer means. The answers are the same ones the questionnaire stores (situation.js), so nothing
+// else in the app has to know which way a question was answered.
+//
+// This file holds the screens and their drawings. It has no DOM and no storage, so it can be tested in Node.
+
+// ---------- drawings ----------
+// Plain line drawings that take their colours from the page (styles.css: .jart), so they work in light and dark.
+const svg = (body, label, box) => `<svg class="jart" viewBox="${box}" role="img" aria-label="${label}">${body}</svg>`;
+const tick = (x, y) => `<circle class="ok-f" cx="${x}" cy="${y}" r="10"/><path class="mark" d="M${x - 4.500} ${y + .500}l3 3 6-6.500"/>`;
+const cross = (x, y) => `<circle class="bad-f" cx="${x}" cy="${y}" r="10"/><path class="mark" d="M${x - 4} ${y - 4}l8 8M${x + 4} ${y - 4}l-8 8"/>`;
+const query = (x, y) => `<circle class="warn-f" cx="${x}" cy="${y}" r="10"/><text class="markt" x="${x}" y="${y + 4.500}" text-anchor="middle">?</text>`;
+// A flame whose base sits at (x, y); s is its size, 1 being about 16 px tall.
+const flame = (x, y, s = 1) => `<g transform="translate(${(x - 12 * s).toFixed(1)} ${(y - 18.2 * s).toFixed(1)}) scale(${s})"><path class="flame" d="M12 3c.6 3.6 5 5.2 5 10.2a5 5 0 0 1-10 0c0-2 .9-3.4 2-4.400.2 1.800 1 2.800 2 3 .2-3-.6-5.400 1-8.800z"/></g>`;
+// A small tabletop stove with its flame, standing on y.
+const stove = (x, y) => `<rect class="ink" x="${x - 17}" y="${y - 9}" width="34" height="9" rx="2"/><path class="ink" d="M${x - 9} ${y - 9}v-3h18v3"/>${flame(x, y - 13, .850)}`;
+
+export const ART = {
+  // How water reaches a tap in a building: the mains fill a tank at the bottom, a pump lifts it to the roof, and it falls to the taps.
+  taps: svg(`
+    <path class="ground" d="M8 150h304"/>
+    <rect class="ink" x="126" y="40" width="112" height="110"/>
+    <path class="faint" d="M126 62h112M126 84h112M126 106h112M126 128h112"/>
+    <rect class="ink" x="156" y="14" width="52" height="26" rx="2"/><rect class="water" x="158" y="24" width="48" height="14"/>
+    <rect class="ink" x="56" y="126" width="36" height="24" rx="2"/><rect class="water" x="58" y="136" width="32" height="12"/>
+    <path class="pipe" d="M8 140h48"/><path class="arrow" d="M30 136l5 4-5 4"/>
+    <path class="pipe" d="M92 140h6M116 140h4V27h36"/><path class="arrow" d="M116 86l4-5 4 5"/>
+    <circle class="pump" cx="107" cy="140" r="9"/><path class="bolt" d="M108.500 133.500l-5 7.500h4l-1.500 5.500 5-7.500h-4z"/>
+    <path class="pipe" d="M182 40v54h20"/><path class="arrow" d="M178 66l4 5 4-5"/>
+    <path class="ink" d="M202 90v8M202 94h10v6"/><circle class="drop" cx="212" cy="105" r="2.200"/>
+    <text x="10" y="119">Water</text><text x="10" y="131">supply</text>
+    <text x="74" y="121" text-anchor="middle">Tank</text>
+    <text class="warn-t" x="107" y="166" text-anchor="middle">Pump: needs power</text>
+    <text x="214" y="30">Roof tank</text>
+    <text x="222" y="97">Your tap</text>`, 'How water reaches a tap in a building: the water supply fills a tank, a pump that needs power lifts it to the roof tank, and from there it falls to the tap', '0 6 320 166'),
+
+  // Three ways of cooking and what a power cut does to each.
+  hobs: svg(`
+    <rect class="ink" x="20" y="62" width="76" height="40" rx="5"/><circle class="faint" cx="43" cy="82" r="10"/><circle class="faint" cx="73" cy="82" r="10"/><circle class="faint" cx="43" cy="82" r="4.500"/><circle class="faint" cx="73" cy="82" r="4.500"/>
+    ${cross(88, 52)}
+    <text x="58" y="124" text-anchor="middle">Electric or</text><text x="58" y="138" text-anchor="middle">induction</text><text class="bad-t" x="58" y="158" text-anchor="middle">Stops</text>
+    <rect class="ink" x="122" y="62" width="76" height="40" rx="5"/><circle class="ink" cx="160" cy="84" r="11"/><path class="faint" d="M149 84h-9M171 84h9M160 95v5"/>${flame(160, 74, 1.100)}
+    ${query(190, 52)}
+    <text x="160" y="124" text-anchor="middle">Gas hob</text><text class="warn-t" x="160" y="158" text-anchor="middle">Works if it lights</text>
+    <rect class="ink" x="226" y="78" width="74" height="24" rx="4"/><rect class="faint" x="276" y="83" width="18" height="14" rx="2"/><path class="ink" d="M240 78v-4h24v4"/>${flame(252, 73, 1.100)}
+    ${tick(292, 52)}
+    <text x="263" y="124" text-anchor="middle">Portable stove</text><text class="ok-t" x="263" y="158" text-anchor="middle">Works</text>`, 'Electric and induction hobs stop in a power cut, a gas hob works if it can be lit, a portable stove works', '0 36 320 130'),
+
+  // Where a portable stove can be used: open air yes, a closed room never, and beside an open window is disputed.
+  stove: svg(`
+    <path class="ground" d="M10 112h92"/>
+    <path class="ink" d="M62 112V80h40M102 80v32"/><path class="faint" d="M72 80v32M82 80v32M92 80v32"/>
+    <path class="ink" d="M18 96h34M23 96v16M47 96v16"/>
+    <circle class="faint" cx="26" cy="34" r="9"/><path class="faint" d="M60 44c2-6 12-6 13 0 6 0 6 9 0 9H61c-6 0-6-9-1-9z"/>
+    ${stove(35, 96)}${tick(92, 26)}
+    <text x="56" y="132" text-anchor="middle">Open balcony</text><text class="ok-t" x="56" y="150" text-anchor="middle">Yes</text>
+    <rect class="ink" x="118" y="22" width="84" height="90" rx="3"/><rect class="ink" x="134" y="34" width="52" height="34"/><path class="ink" d="M134 34l-10 6v34l10-6M186 34l10 6v34l-10-6"/>
+    <path class="air" d="M146 46c4-3 8 3 12 0s8 3 12 0M146 56c4-3 8 3 12 0s8 3 12 0"/>
+    <path class="ground" d="M128 100h64"/>${stove(160, 100)}${query(196, 26)}
+    <text x="160" y="132" text-anchor="middle">Wide-open window</text><text class="warn-t" x="160" y="150" text-anchor="middle">Advice differs</text>
+    <rect class="ink" x="222" y="22" width="84" height="90" rx="3"/><rect class="ink" x="238" y="34" width="52" height="34"/><path class="faint" d="M264 34v34M238 51h52"/>
+    <path class="ground" d="M232 100h64"/>${stove(264, 100)}
+    <text class="bad-t" x="240" y="86" text-anchor="middle">CO</text><text class="bad-t" x="290" y="80" text-anchor="middle">CO</text>
+    ${cross(300, 26)}
+    <text x="264" y="132" text-anchor="middle">Closed room</text><text class="bad-t" x="264" y="150" text-anchor="middle">Never</text>`, 'Where a portable stove can be used: on an open balcony, yes. Beside a wide-open window, advice differs. In a closed room, never', '0 10 320 146'),
+};
+
+// ---------- screens ----------
+// q is the id of the question in situation.js; its answers are stored there. labels re-word the answers for a full-width
+// button; means says, in a sentence, what picking each one means for this household. A follow-up is asked on the same
+// screen, only while its when() holds.
+export const STEPS = [
+  { id: 'taps', q: 'tapInCut', art: 'taps',
+    title: 'When the power goes off, does water still come out of your taps?',
+    why: 'In many buildings an electric pump lifts water to a tank on the roof. No power, no pump: the taps run dry once that tank is empty.',
+    how: 'To find out, ask the building management, or try a tap the next time the power is off.',
+    labels: { yes: 'Yes, they keep running', while: 'For a while, then they stop', no: 'No, they stop', dk: 'Not sure yet' },
+    means: {
+      yes: 'A power cut on its own does not cost you water, so the app will not count stored water for it.',
+      while: 'Your building runs on its tank first. That is your time to fill containers. After that you are on stored water.',
+      no: 'For you, a power cut is a water cut from the first minute. The app now counts your stored water in every power cut.',
+      dk: 'Until you know, the app plans for the worse case: taps that stop at once. Finding out is now on your To do list.',
+    },
+    follow: { q: 'tapRun', when: a => a.tapInCut === 'while', title: 'About how long do they keep running?',
+      labels: { once: 'They stop almost at once', hours: 'A few hours', day: 'About a day', longer: 'Longer than a day', dk: 'Not sure yet' },
+      means: {
+        once: 'No time to fill anything. In a power cut, what you have stored is what you have.',
+        hours: 'Enough time to fill your containers if you start straight away. The app does not count those hours as water.',
+        day: 'The app counts one day of running taps in a power cut, then your stored water.',
+        longer: 'The app counts two days of running taps, to stay on the safe side, then your stored water.',
+        dk: 'The app assumes they stop at once until you know. Finding out is now on your To do list.',
+      } } },
+
+  { id: 'cooking', q: 'cooking', art: 'hobs',
+    title: 'What do you cook on at home?', pick: 'Tap all that apply.',
+    why: 'Some hobs need mains power and some do not. This decides whether you can still cook, and boil water to make it safe, when the power is off.',
+    labels: { mains: 'Piped gas', cylinder: 'Gas from a cylinder', electric: 'Electric or induction', portable: 'A portable stove only' },
+    means: {
+      mains: 'Gas burns without mains power. Whether your hob can be lit without it is the question below.',
+      cylinder: 'Gas burns without mains power. Whether your hob can be lit without it is the question below.',
+      electric: 'An electric or induction hob stops with the power. In a power cut you cook on a portable stove, or eat food that needs no cooking.',
+      portable: 'A portable stove works in a power cut, as long as there is fuel and a safe place to use it.',
+    },
+    follow: { q: 'hobNoMains', when: a => [].concat(a.cooking || []).some(x => x === 'mains' || x === 'cylinder'), title: 'With the power off, can your gas hob still be lit?',
+      why: 'Many gas hobs make their spark with mains power. Whether yours can be lit without it is in its manual.',
+      labels: { yes: 'Yes, it can', no: 'No, it cannot', dk: 'Not sure yet' },
+      means: {
+        yes: 'Your kitchen keeps working in a power cut. The app will not ask for stored fuel in that case.',
+        no: 'A power cut stops your kitchen. A portable stove is the fallback, which is the next question.',
+        dk: 'Until you know, the app assumes it cannot be lit. Finding out is now on your To do list.',
+      } } },
+
+  { id: 'stove', q: 'stove', art: 'stove',
+    title: 'Do you own a portable stove that takes the fuel you keep?',
+    why: 'A small gas stove is the usual fallback when the kitchen stops. Fuel only counts if there is a stove to burn it in, and somewhere safe to use it.',
+    labels: { yes: 'Yes', no: 'No' },
+    means: {
+      yes: 'Good. Where you would use it decides whether the app can count on it.',
+      no: 'Then if your hob stops, only food that needs no cooking counts, and water cannot be boiled.',
+    },
+    follow: { q: 'stoveWhere', when: a => a.stove === 'yes' || [].concat(a.cooking || []).includes('portable'), title: 'Where would you use it?',
+      why: 'Burning gas makes carbon monoxide, a gas you cannot see or smell. In open air it blows away. In a closed room it builds up.',
+      labels: { balcony: 'On an open balcony', window: 'Indoors, beside a wide-open window', nowhere: 'Nowhere like that' },
+      means: {
+        balcony: 'Counted. Cooking and boiling water on the stove are now part of your plan when the hob does not work.',
+        window: 'Counted, with a warning. US and Canadian health agencies say never indoors, even with windows open. If you do, keep the window wide open and stay with the stove.',
+        nowhere: 'Then the app does not count the stove, because a closed room is not safe for it.',
+      } } },
+];
+
+/** The question parts of a screen that apply now: the main one, and its follow-up while that is called for. */
+export function parts(step, answers) {
+  const out = [{ q: step.q, title: step.title, why: step.why, how: step.how, pick: step.pick, labels: step.labels, means: step.means, art: step.art }];
+  if (step.follow && step.follow.when(answers || {})) out.push(step.follow);
+  return out;
+}
+
+/** Whether a screen has been answered as far as it goes. */
+export function answered(step, answers) {
+  const has = q => { const v = (answers || {})[q]; return Array.isArray(v) ? v.length > 0 : v !== undefined && v !== ''; };
+  return parts(step, answers).every(p => has(p.q));
+}
+
+/** The screen that asks a given question, counting follow-ups. -1 when none does. */
+export const stepOf = q => STEPS.findIndex(s => s.q === q || (s.follow && s.follow.q === q));

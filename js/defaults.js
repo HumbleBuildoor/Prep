@@ -136,7 +136,7 @@ export const SOURCES = [
     why: 'Arithmetic, not a measurement. Heating a litre from about 28°C to the boil takes roughly 300 kJ; butane holds about 46 MJ a kilogram, and a pot on a small stove captures perhaps 40 to 50% of it. That is 13 to 16 g of gas a litre, about 4 minutes at 70 minutes a can. Time a litre on your own stove and change it.',
     url: '', from: 'Estimate. Change it under Rations and rules.' },
   { what: 'A portable stove counts only with somewhere ventilated to use it',
-    why: 'US public-health guidance says never to use a portable gas camp stove indoors, because of carbon monoxide. The app takes the cautious line: a balcony, or beside a wide-open window, and never in a closed room.',
+    why: 'Burning gas gives off carbon monoxide. The CDC and Health Canada say never to use a portable gas stove indoors, and the CDC adds: even with windows open. Singapore’s product-safety office asks only for a well-ventilated place. The app counts a stove on a balcony or beside a wide-open window, warns about the window, and never counts a closed room.',
     url: 'https://www.cdc.gov/co/faqs.htm', from: 'CDC' },
   { what: 'Fridge 4 hours, freezer 24 to 48 hours without power',
     why: 'With the doors kept shut, a fridge keeps food safe for about 4 hours, a full freezer for about 48 hours and a half-full one for about 24.',
