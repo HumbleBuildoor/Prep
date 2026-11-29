@@ -177,7 +177,7 @@ export const ROUTE = [
       balcony: 'Counted. Cooking and boiling water on the stove are now part of your plan when the hob does not work.',
       window: 'Counted, with a warning. US and Canadian health agencies say never indoors, even with windows open. If you do, keep the window wide open and stay with the stove.',
       nowhere: 'Then the app does not count the stove, because a closed room is not safe for it.',
-    } },
+    } },   // the app shows flameMeans() in place of these, so the words fit the stoves that are listed
 
   { id: 'fridge', kind: 'fact', q: 'fridgeDays', art: 'fridge',
     title: 'How much food is usually in your fridge and freezer?',
@@ -201,6 +201,26 @@ export const ROUTE = [
 
   { id: 'done', kind: 'result', title: 'That is the first run' },
 ];
+
+/**
+ * What each answer on the flame screen means, for the stoves this household has listed.
+ *   gas:  a gas stove the app counts (cassette or canister) is listed, or the older yes-or-no answer said one is owned
+ *   open: a wood, charcoal, spirit or other stove is listed
+ * Gas beside a wide-open window is counted with a warning. Wood and charcoal are never for indoors, window or not.
+ */
+export function flameMeans(gas, open) {
+  const door = ' Keep the door and windows beside it shut while it burns, so the fumes stay outside.';
+  if (!gas && open) return {
+    balcony: 'The right place for it.' + door + ' The app cannot count wood, charcoal or spirit fuel yet, so this adds no days.',
+    window: 'Not indoors. Wood and charcoal are for the open air only: health agencies say never to burn them inside, even with the windows open. The app does not count this one.',
+    nowhere: 'Then it stays unused. A closed room is never safe for a stove with a flame.',
+  };
+  return {
+    balcony: 'Counted. Cooking and boiling water on the stove are now part of your plan when the hob does not work.' + door + (open ? ' Your wood or charcoal stove belongs out here too, never indoors.' : ''),
+    window: 'Counted, with a warning. US and Canadian health agencies say never indoors, even with windows open. If you do: window wide open, stay with the stove, and keep a battery carbon monoxide alarm in the room.' + (open ? ' This is for the gas stove only. Wood and charcoal are never for indoors, not even beside a window.' : ''),
+    nowhere: 'Then the app does not count the stove, because a closed room is not safe for it.',
+  };
+}
 
 /** The question parts of a fact screen that apply now: the main one, and its follow-up while that is called for. */
 export function parts(step, answers) {

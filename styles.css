@@ -472,12 +472,6 @@ ul.plain li { display: list-item; }
 .jstatic { pointer-events: none; }
 
 /* The level: the number out of 100 on Ready, and the ladder */
-.lvl { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; align-items: center; width: 100%; text-align: left; padding: 14px 16px; border: 2px solid var(--accent); border-radius: var(--r); background: var(--surface); color: var(--ink); }
-.lvl.static { border-width: 1px; border-color: var(--line); }
-.lvl-n { display: flex; flex-direction: column; align-items: center; min-width: 64px; } .lvl-n b { font: 700 44px/1 var(--display); color: var(--accent); } .lvl-n small { font-size: 12px; color: var(--muted); }
-.lvl-t { display: flex; flex-direction: column; gap: 2px; min-width: 0; } .lvl-name { font-size: 17px; } .lvl-sub { font-size: 13px; color: var(--muted); }
-.lvl .bar { grid-column: 1 / -1; display: block; } .lvl .bar i { background: var(--accent); }
-.lvl-step { grid-column: 1 / -1; font-size: 15px; line-height: 1.4; }
 .ladder { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .ladder > li { display: flex; gap: 12px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r); }
 .ladder > li > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
@@ -533,7 +527,6 @@ ul.plain li { display: list-item; }
 .read-n { display: flex; align-items: baseline; gap: 5px; } .read-n b { font: 500 26px/1 var(--mono); } .read-n small { font-size: 12px; color: var(--muted); }
 .read .bar, .mission .bar { height: 2px; border-radius: 0; } .read .bar i, .mission .bar i { border-radius: 0; background: var(--ok); transform-origin: left; }
 .r-low .read-n b { color: var(--accent); } .r-low .bar i { background: var(--accent); } .r-bad .read-n b { color: var(--bad); } .r-none .read-n b { color: var(--muted); }
-.reads-note { margin-top: -6px; font-size: 12px; color: var(--muted); }
 .mission { position: relative; display: flex; flex-direction: column; gap: 10px; padding: 18px; border: 1px solid var(--line); background: var(--surface); }
 .mission h2 { font: 500 26px/1.15 var(--body); letter-spacing: -.02em; text-transform: none; }
 .mission .bar i { background: var(--accent); }
@@ -573,3 +566,15 @@ body.tac .lvl { text-align: left; } body.tac .dial { display: flex; align-items:
 body.tac .lvl-n { position: static; flex-direction: row; align-items: baseline; gap: 8px; } body.tac .lvl-n b { font-size: 56px; padding: 0; } body.tac .lvl-n small { padding: 0; }
 body.tac .lvl-rank { position: static; justify-content: flex-start; } body.tac .g-arc { filter: none; } body.tac .hud { display: none; }
 @media (prefers-reduced-motion: reduce) { .sweep, .pulse, .rung.now i, .coach.intro .g-arc, .coach.intro .bar i { animation: none; } }
+
+/* ----- after the audit: one primary action a screen, conditions said above the numbers, the way to To do ----- */
+.top .btn.primary { background: none; color: var(--accent); border-color: var(--accent); }
+.reads-top { display: flex; justify-content: space-between; gap: 10px; margin-bottom: -6px; } .reads-top span { color: var(--muted); }
+.reads { border-top: 0; padding-top: 10px; }
+.todolink { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 48px; padding: 0 14px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); color: var(--ink); text-decoration: none; font-weight: 600; font-size: 15px; }
+.todolink b { color: var(--accent); font-weight: 600; white-space: nowrap; }
+.posture .mono { margin-bottom: -2px; }
+.lvlsum { display: flex; align-items: center; gap: 16px; } .lvlsum > b { font: 500 52px/1 var(--mono); letter-spacing: -.04em; color: var(--ink); }
+.lvlsum > span { display: flex; flex-direction: column; gap: 3px; min-width: 0; font-size: 16px; } .lvlsum .mono { color: var(--accent); }
+.lvlsum + .bar i { background: var(--accent); }
+details.fold2 > summary h2 { flex: 1 1 45%; } details.fold2 > summary .state { flex: 0 1 auto; min-width: 0; max-width: 55%; white-space: normal; text-align: right; overflow-wrap: anywhere; }

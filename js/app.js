@@ -13,7 +13,7 @@ import * as LV from './live.js';
 import * as JN from './journey.js';
 import * as LVL from './levels.js';
 
-const APP_VERSION = '1.23.0';
+const APP_VERSION = '1.24.0';
 const MAX_PHOTOS = 3;
 
 // ---------- small helpers ----------
@@ -55,6 +55,8 @@ const live = () => S.items.filter(i => !i.deleted && ACTIVE.includes(i.area));
 // Items logged under areas the app no longer shows (medical, hygiene, kit). Kept until the owner decides.
 const orphans = () => S.items.filter(i => !i.deleted && !ACTIVE.includes(i.area));
 const today = () => C.todayStr();
+/** Saved settings over the defaults. The areas judged are always the app's own: an older version's list may name areas that are now switched off. */
+const withDefaults = saved => ({ ...DEFAULT_SETTINGS, ...(saved || {}), areas: ACTIVE.slice() });
 
 async function load() {
   await DB.openDB();
@@ -63,7 +65,7 @@ async function load() {
     DB.get('meta', 'apiKey'), DB.get('meta', 'deviceId'), DB.get('meta', 'lastBackupAt')]);
   S.items = items;
   S.events = events.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
-  S.settings = { ...DEFAULT_SETTINGS, ...(settings || {}) };
+  S.settings = withDefaults(settings);
   S.scenarios = Array.isArray(scenarios) && scenarios.length ? scenarios : DEFAULT_SCENARIOS.map(x => ({ ...x }));
   S.apiKey = apiKey || '';
   S.lastBackupAt = lastBackupAt || '';
@@ -163,7 +165,7 @@ async function applyIncoming(incoming) {
   for (const it of m.items) { const i = S.items.findIndex(x => x.id === it.id); if (i >= 0) S.items[i] = it; else S.items.push(it); }
   if (m.events.length) S.events = S.events.concat(m.events).sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
   if (m.meta.settings && m.meta.settings.v && typeof m.meta.settings.v === 'object') {
-    S.settings = { ...DEFAULT_SETTINGS, ...m.meta.settings.v }; y.settingsAt = m.meta.settings.at;
+    S.settings = withDefaults(m.meta.settings.v); y.settingsAt = m.meta.settings.at;
     await DB.put('meta', S.settings, 'settings'); await DB.put('meta', y.settingsAt, 'settingsAt');
   }
   if (m.meta.scenarios && Array.isArray(m.meta.scenarios.v)) {
@@ -392,7 +394,8 @@ function rowHTML(it) {
   const meta = [di.text ? `<span class="d-${di.cls}">${esc(di.text)}</span>` : '', it.location ? esc(it.location) : ''].filter(Boolean).join(' · ');
   return `<li class="row s-${di.cls || 'plain'}"><button class="row-main" data-act="edit" data-id="${esc(it.id)}">${thumb}
     <span class="row-text"><span class="nm">${esc(it.name)}</span>${meta ? `<span class="mt">${meta}</span>` : ''}${flags ? `<span class="chips">${flags}</span>` : ''}</span></button>
-    <button class="qty" data-act="use" data-id="${esc(it.id)}" aria-label="${esc(n1(q))} in stock. Use or add"><b>${esc(n1(q))}</b><small>use / add</small></button></li>`;
+    ${C.isGear(it) ? `<button class="qty" data-act="edit" data-id="${esc(it.id)}" aria-label="${esc(n1(q))} owned. Open it"><b>${esc(n1(q))}</b><small>owned</small></button>`
+      : `<button class="qty" data-act="use" data-id="${esc(it.id)}" aria-label="${esc(n1(q))} in stock. Use or add"><b>${esc(n1(q))}</b><small>use / add</small></button>`}</li>`;
 }
 
 const opt = (v, label, cur) => `<option value="${esc(v)}"${String(v) === String(cur) ? ' selected' : ''}>${esc(label)}</option>`;
@@ -431,11 +434,13 @@ function ring(ratio, cls, big) {
 
 function gapAmount(g) {
   const adults = C.num(S.settings.adults) || 1;
-  if (g.unit === 'kcal') return `${n0(g.short)} kcal, about ${n1(g.short / 3600)} kg of dry rice`;
-  if (g.unit === 'g') return `${n0(g.short)} g`;
+  // Calories and grams mean little on their own, so they come with the days they stand for in the scenario that is shortest.
+  const d = g.perDay > 0 ? g.short / g.perDay : null, more = what => (d === null ? '' : `, about ${fmtDays(d)} more ${fmtDays(d) === '1' ? 'day' : 'days'} of ${what}`);
+  if (g.unit === 'kcal') return `${n0(g.short)} kcal${more('food')}`;
+  if (g.unit === 'g') return `${n0(g.short)} g${more('protein')}`;
   if (g.unit === 'min') return `${n0(g.short)} minutes of flame`;
   if (g.unit === 'person-days') return `${n0(g.short / adults)} more days for ${plural(adults, 'adult')}`;
-  if (g.unit === 'pet-days') { const n = Math.max(1, C.num(g.key === 'pets:dogfood' ? S.settings.dogs : S.settings.cats) || 1); return `${n0(Math.ceil(g.short / n))} days for ${plural(n, g.key === 'pets:dogfood' ? 'dog' : 'cat')}`; }
+  if (g.unit === 'pet-days') { const n = Math.max(1, C.num(g.line === 'pets:dogfood' ? S.settings.dogs : S.settings.cats) || 1); return `${n0(Math.ceil(g.short / n))} days for ${plural(n, g.line === 'pets:dogfood' ? 'dog' : 'cat')}`; }
   return amount(g.short, g.unit);
 }
 
@@ -449,24 +454,23 @@ function viewReady() {
   const heroCls = !S.scenarios.length || covered === S.scenarios.length ? 'ok' : covered === 0 ? 'bad' : 'short';
 
   let h = levelCard();
-  h += `<section class="hero h-${heroCls}"><div class="hero-ring">${ring(S.scenarios.length ? covered / S.scenarios.length : 1, 'hero', `${covered}<small>/${S.scenarios.length}</small>`)}</div>
-      <div class="hero-text"><div class="eyebrow">Scenarios covered</div>
-        <div class="hero-line">${weak ? `Weakest: <b>${esc(weak.scn.name)}</b>, ${weak.v.days === null ? esc(weak.v.limit.toLowerCase()) : `${fmtDays(weak.v.days)} of ${plural(weak.v.of, 'day')}`}` : 'Everything you have logged covers every scenario.'}</div>
-        <div class="hero-sub">${esc(hh)}</div></div></section>`;
-  if (items.length) h += '<button class="livelink" data-act="live-go">Something is happening now<small>Start Live mode</small></button>';
-  const m = todoModel(), nx = TD.next([m.gaps, m.now, m.finds, m.flags], 3), count = m.gaps.length + m.now.length + m.finds.length + m.flags.length;
-  if (nx.length && items.length) {
-    h += `<div class="card nextcard"><div class="askrow"><h2>Next</h2>${count > nx.length ? `<a class="state" href="#todo">All ${count} to do</a>` : ''}</div><ul class="rows">${nx.map(x => todoRow(x)).join('')}</ul></div>`;
-  }
-  const pos = WT.postureOf(s);
-  h += `<div class="posture"><div class="seg" role="group" aria-label="How far you would cut back">${WT.POSTURES.map(p =>
-      `<button data-act="posture" data-v="${p[0]}" aria-pressed="${pos === p[0]}">${p[1]}</button>`).join('')}</div>
-      <div class="posture-line"><span class="note">A person a day: ${n0(C.kcalFor({}, s))} kcal, ${n1(s.drinkL ?? 3)} L to drink, ${n1(WT.washLitres(s))} L to wash and cook.</span>
-      ${items.some(i => i.area === 'food') ? '<button class="btn small" data-act="meals">Plan meals</button>' : ''}</div></div>`;
+  // Live mode is always one tap away, even before anything is logged: its steps help on the day whatever the stock.
+  h += '<button class="livelink" data-act="live-go">Something is happening now<small>Start Live mode</small></button>';
+  const m = todoModel(), open = m.gaps.length + m.bags.length + m.now.length + m.finds.length + m.flags.length;
+  if (open) h += `<a class="todolink" href="#todo"><span>To do</span><b>${open} open${m.now.length ? ` · ${m.now.length} due now` : ''}</b></a>`;
   if (!items.length) {
     h += `<div class="card"><h2>Start here</h2><p class="note">Add your first item with a photo of the pack, or bring in a backup file.</p>
       <div class="actions start"><button class="btn primary" data-act="add">Add item</button><a class="btn" href="#more">Import a backup</a></div></div>`;
   }
+  h += `<h2 class="sect">Scenarios</h2><section class="hero h-${heroCls}"><div class="hero-ring">${ring(S.scenarios.length ? covered / S.scenarios.length : 1, 'hero', `${covered}<small>/${S.scenarios.length}</small>`)}</div>
+      <div class="hero-text"><div class="eyebrow">Scenarios covered</div>
+        <div class="hero-line">${weak ? `Weakest: <b>${esc(weak.scn.name)}</b>, ${weak.v.days === null ? esc(weak.v.limit.toLowerCase()) : `${fmtDays(weak.v.days)} of ${plural(weak.v.of, 'day')}`}` : 'Everything you have logged covers every scenario.'}</div>
+        <div class="hero-sub">${esc(hh)}</div></div></section>`;
+  const pos = WT.postureOf(s);
+  h += `<div class="posture"><span class="mono">How far you would cut back</span><div class="seg" role="group" aria-label="How far you would cut back">${WT.POSTURES.map(p =>
+      `<button data-act="posture" data-v="${p[0]}" aria-pressed="${pos === p[0]}">${p[1]}</button>`).join('')}</div>
+      <div class="posture-line"><span class="note">A person a day: ${n0(C.kcalFor({}, s))} kcal, ${n1(s.drinkL ?? 3)} L to drink, ${n1(WT.washLitres(s))} L to wash and cook.</span>
+      ${items.some(i => i.area === 'food') ? '<button class="btn small" data-act="meals">Plan meals</button>' : ''}</div></div>`;
   h += '<ul class="tilegrid">' + views.map(({ scn, v }) =>
     `<li><button class="scn t-${v.cls}" data-act="scn" data-id="${esc(scn.id)}"><span class="ringbox">${ring(v.ratio, v.cls, v.days === null ? '–' : v.days === Infinity ? '✓' : fmtDays(v.days))}</span>
       <span class="t-of">of ${plural(v.of, 'day')}</span><span class="t-name">${esc(scn.name)}</span><span class="t-lim">${esc(v.limit)}</span></button></li>`).join('') +
@@ -529,12 +533,12 @@ function viewSupplies() {
 // ---------- view: To do ----------
 // Everything worth acting on, in one list: gaps in the scenarios, dates on items, and what the questionnaire leaves open.
 
-/** The most drinking water this home can hold, in litres. Unless the household sets it: 3 days of drinking and the day held back. */
+/** The most drinking water this home can hold, in litres. Unless the household sets it: 3 days of drinking at the rate of a power cut (the most the ladder's 3-day levels ask for), and the day held back. */
 function storeLimit() {
   const s = S.settings, set = C.num(s.storeL);
   if (set !== null && set >= 0) return set;
-  const pp = C.peopleOf(s), drink = C.num(s.drinkL) ?? 3, pets = (C.num(s.dogs) || 0) + (C.num(s.cats) || 0);
-  return Math.ceil(3 * (pp.water * drink + pets * (C.num(s.petWaterEach) || 0)) + Math.max(0, C.num(s.reserveDays) ?? 1) * pp.water * drink);
+  const pp = C.peopleOf(s), drink = C.num(s.drinkL) ?? 3, hot = Math.max(drink, C.num(s.drinkHotL) ?? 4), pets = (C.num(s.dogs) || 0) + (C.num(s.cats) || 0);
+  return Math.ceil(3 * (pp.water * hot + pets * (C.num(s.petWaterEach) || 0)) + Math.max(0, C.num(s.reserveDays) ?? 1) * pp.water * drink);
 }
 
 /**
@@ -545,7 +549,7 @@ function waterRoutes(gaps, items, s, a) {
   const room = Math.max(0, storeLimit() - C.totals(items).water), out = [], step = SIT.SECTIONS.findIndex(x => x.id === 'water') + 1;
   let beyond = 0;
   for (const g of gaps) {
-    if (g.need !== 'water') { out.push({ kind: 'gap', key: 'gap:' + g.key, g }); continue; }
+    if (g.need !== 'water' || g.where === 'away') { out.push({ kind: 'gap', key: 'gap:' + g.key, g }); continue; }
     if (g.key === 'water:water' && room >= 1) out.push({ kind: 'gap', key: 'gap:' + g.key, g: g.short > room ? { ...g, short: room, capped: true } : g });
     beyond = Math.max(beyond, g.key === 'water:water' ? g.short - room : g.short);
   }
@@ -568,10 +572,11 @@ function todoModel() {
     // A filter or tablets named in the answers only count once they are logged with the litres they treat.
     ...([].concat((sit.answers || {}).treat || []).some(x => x === 'filter' || x === 'tablets') && !items.some(i => i.area === 'water' && i.type === 'treatment')
       ? [{ kind: 'find', key: 'find:logTreatment', f: { text: 'Log your water filter or tablets under Water, with the litres they treat, so they count.', section: 'Water', item: { area: 'water', type: 'treatment' } } }] : []),
+    ...((C.num((s.kids || {}).baby) || 0) + (C.num((s.kids || {}).k1) || 0) > 0 ? [{ kind: 'flag', key: SIT.BABY_FLAG.key, f: SIT.BABY_FLAG }] : []),
     ...SIT.flags(sit.answers).filter(f => !(f.key.startsWith('flag:stove:') && ((s.journey || {}).seen || {}).cook)).map(f => ({ kind: 'flag', key: f.key, f })),
   ];
   const d = TD.dates(items, s, t), on = all.filter(x => TD.isOn(off, x.key, t)), of = k => on.filter(x => x.kind === k);
-  return { gaps: of('gap'), finds: of('find'), flags: of('flag'), dates: d,
+  return { gaps: of('gap').filter(x => x.g.where !== 'away'), bags: of('gap').filter(x => x.g.where === 'away'), finds: of('find'), flags: of('flag'), dates: d,
     now: d.over.concat(d.checks).map(e => ({ kind: 'date', key: 'date:' + e.it.id + (e.check ? ':check' : ''), e })),
     off: all.filter(x => !TD.isOn(off, x.key, t)).map(x => ({ ...x, until: off[x.key] })) };
 }
@@ -593,9 +598,10 @@ function todoRow(x, back) {
     icon = `<span class="thumb sm a-${esc(g.need)}">${areaIcon(g.need)}</span>`;
     cls = g.soonestTarget > 0 && g.soonest / g.soonestTarget >= 0.5 ? 'short' : 'bad';
     // The amount stays on one line: "124.6 L" must not break between the number and its unit.
-    const amt = gapAmount(g), cut = amt.indexOf(',') < 0 ? amt.length : amt.indexOf(',');
-    nm = `${esc(g.key === 'food:kcal' ? 'Food' : ['food', 'pets', 'water'].includes(g.need) ? g.label : g.needName)}: add <span class="nb">${esc(amt.slice(0, cut))}</span>${esc(amt.slice(cut))}`;
-    mt = (g.key === 'water:wash' ? 'Fill clean containers from the tap' : `${g.soonestIn} lasts ${fmtDays(g.soonest)} of ${plural(g.soonestTarget, 'day')}`) + (g.capped ? ' · up to what your home can hold' : g.scenarios.length > 1 ? ` · short in ${g.scenarios.length} scenarios` : '');
+    const amt = gapAmount(g), cut = amt.indexOf(', ') < 0 ? amt.length : amt.indexOf(', '), bag = g.where === 'away';
+    nm = `${esc(g.line === 'food:kcal' ? 'Food' : ['food', 'pets', 'water'].includes(g.need) ? g.label : g.needName)}${bag ? ' in the bags' : ''}: add <span class="nb">${esc(amt.slice(0, cut))}</span>${esc(amt.slice(cut))}`;
+    mt = (g.key === 'water:wash' ? 'Fill clean containers from the tap' : `${g.soonestIn} lasts ${fmtDays(g.soonest)} of ${plural(g.soonestTarget, 'day')}`) +
+      (bag ? (g.locations.length ? ` · only ${g.locations.join(' and ')} ${g.locations.length === 1 ? 'counts' : 'count'}` : '') : g.capped ? ' · up to what your home can hold' : g.scenarios.length > 1 ? ` · short in ${g.scenarios.length} scenarios` : '');
   } else {
     icon = `<span class="thumb sm t-${x.kind}">${svg(x.kind === 'find' ? HELP : FLAG)}</span>`;
     cls = 'plain'; nm = esc(x.f.text); mt = x.f.section;
@@ -617,7 +623,7 @@ function viewTodo() {
       ${af.used && af.used.length ? `<h3>Restock what was used</h3><ul class="plain">${af.used.map(usedLine).join('')}</ul>` : ''}
       ${af.note ? `<h3>For next time</h3><p>${esc(af.note)}</p>` : ''}
       <div class="actions start"><button class="btn small" data-act="after-clear">Done, clear this</button></div></div>` : '';
-  const any = m.now.length + m.gaps.length + m.finds.length + m.flags.length + d.d30.length + d.first.length + d.soon.length + d.later.length + m.off.length + (af ? 1 : 0);
+  const any = m.now.length + m.gaps.length + m.bags.length + m.finds.length + m.flags.length + d.d30.length + d.first.length + d.soon.length + d.later.length + m.off.length + (af ? 1 : 0);
   const ms = missions(), lv = levelNow();
   const msn = ms.length ? `<div class="card msncard"><div class="askrow"><h2>Level ${ms[0].n} missions</h2><span class="state">${ms.filter(x => x.c.ok).length} of ${ms.length} done</span></div>
       <p class="note">${esc(lv.next.name)}: ${esc(lv.next.can)} Finish these to reach level ${ms[0].n}.</p>
@@ -627,6 +633,7 @@ function viewTodo() {
     list('Stock up', m.gaps, 'What to add so every scenario is covered. Drinking water first, then whatever runs out soonest.') +
     list('Find out', m.finds, 'Until these are known, the app cannot count them.') +
     list('Worth fixing', m.flags, 'From your answers about your household and situation.') +
+    list('Pack the bags', m.bags, 'What your grab bags still need for the days away. Only what is kept in the bags counts, and a litre of water weighs a kilogram.') +
     sect('Next 30 days', d.d30.map(dateRow)) + sect(`Within ${s.eatFirstDays} days`, d.first.map(dateRow)) + sect(`Within ${s.soonDays} days`, d.soon.map(dateRow)) +
     (d.later.length ? `<details class="fold"><summary>Later (${d.later.length})</summary><ul class="rows">${d.later.map(dateRow).join('')}</ul></details>` : '') +
     (m.off.length ? `<details class="fold"><summary>Put off or hidden (${m.off.length})</summary><ul class="rows">${m.off.map(x => todoRow(x, true)).join('')}</ul></details>` : '') +
@@ -868,7 +875,7 @@ function viewMore() {
   const backupState = S.lastBackupAt ? esc(fdate(S.lastBackupAt.slice(0, 10))) : '<span class="d-eatfirst">None yet</span>';
   const persisted = S.persisted === null ? 'not known on this browser' : S.persisted ? 'yes' : 'not yet';
   return fold('backup', 'Backup', backupState, `
-      <p class="note">Your data lives only on this phone. A backup file is your copy if the phone is lost, and how you move to another device.</p>
+      <p class="note">${S.sync.code ? 'Your data lives on the devices that sync with this one. A backup file is still your own copy if they are lost or a mistake spreads to all of them.' : 'Your data lives only on this phone. A backup file is your copy if the phone is lost, and how you move to another device.'}</p>
       <label class="c"><input id="b-photos" type="checkbox"><span>Include photos (a much larger file)</span></label>
       <div class="actions start"><button class="btn primary" data-act="backup">Save a backup file</button>
         <label class="btn small" for="b-file">Import a backup</label><input class="vh" id="b-file" type="file" accept=".json,application/json">
@@ -876,7 +883,7 @@ function viewMore() {
       <p class="note">Protected from automatic clean-up by the browser: ${persisted}.</p>`) +
 
     `<form id="set-form" class="stack">` +
-    fold('rules', 'Rations and rules', `${n0(s.kcalSurvival)} / ${n0(s.kcalStandard)} kcal`, `<p class="note">The figures every calculation uses. Each starts at a sourced default; change any to suit your household.</p>
+    fold('rules', 'Rations and rules', `${n0(s.kcalSurvival)} / ${n0(s.kcalStandard)} kcal`, `<p class="note">The figures every calculation uses. Each starts at a default that is explained under Where the figures come from; change any to suit your household. Your level is always measured with at least the defaults.</p>
       <h3>Food, per adult a day</h3><div class="grid2">
         ${N('s-ksurv', 'At Bare minimum, kcal', s.kcalSurvival, 1)}${N('s-kstd', 'At Basic or Comfortable, kcal', s.kcalStandard, 1)}${N('s-kact', 'On the move, kcal', s.kcalActive, 1)}${N('s-prot', 'Protein, g', s.proteinPerDay, 1)}</div>
       <h3>Water to drink, litres per person a day</h3><div class="grid2">
@@ -885,7 +892,8 @@ function viewMore() {
         ${N('s-wbare', 'Bare minimum', s.washBareL ?? 2)}${N('s-wbasic', 'Basic', s.washBasicL ?? 5)}${N('s-wcomf', 'Comfortable', s.washComfortL ?? 12)}</div>
       <h3>Other water figures</h3><div class="grid2">
         ${N('s-petw', 'Water per pet, L a day', s.petWaterEach)}${N('s-reserve', 'Sealed water held back, days', s.reserveDays ?? 1)}
-        ${N('s-walert', 'In Live mode, warn when drinking water is under, days', s.waterAlertDays ?? 2)}</div>
+        ${N('s-walert', 'In Live mode, warn when drinking water is under, days', s.waterAlertDays ?? 2)}
+        <label class="f">Most drinking water your home can hold, L<input id="s-store" type="number" inputmode="decimal" step="1" min="0" value="${esc(val(s.storeL))}" placeholder="${esc(storeLimit())}"><small class="fig">${C.num(s.storeL) === null ? `Blank means 3 days and the reserve: ${n0(storeLimit())} L.` : 'Yours. Clear it to go back to 3 days and the reserve.'} The app never asks you to store more than this.</small></label></div>
       <h3>Fuel and power, a day</h3><div class="grid2">
         ${N('s-flame', 'Cooking flame, min', s.flameMinPerDay, 1)}${N('s-power', 'Power, Wh', s.powerWhPerDay, 1)}
         ${N('s-boil', 'Flame to boil a litre of water, min', s.boilMinPerL ?? 4)}</div>
@@ -897,19 +905,19 @@ function viewMore() {
         ${N('s-bagg', 'One pack, g', s.bagMaxG ?? 500, 1)}${N('s-bagl', 'One water bottle, L', s.bagMaxL ?? 1.5)}
         ${N('s-bagk', 'Food must give at least, kcal per 100 g', s.bagMinKcal100 ?? 300, 1)}</div>
       <label class="c"><input id="s-protlim" type="checkbox"${s.proteinLimits !== false ? ' checked' : ''}><span>Protein can limit the days of food</span></label>
-      <label class="c"><input id="s-expired" type="checkbox"${s.countExpired ? ' checked' : ''}><span>Count stock that is past its best-before date (medicine past expiry never counts)</span></label>${save}`) +
+      <label class="c"><input id="s-expired" type="checkbox"${s.countExpired ? ' checked' : ''}><span>Count stock that is past its best-before date</span></label>${save}`) +
     fold('lists', 'Locations and categories', `${s.locations.length} / ${s.foodCategories.length}`, `<div class="grid2"><label class="f">Locations, one per line<textarea id="s-locs" rows="6">${esc(s.locations.join('\n'))}</textarea></label>
       <label class="f">Food categories, one per line<textarea id="s-fcats" rows="6">${esc(s.foodCategories.join('\n'))}</textarea></label></div>
       <p class="note">Oil is the category named "${esc(s.oilCategory)}" and sweeteners the one named "${esc(s.sweetCategory)}".</p>${save}`) + '</form>' +
 
-    fold('key', 'Reading labels', S.apiKey ? `Key ends ${esc(S.apiKey.slice(-4))}` : '<span class="d-eatfirst">No key</span>', `
-      <p class="note">With your own Anthropic API key, Claude reads the pack from your photos and fills in the form for you to check. The key stays on this phone. Photos and the key go to Anthropic only when you tap Read label. Use a key made for this app, with a spend limit.</p>
+    fold('key', 'Claude: labels and advice', S.apiKey ? `Key ends ${esc(S.apiKey.slice(-4))}` : '<span class="d-eatfirst">No key</span>', `
+      <p class="note">With your own Anthropic API key, Claude reads the pack from your photos and fills in the form for you to check. The same key runs Ask Claude on the Ready screen. The key stays on this phone. Photos go to Anthropic only when you tap Read label, and your list of items (never photos) only when you tap Ask Claude. Use a key made for this app, with a spend limit.</p>
       <label class="f">API key<input id="k-key" class="secret" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="${S.apiKey ? 'Saved. Paste a new one to replace it' : 'sk-ant-…'}"></label>
       <label class="f">Model<select id="k-model">${MODELS.map(m => opt(m.id, m.label, s.apiModel)).join('')}</select></label>
       <div class="actions">${S.apiKey ? '<button class="btn danger" type="button" data-act="key-remove">Remove key</button><button class="btn" type="button" data-act="key-test">Test</button>' : ''}<button class="btn primary" type="submit">Save</button></div>`, 'form', ' id="key-form"') +
 
     fold('situation', 'Your household and situation', (() => { const p = SIT.progress((s.situation || {}).answers, (s.situation || {}).other); return `${esc(hh)} · ${p.done} of ${p.total}`; })(), `
-      <div class="actions start"><button class="btn small" data-act="situation" data-v="people">Change who is in the household</button></div>
+      <div class="actions start"><button class="btn small" data-act="journey" data-v="who">Change who is in the household</button></div>
       <p class="note">Tap-through questions about your home, water, vehicle, bags, other places and plan. The answers flag gaps your supplies cannot show, and Ask Claude uses them. No addresses.</p>
       <div class="actions start"><button class="btn primary small" data-act="journey">${journeyState().finished ? 'Go through the first run again' : journeyState().done ? 'Continue setting up' : 'Set up your household'}</button>
         <button class="btn small" data-act="situation">All questions, as a list</button>
@@ -929,7 +937,7 @@ function viewMore() {
       <label class="f">Relay address<input id="y-url" type="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://prep-relay.your-name.workers.dev" value="${esc(RELAY_URL)}"></label>
       <div class="actions start"><button class="btn small" data-act="sync-start">Start syncing from this device</button></div>`) +
 
-    fold('sources', 'Where the figures come from', `${SOURCES.length} sources`, `<ul class="sources">${SOURCES.map(x =>
+    fold('sources', 'Where the figures come from', `${SOURCES.filter(x => x.url).length} sourced, ${SOURCES.filter(x => !x.url).length} own rules`, `<ul class="sources">${SOURCES.map(x =>
       `<li><b>${esc(x.what)}</b><span>${esc(x.why)}</span>${x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.from)}</a>` : `<i>${esc(x.from)}</i>`}</li>`).join('')}</ul>`) +
 
     `<div class="card"><div class="aboutrow"><p class="note">Prep ${APP_VERSION} · works offline once installed</p>
@@ -1622,7 +1630,7 @@ function waterNotes(p, scn, r) {
     if (f.way === 'no') out.push(`There is no time to fill ${what} here: the taps stop without warning. Keep some of it filled.`);
     else out.push(`First move: fill ${what} ${f.way === 'running' ? 'while the taps still run' : f.way === 'warning' ? 'when the cut is announced' : 'if there is time before the taps stop'}.${adds ? ` That adds ${adds}.` : ''} It is not counted above.`);
   }
-  if (p.washCounted && p.posture === 'bare' && r.target > 7) out.push('Bare minimum is 5 L a person a day in all. The Sphere standard sets 7.5 L as the least, so treat this level as a few days only.');
+  if (p.washCounted && p.posture === 'bare' && r.target > 7) out.push('Bare minimum is 5 L a person a day in all. The Sphere standard sets 7.5 L as the least, so treat Bare minimum as a few days only.');
   if (p.washCounted) out.push('Flushing the toilet is not included.');
   return out;
 }
@@ -1677,7 +1685,7 @@ function openScenario(id) {
     if (i.sweet > i.sweetUsed + 1) notes.push(`Sweeteners are capped at ${Math.round(s.sweetCap * 100)}% of calories: ${n0(i.sweetUsed)} of ${n0(i.sweet)} kcal counted.`);
     if (i.noKcal) notes.push(`${plural(i.noKcal, 'food item')} with no kcal figure count as zero.`);
   }
-  // What each level of cutting back buys: the lines that change with it, side by side.
+  // What each step of cutting back buys: the lines that change with it, side by side.
   const pos = WT.postureOf(s), byPos = WT.POSTURES.map(p => C.evaluate(scn, live(), { ...s, posture: p[0] }, today(), typeLabel));
   const lineOf = (res, nid, key) => { const n = res.needs.find(x => x.id === nid); return n ? n.lines.find(l => l.key === key) : null; };
   const cmp = [['water', 'water', 'Drinking water'], ['water', 'wash', 'Washing water'], ['food', 'kcal', 'Food']]
@@ -1685,9 +1693,9 @@ function openScenario(id) {
     .filter(row => row.days.some(d => d !== null) && new Set(row.days.map(d => (d === null ? '' : dd(d)))).size > 1);
   // The same list Live mode would open with, so a scenario can be walked through before it happens.
   const rehearsal = away ? [] : LV.steps(LV.start(scn, 'rehearsal', nowISO(), today(), ''), { answers: (s.situation || {}).answers || {}, water: wn ? wn.info : null, left: scn.days, heat: C.heatFor(scn, (s.situation || {}).answers || {}, live().filter(C.isGear)) });
-  const compare = cmp.length ? `<details class="more"><summary>Compare the three levels</summary><table class="cmp"><tr><th></th>${WT.POSTURES.map(p => `<th${p[0] === pos ? ' class="cur"' : ''}>${p[1]}</th>`).join('')}</tr>
+  const compare = cmp.length ? `<details class="more"><summary>Compare Bare minimum, Basic and Comfortable</summary><table class="cmp"><tr><th></th>${WT.POSTURES.map(p => `<th${p[0] === pos ? ' class="cur"' : ''}>${p[1]}</th>`).join('')}</tr>
     ${cmp.map(row => `<tr><td>${row.label}</td>${row.days.map((d, i) => `<td${WT.POSTURES[i][0] === pos ? ' class="cur"' : ''}>${d === null ? '–' : d === Infinity ? 'covered' : fmtDays(d)}</td>`).join('')}</tr>`).join('')}</table>
-    <p class="note">Days each lasts in this scenario. Change your level on the Ready screen.</p></details>` : '';
+    <p class="note">Days each lasts in this scenario. Change how far you cut back on the Ready screen, under Scenarios.</p></details>` : '';
   openDlg(() => {
     dlg.innerHTML = `<div class="dlg"><div class="dlg-head"><h2>${esc(scn.name)}</h2><button class="btn small" data-x="close">Close</button></div>
       <div class="conds">${cond}</div>${where ? `<p class="note">${esc(where)}</p>` : ''}
@@ -1719,7 +1727,7 @@ function openScenarioEdit(id) {
       <div class="grid2"><label class="f">Name<input id="n-name" required value="${esc(v.name)}"></label>
         <label class="f">Days to cover<input id="n-days" type="number" inputmode="numeric" min="1" step="1" required value="${esc(v.days)}"></label></div>
       <div class="grid2"><label class="f">Where you are<select id="n-place">${opt('home', 'At home', v.place)}${opt('away', 'Away from home', v.place)}</select></label>
-        <label class="f">Food ration<select id="n-ration">${opt('household', 'Survival or Standard, as set on Ready', v.ration)}${opt('active', `On the move (${n0(s.kcalActive)} kcal)`, v.ration)}</select></label></div>
+        <label class="f">Food ration<select id="n-ration">${opt('household', 'Follows how far you cut back, as set on Ready', v.ration)}${opt('active', `On the move (${n0(s.kcalActive)} kcal)`, v.ration)}</select></label></div>
       ${away ? `<p class="note">Away from home counts no tap water, mains power or shops.</p>${C_('n-pets', 'Pets come along', v.petsAlong !== false)}`
         : `<fieldset><legend>What still works</legend><label class="f">Tap water<select id="n-tapstate">${opt('on', 'Works', WT.tapOf(v))}${opt('unsafe', 'Runs, but is not safe to drink', WT.tapOf(v))}${opt('off', 'Off', WT.tapOf(v))}</select></label>
           ${C_('n-grid', 'Mains power', v.grid)}${C_('n-shops', 'Shops', v.shops)}</fieldset>`}
@@ -1958,30 +1966,40 @@ function journeyState() {
 
 /** The checks behind each level the app can check so far. Levels are measured at the Bare minimum, so a level means the same in every household. */
 function levelChecks() {
-  const s = S.settings, a = (s.situation || {}).answers || {}, items = live(), js = journeyState(), bare = { ...s, posture: 'bare' };
+  const s = S.settings, a = (s.situation || {}).answers || {}, items = live(), js = journeyState();
+  // The same yardstick in every home: Bare minimum, and never less per day than the app's own defaults. A household may plan for more than that, not less.
+  const bare = { ...s, posture: 'bare', ...Object.fromEntries(['kcalSurvival', 'proteinPerDay', 'drinkL', 'drinkHotL', 'washBareL', 'petWaterEach', 'flameMinPerDay', 'boilMinPerL', 'powerWhPerDay'].map(k => [k, Math.max(C.num(s[k]) ?? 0, DEFAULT_SETTINGS[k])])) };
   const pets = (C.num(s.dogs) || 0) + (C.num(s.cats) || 0);
-  // Level 20: dry taps for 3 days, power on.
-  const wp = WT.plan({ id: 'level-20', place: 'home', grid: true, tap: false, shops: true, days: 3 }, items.filter(i => i.area === 'water'), bare, { ...a, containersL: 0, tubL: 0 }, { pets, target: 3 });
-  const hold = Math.max(0, C.num(s.reserveDays) ?? 1) * C.peopleOf(s).water * (C.num(s.drinkL) ?? 3), gap = Math.max(0, 3 * wp.D + hold - wp.stock.sealed - wp.stock.filled);
+  // Level 20: dry taps for 3 days, power on. Only water that is in the home counts: no empty containers, no river or pool.
+  const wp = WT.plan({ id: 'level-20', place: 'home', grid: true, tap: false, shops: true, days: 3 }, items.filter(i => i.area === 'water'), bare, { ...a, containersL: 0, tubL: 0, source: [] }, { pets, target: 3 });
+  const hold = Math.max(0, C.num(s.reserveDays) ?? 1) * C.peopleOf(s).water * bare.drinkL, gap = Math.max(0, 3 * wp.D + hold - wp.stock.sealed - wp.stock.filled);
   const wdays = Number.isFinite(wp.drinkDays) ? wp.drinkDays : 3;
-  // Level 30: a 3-day power cut at home, with the taps doing whatever this home's taps do in a power cut.
-  const r = C.evaluate({ id: 'level-30', name: '', place: 'home', grid: false, tap: true, shops: true, days: 3, ration: 'household' }, items, bare, today(), typeLabel);
+  // Level 30: a 3-day power cut at home, with the taps doing whatever this home's taps do in a power cut. Shops are not counted on at all,
+  // so the food is needed for all 3 days whatever the household's own rule about shopping says.
+  const r = C.evaluate({ id: 'level-30', name: '', place: 'home', grid: false, tap: true, shops: false, days: 3, ration: 'household' }, items, bare, today(), typeLabel);
   const need = id => r.needs.find(n => n.id === id), days = n => (!n ? 3 : !n.logged ? 0 : Math.min(3, C.cover(n, 3)));
   const food = need('food'), water = need('water'), power = need('power'), lights = items.filter(i => i.area === 'power' && i.type === 'light').length;
-  const d = n => `${fmtDays(days(n))} of 3 days`;
+  const d = n => `${fmtDays(days(n))} of 3 days`, line = (n, key) => (n ? n.lines.find(l => l.key === key) : null);
+  // What each check is short by, in the unit a household shops in.
+  const short = l => (l && Number.isFinite(l.have) ? Math.max(0, 3 * l.perDay - l.have) : 0);
+  const wl = line(water, 'water'), wL = short(wl), kl = line(food, 'kcal'), kK = short(kl), pw = line(power, 'power'), pWh = short(pw);
+  const taps = water && water.info ? water.info.tap : null;
   return {
     10: [{ id: 'run', label: 'The first run is finished', ok: js.finished, share: js.steps.length ? js.done / js.steps.length : 0, act: 'journey',
       step: js.done ? `Finish setting up your household: ${js.done} of ${js.steps.length} steps done.` : 'Set up your household. It takes about 5 minutes.' }],
-    20: [{ id: 'water', label: 'Sealed drinking water for 3 days', ok: wp.drinkDays >= 3, share: wdays / 3, act: 'add-water',
+    20: [{ id: 'water', label: 'Drinking water in the home for 3 days of dry taps', ok: wp.drinkDays >= 3, share: wdays / 3, act: 'add-water',
       step: `Add ${n1(gap)} L of sealed drinking water: about ${Math.ceil(gap / 1.5)} bottles of 1.5 L.` }],
+    // Water first, as everywhere in the app: running out of it does harm soonest.
     30: [
-      { id: 'food', label: 'Food for 3 days that you can eat without power', ok: days(food) >= 3, share: days(food) / 3, act: 'add-food',
-        step: !items.some(i => i.area === 'food') ? 'Log your food under Supplies. A photo of each pack is enough.' : `Food you can eat in a power cut covers ${d(food)}. Add food that needs no cooking.` },
       ...(water ? [{ id: 'water', label: 'Water for 3 days when the taps stop with the power', ok: days(water) >= 3, share: days(water) / 3, act: 'add-water',
-        step: `Your taps stop in a power cut, and you drink more without fans or air-con. Water covers ${d(water)}: add more sealed drinking water.` }] : []),
+        step: `${taps && taps.assumed ? 'You have not said whether your taps run in a power cut, so the app plans for taps that stop.' : taps && taps.stopsAfter > 0 ? `Your taps stop about ${plural(taps.stopsAfter, 'day')} into a power cut.` : 'Your taps stop in a power cut.'} You also drink more without fans or air-con. Water covers ${d(water)}: add ${n1(wL)} L of sealed drinking water, about ${Math.ceil(wL / 1.5)} bottles of 1.5 L.` }] : []),
+      { id: 'food', label: 'Food for 3 days that you can eat without power', ok: days(food) >= 3, share: days(food) / 3, act: 'add-food',
+        step: !items.some(i => i.area === 'food') ? 'Log your food under Supplies. A photo of each pack is enough.'
+          : kl && kl.days < 3 ? `Food you can eat in a power cut covers ${d(food)}. Add ${n0(kK)} kcal of food that needs no cooking: ${fmtDays(kK / kl.perDay)} more ${fmtDays(kK / kl.perDay) === '1' ? 'day' : 'days'}.`
+          : 'There are enough calories for 3 days, but not enough protein. Add canned fish, meat or beans.' },
       { id: 'light', label: 'A light that works without mains', ok: lights > 0, share: 0, act: 'journey:light', step: 'List a torch or lantern, or get one. One for each person is a good start.' },
       { id: 'power', label: 'Phone power for 3 days', ok: days(power) >= 3, share: days(power) / 3, act: 'journey:light',
-        step: power && !power.logged ? 'List a power bank, or get one, and keep it charged.' : `Stored power covers ${d(power)}. Add a power bank.` },
+        step: power && !power.logged ? 'List a power bank, or get one, and keep it charged.' : `Stored power covers ${d(power)}. Add ${n0(pWh)} Wh: about ${plural(Math.ceil(pWh / 63), 'power bank')} of 20,000 mAh.` },
     ],
   };
 }
@@ -2037,9 +2055,8 @@ function levelCard() {
       <span class="lvl-rank">${CHEVRONS(rank.n)}<span class="mono">Rank ${rank.tag} · ${esc(rank.name)}</span></span></span>
       <span class="lvl-name">${v.next ? `Next: <b>${esc(v.next.name)}</b>` : '<b>Top of the ladder</b>'}</span>
       <span class="lvl-sub">${done ? `${esc(done)} is done` : 'Nothing passed yet'}</span></button>`;
-  h += `<div class="reads">${stopDays().map((r, i) => { const d = r.days, cls = d === null ? 'none' : d < 1 ? 'bad' : d < 3 ? 'low' : 'ok';
-      return `<div class="read r-${cls}"><span class="mono">${r.label}</span><span class="read-n"><b>${d === null ? '–' : d >= 30 ? '30+' : fmtDays(d)}</b><small>${d === null ? 'not logged' : 'days'}</small></span><span class="bar"><i style="width:${d === null ? 0 : Math.round(Math.min(1, d / 14) * 100)}%;animation-delay:${0.4 + i * 0.15}s"></i></span></div>`; }).join('')}</div>
-    <p class="reads-note">If water, power and shops all stopped today, at the Bare minimum.</p>`;
+  h += `<div class="reads-top mono">If everything stopped today<span>Bare minimum</span></div><div class="reads">${stopDays().map((r, i) => { const d = r.days, cls = d === null ? 'none' : d < 1 ? 'bad' : d < 3 ? 'low' : 'ok';
+      return `<div class="read r-${cls}"><span class="mono">${r.label}</span><span class="read-n"><b>${d === null ? '–' : d >= 30 ? '30+' : fmtDays(d)}</b><small>${d === null ? 'not logged' : 'days'}</small></span><span class="bar"><i style="width:${d === null ? 0 : Math.round(Math.min(1, d / 14) * 100)}%;animation-delay:${0.4 + i * 0.15}s"></i></span></div>`; }).join('')}</div>`;
   if (m) {
     const up = LVL.rankOf(m.n);
     h += `<div class="mission"><i class="hud h1"></i><i class="hud h2"></i><i class="hud h3"></i><i class="hud h4"></i>
@@ -2167,11 +2184,16 @@ function openJourney(at) {
         ${stepRow('dogs', 'Dogs', C.num(s.dogs) || 0)}${stepRow('cats', 'Cats', C.num(s.cats) || 0)}</div>
         <p class="jmeans">Your household drinks about ${n1(d)} L of water a day${pets() ? ', pets included' : ''}. Every figure in the app starts from this.</p></section>`; },
 
-    fact: st => (st.art && (!st.artWhen || st.artWhen(sit.answers)) ? `<div class="jartbox">${JN.ART[st.art]}</div>` : '') + JN.parts(st, sit.answers).map(factPart).join('') + effect(true),
+    fact: st => {
+      // Where a flame may be used depends on what burns: gas beside a wide-open window is counted with a warning, wood and charcoal never indoors.
+      const stv = st.id === 'flame' ? live().filter(it => it.area === 'fuel' && it.type === 'stove') : [];
+      const sx = st.id === 'flame' ? { ...st, means: JN.flameMeans(!stv.length || stv.some(x => C.COUNTED_STOVES.includes(x.kind)), stv.some(x => !C.COUNTED_STOVES.includes(x.kind))) } : st;
+      return (st.art && (!st.artWhen || st.artWhen(sit.answers)) ? `<div class="jartbox">${JN.ART[st.art]}</div>` : '') + JN.parts(sx, sit.answers).map(factPart).join('') + effect(true);
+    },
 
     stock: st => {
       const tpl = TEMPLATES.water.filter(t => t.set.type === 'drinking'), scn = { id: 'first-run', place: 'home', grid: true, tap: false, shops: true, days: 3 };
-      const water = live().filter(it => it.area === 'water'), plan = list => WT.plan(scn, list, s, { ...sit.answers, containersL: 0, tubL: 0 }, { pets: pets(), target: 3 });
+      const water = live().filter(it => it.area === 'water'), plan = list => WT.plan(scn, list, s, { ...sit.answers, containersL: 0, tubL: 0, source: [] }, { pets: pets(), target: 3 });
       const adding = tpl.map((t, i) => ({ area: 'water', type: 'drinking', qty: pend[i] || 0, cap: t.set.cap })).filter(x => x.qty > 0), addL = adding.reduce((x, y) => x + y.qty * y.cap, 0);
       const p = plan(water.concat(adding)), have = p.stock.sealed + p.stock.filled;
       const hold = Math.max(0, C.num(s.reserveDays) ?? 1) * C.peopleOf(s).water * (C.num(s.drinkL) ?? 3), gap = Math.max(0, 3 * p.D + hold - have);
@@ -2225,8 +2247,9 @@ function openJourney(at) {
       return `<section class="jq"><h2>${esc(st.title)}</h2><p class="jwhy">This is what the app now knows about your home. You can change any of it later under More.</p>
         <dl class="jsum">${rows.map(r => `<div><dt>${esc(r[0])}</dt><dd>${r[1] ? esc(r[1]) : '<span class="note">nothing listed</span>'}</dd></div>`).join('')}</dl></section>
         ${(() => { const v = LVL.assess({ ...levelChecks(), 10: [{ id: 'run', ok: true }] }), todo = (v.checks || []).filter(c => !c.ok);
-          return `<section class="jq"><h3>Your level</h3><div class="lvl static"><span class="lvl-n"><b>${v.score}</b><small>of 100</small></span>
-            <span class="lvl-t"><span class="lvl-name">Level 10, <b>Know your home</b>, is done.</span><span class="lvl-sub">${v.next ? `Next: ${esc(v.next.name)}` : ''}</span></span><span class="bar"><i style="width:${v.score}%"></i></span></div>
+          const rk = LVL.rankOf(v.passed);
+          return `<section class="jq"><h3>Your level</h3><div class="lvlsum"><b>${v.score}</b><span><span class="mono">of 100 · Rank ${rk.tag} ${esc(rk.name)}</span>
+            <span>Level 10, <b>Know your home</b>, is done.</span><span class="note">${v.next ? `Next: ${esc(v.next.name)}` : ''}</span></span></div><span class="bar"><i style="width:${v.score}%"></i></span>
             ${todo.length ? `<p class="note">To reach the next level:</p><ul class="checks">${todo.slice(0, 3).map(c => `<li class="no"><b>○</b><span>${esc(c.label)}<small>${esc(c.step)}</small></span></li>`).join('')}</ul>` : ''}
             ${unsure ? `<p class="note">${plural(unsure, 'answer')} of “Not sure yet” ${unsure === 1 ? 'is' : 'are'} under To do, as ${unsure === 1 ? 'a job' : 'jobs'} to find out.</p>` : ''}</section><section class="jq">`; })()}
         ${items.some(i => i.area === 'food') ? '' : '<p class="jmeans">No food is logged yet. Add it under Supplies with a photo of each pack: the app reads the label for you.</p>'}
@@ -2381,7 +2404,7 @@ function openAdvisor(kind) {
   const head = `<div class="dlg-head"><h2>${title}</h2><button class="btn small" type="button" data-x="close">Close</button></div>`;
   const paint = () => {
     if (!S.apiKey) {
-      dlg.innerHTML = `<div class="dlg">${head}<p class="note">This needs your Anthropic API key. Add it under More, in Reading labels.</p><div class="actions"><a class="btn primary" href="#more" data-x="close">Go to More</a></div></div>`;
+      dlg.innerHTML = `<div class="dlg">${head}<p class="note">This needs your Anthropic API key. Add it under More, in Claude: labels and advice.</p><div class="actions"><a class="btn primary" href="#more" data-x="close">Go to More</a></div></div>`;
     } else if (stage === 'intro') {
       dlg.innerHTML = `<div class="dlg">${head}
         <p class="note">${place ? 'Claude looks at everything you have and every location, and proposes what to move where. You choose which moves to apply.' : 'Claude reads your whole list and tells you what most needs attention.'}</p>
@@ -2420,7 +2443,11 @@ function openAdvisor(kind) {
     }).join('\n');
     const kindOf = it => areaOf(it.area).name + ' / ' + (it.area === 'food' ? it.category : typeLabel(it.area, it.type));
     const sitText = SIT.summary(s.situation, s.locations);
-    const prompt = ADV.context({ settings: s, locations: s.locations, scenarioLines, note, today: today() }) +
+    // Claude is told what the app's own coach already knows, so the two never pull in different directions:
+    // the level and the step being worked on, and the most water the home can hold.
+    const lv = levelNow(), step = missions().find(x => !x.c.ok);
+    const plan = { score: lv.score, next: lv.next ? lv.next.n : null, nextName: lv.next ? lv.next.name + '. ' + lv.next.can : '', mission: step ? step.c.step : '', store: storeLimit() };
+    const prompt = ADV.context({ settings: s, locations: s.locations, scenarioLines, note, today: today(), plan }) +
       (sitText ? '\n\nTheir answers to a questionnaire about their situation (anything not listed was left unanswered, so do not assume it):\n' + sitText : '') + '\n\nItems:\n' +
       ADV.itemLines(items.map(it => ({ ...it, capUnit: areaOf(it.area).capUnit })), kindOf);
     try {
@@ -2503,7 +2530,7 @@ async function importBackup(file) {
     }
     const items = writeItems.concat(fix.filter(i => !writeItems.includes(i)));
     await DB.putAll(newEvents.map(e => ['events', e]).concat(items.map(i => ['items', i])));
-    if (fresh && data.settings && typeof data.settings === 'object') { S.settings = { ...DEFAULT_SETTINGS, ...data.settings }; await saveSettings(); }
+    if (fresh && data.settings && typeof data.settings === 'object') { S.settings = withDefaults(data.settings); await saveSettings(); }
     const scns = (Array.isArray(data.scenarios) ? data.scenarios : []).filter(x => x && typeof x.id === 'string' && typeof x.name === 'string');
     if (fresh && scns.length) { S.scenarios = scns; await saveScenarios(); }
     if (Array.isArray(data.photos)) {
@@ -2531,9 +2558,13 @@ document.addEventListener('click', async e => {
     case 'use': openUse(id); break;
     case 'checked': markChecked(id); break;
     case 'todo-go': {
-      const m = todoModel(), x = [...m.gaps, ...m.finds, ...m.flags, ...m.off].find(y => y.key === b.dataset.k);
+      const m = todoModel(), x = [...m.gaps, ...m.bags, ...m.finds, ...m.flags, ...m.off].find(y => y.key === b.dataset.k);
       if (!x) break;
-      if (x.kind === 'gap') { if (x.g.key === 'water:wash') openItem(null, { area: 'water', type: 'washing' }); else openItem(null, null, x.g.need); }
+      if (x.kind === 'gap') {
+        // Something for the bags starts out in a bag, with the photo-first form unchanged.
+        if (x.g.where === 'away' && x.g.locations.length && S.settings.locations.includes(x.g.locations[0])) S.lastLoc = x.g.locations[0];
+        if (x.g.key === 'water:wash') openItem(null, { area: 'water', type: 'washing' }); else openItem(null, null, x.g.need);
+      }
       else if (x.f.item) openItem(null, x.f.item);
       else { const qid = x.f.qid || (x.key.startsWith('flag:') ? x.key.split(':')[1] : ''), at = JN.stepOf(qid); if (at) openJourney(at); else openSituation(x.f.step); }
       break;
@@ -2692,6 +2723,7 @@ main.addEventListener('submit', async e => {
       oilCap: Math.min(0.95, (g('s-oil') ?? 0) / 100), sweetCap: Math.min(0.95, (g('s-sweet') ?? 0) / 100),
       eatFirstDays: Math.round(g('s-eat') ?? 90), soonDays: Math.round(g('s-soon') ?? 180), bagMaxG: g('s-bagg') ?? 500, bagMaxL: g('s-bagl') ?? 1.5, bagMinKcal100: g('s-bagk') ?? 300,
       proteinLimits: $('#s-protlim').checked, countExpired: $('#s-expired').checked,
+      storeL: g('s-store') === null ? undefined : Math.round(g('s-store')),
       locations: locs.length ? locs : DEFAULT_SETTINGS.locations.slice(), foodCategories: cats.length ? cats : DEFAULT_SETTINGS.foodCategories.slice(),
     });
     if (await guard(saveSettings)) { refresh(); if (!usedL.length && !usedC.length && !moved) toast('Saved.'); }

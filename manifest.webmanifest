@@ -1,7 +1,7 @@
 {
   "name": "Prep",
   "short_name": "Prep",
-  "description": "Household emergency supplies: what you have, when it is due, and how long it lasts in each scenario.",
+  "description": "Household preparedness: your level, your next mission, your supplies and how long they last when water, power or the shops stop.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

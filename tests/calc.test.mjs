@@ -213,9 +213,14 @@ test('gaps: the largest shortfall of each line across all scenarios', () => {
   const g = C.gaps(DEFAULT_SCENARIOS, items, S, TODAY);
   const w = g.find(x => x.key === 'water:water');
   // A power cut is a water cut too until the household says its taps keep running.
-  assert.deepEqual(w.scenarios.sort(), ['Everything off', 'Flood, stuck at home', 'Leave with the bags', 'Power cut at home', 'Water cut at home'].sort());
+  assert.deepEqual(w.scenarios.sort(), ['Everything off', 'Flood, stuck at home', 'Power cut at home', 'Water cut at home'].sort());
   near(w.short, 14 * 8.9 - 9);                                            // 15 L less the 6 L reserve
-  assert.equal(w.worst, 'Everything off');
+  assert.equal(w.worst, 'Everything off'); near(w.perDay, 8.9); assert.equal(w.where, 'home');
+  // What is short in the bags is a gap of its own: water at home cannot close it.
+  const bag = g.find(x => x.key === 'water:water@away');
+  assert.equal(bag.where, 'away'); assert.equal(bag.line, 'water:water'); assert.deepEqual(bag.locations, ['Bag 1', 'Bag 2']); assert.deepEqual(bag.scenarios, ['Leave with the bags']);
+  near(bag.short, 3 * 8.9);
+  assert.ok(g.findIndex(x => x.where === 'away') > g.findIndex(x => x.key === 'water:wash'));       // every gap at home comes before the bags
   const wash = g.find(x => x.key === 'water:wash');
   near(wash.short, 14 * 4); assert.equal(wash.label, 'Washing water');
 });
@@ -368,12 +373,13 @@ test('gaps: drinking water leads, then whatever runs out soonest', () => {
   ];
   const g = C.gaps(DEFAULT_SCENARIOS, items, S, TODAY);
   assert.equal(g[0].key, 'water:water');
-  const rest = g.slice(1).map(x => x.soonest);
-  assert.deepEqual(rest, rest.slice().sort((a, b) => a - b));
-  // Nothing is in the bags, so that is where water fails soonest.
-  assert.equal(g[0].soonest, 0); assert.equal(g[0].soonestIn, 'Leave with the bags'); assert.equal(g[0].soonestTarget, 3);
+  const home = g.filter(x => x.where === 'home'), away = g.filter(x => x.where === 'away');
+  for (const part of [home, away]) { const rest = part.slice(1).map(x => x.soonest); assert.deepEqual(rest, rest.slice().sort((a, b) => a - b)); }
+  // At home, water fails soonest in a power cut. Nothing is in the bags, and that is told apart: it never sets where the home's water fails.
+  near(g[0].soonest, 9 / 8.9); assert.equal(g[0].soonestIn, 'Power cut at home'); assert.equal(g[0].soonestTarget, 3);   // 4 L each with the power off
+  assert.equal(away[0].key, 'water:water@away'); assert.equal(away[0].soonest, 0); assert.equal(away[0].soonestIn, 'Leave with the bags');
   const w = C.gaps(DEFAULT_SCENARIOS.filter(x => x.id !== 'bags'), items, S, TODAY)[0];
-  near(w.soonest, 9 / 8.9); assert.equal(w.soonestIn, 'Power cut at home'); assert.equal(w.soonestTarget, 3);   // 4 L each with the power off
+  near(w.soonest, 9 / 8.9); assert.equal(w.soonestIn, 'Power cut at home'); assert.equal(w.soonestTarget, 3);
 });
 
 test('to do: dates are bucketed, checks only in their last days, put-off entries come back', () => {
@@ -568,17 +574,22 @@ test('live: the steps follow what is working, and say how much', () => {
   assert.deepEqual(cut.map(x => x.key), ['fill', 'heater', 'news', 'buy', 'washless']);
   assert.equal(cut[0].act, 'fill'); assert.match(cut[0].text, /your containers \(60 L\) and the tub \(150 L\)/);
   assert.match(cut[3].text, /Buy drinking water today: 36\.3 L more covers the 7 days still expected/);   // 7 × 6.9 − (18 − 6)
-  assert.deepEqual(keys(liveOf({ shops: false }), a), ['fill', 'heater', 'news', 'stretch', 'washless']);
+  assert.deepEqual(keys(liveOf({ shops: false }), a), ['fill', 'heater', 'news', 'stretch', 'hidden', 'washless']);      // shops shut: the clean water a home already holds
   assert.deepEqual(keys(liveOf(), { ...a, source: ['pool'] }), ['fill', 'heater', 'news', 'buy', 'fetch']);
   assert.deepEqual(keys(liveOf({ tap: false, tapState: 'unsafe' }), a), ['nodrink', 'boil', 'news']);          // boiling on the hob covers drinking
+  assert.match(LV.steps(liveOf({ tap: false, tapState: 'unsafe' }), ctx(liveOf({ tap: false, tapState: 'unsafe' }), a))[0].detail, /not to use the water at all, set the taps to Off/);
   assert.deepEqual(keys(liveOf({ tap: false, tapState: 'unsafe' }), { ...a, boilOk: 'no' }), ['nodrink', 'news', 'buy']);
-  assert.deepEqual(keys(liveOf({ tap: true, grid: false }), a), ['fill', 'fridge', 'eatfresh']);               // power off: the taps may stop, the fridge is on a clock
-  assert.deepEqual(keys(liveOf({ tap: true, grid: false }), { ...a, tapInCut: 'yes' }), ['fridge', 'eatfresh']);
+  assert.deepEqual(keys(liveOf({ tap: true, grid: false }), a), ['fill', 'fridge', 'eatfresh', 'phones', 'unplug', 'news']);       // power off: the taps may stop, the fridge is on a clock
+  assert.deepEqual(keys(liveOf({ tap: true, grid: false }), { ...a, tapInCut: 'yes' }), ['fridge', 'eatfresh', 'phones', 'unplug', 'news']);
+  assert.deepEqual(keys(liveOf({ tap: true, grid: false }), { ...a, tapInCut: 'yes', dependence: ['power'] })[0], 'depend');      // someone on powered equipment comes first
   // cooking in a power cut follows how the household cooks
   const dark = liveOf({ tap: true, grid: false }), cook = (ans) => LV.steps(dark, { answers: { tapInCut: 'yes', ...ans }, water: null, left: 3, heat: C.heatFor(LV.scenario(dark, D0), ans), clock: iso => iso.slice(11, 16) });
-  assert.deepEqual(cook({ cooking: ['electric'] }).map(x => x.key), ['fridge', 'eatfresh', 'nocook']);
-  assert.deepEqual(cook({ cooking: ['electric'], stove: 'yes', stoveWhere: 'balcony' }).map(x => x.key), ['fridge', 'eatfresh', 'stove']);
-  assert.deepEqual(cook({ cooking: ['cylinder'], hobNoMains: 'yes' }).map(x => x.key), ['fridge', 'eatfresh']);
+  assert.deepEqual(cook({ cooking: ['electric'] }).map(x => x.key), ['fridge', 'eatfresh', 'nocook', 'phones', 'unplug', 'news']);
+  assert.deepEqual(cook({ cooking: ['electric'], stove: 'yes', stoveWhere: 'balcony' }).map(x => x.key), ['fridge', 'eatfresh', 'stove', 'phones', 'unplug', 'news']);
+  assert.match(cook({ cooking: ['electric'], stove: 'yes', stoveWhere: 'balcony' })[2].text, /on the balcony$/);
+  assert.match(cook({ cooking: ['electric'], stove: 'yes', stoveWhere: 'window' })[2].detail, /Stay with it and keep the window wide open/);
+  assert.match(cook({ cooking: ['electric'] })[5].detail, /Ask your power company or building management/);
+  assert.deepEqual(cook({ cooking: ['cylinder'], hobNoMains: 'yes' }).map(x => x.key), ['fridge', 'eatfresh', 'phones', 'unplug', 'news']);
   assert.match(cook({ freezerFull: 'full' })[0].detail, /about 4 hours: until 05:00\. A full freezer holds for about 48 hours: until 01:00\./);    // started 01:00
   assert.deepEqual(keys(liveOf({ tap: true }), a), []);
   assert.equal(keys(liveOf(), a, '2026-12-10')[3], 'longer:7');
@@ -695,4 +706,20 @@ test('water routes: containers count when there is time to fill them, and only t
   const power = scn('power-cut');
   assert.equal(days({ containersL: 60, tapInCut: 'no' }, power), 0);           // taps stop at once: no time to fill
   assert.ok(days({ containersL: 60, tapInCut: 'while', tapRun: 'hours' }, power) >= 7);    // taps run for a while: time to fill
+});
+
+import * as JN2 from '../js/journey.js';
+import * as ADV2 from '../js/advisor.js';
+test('audit: stove advice fits what burns, and Ask Claude is told the coach\'s plan', () => {
+  const gas = JN2.flameMeans(true, false), wood = JN2.flameMeans(false, true), both = JN2.flameMeans(true, true);
+  assert.match(gas.window, /^Counted, with a warning/); assert.match(gas.window, /carbon monoxide alarm/);
+  assert.match(gas.balcony, /door and windows beside it shut/);
+  assert.match(wood.window, /^Not indoors/); assert.doesNotMatch(wood.window, /Counted/); assert.match(wood.balcony, /adds no days/);
+  assert.match(both.window, /gas stove only/); assert.match(both.balcony, /never indoors/);
+  assert.equal(SIT.BABY_FLAG.key, 'flag:children:baby');
+  assert.ok(!SIT.SECTIONS.flatMap(x => x.qs).some(q => q.id === 'children'));                      // children are counted in the first run, not asked about twice
+  const text = ADV2.context({ settings: DEFAULT_SETTINGS, locations: ['Home'], scenarioLines: '-', note: '', today: TODAY, plan: { score: 13, next: 20, nextName: 'Water for 3 days. Drink.', mission: 'Add 17.7 L.', store: 36 } });
+  assert.match(text, /at most 36 L of stored drinking water/); assert.match(text, /Their level is 13\. They are working on level 20/); assert.match(text, /Add 17\.7 L\./);
+  assert.doesNotMatch(ADV2.context({ settings: DEFAULT_SETTINGS, locations: ['Home'], scenarioLines: '-', note: '', today: TODAY }), /level is/);
+  assert.match(ADV2.itemLines([{ area: 'fuel', type: 'stove', name: 'Iwatani', qty: 1, tested: false, location: 'Home' }], () => 'Stove'), /gear, not used up, not tried yet/);
 });

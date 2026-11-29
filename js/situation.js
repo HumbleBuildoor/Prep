@@ -7,10 +7,9 @@ const DK = ['dk', 'Not sure'];
 export const KINDS = [['home', 'Home'], ['bag', 'Grab bag'], ['vehicle', 'Vehicle'], ['safehouse', 'Second place or safehouse'], ['storage', 'Storage'], ['other', 'Other']];
 
 export const SECTIONS = [
-  { id: 'people', title: 'Your people', intro: 'Who you are planning for, beyond the head count.', qs: [
-    { id: 'children', q: 'Any children in the household?', opts: [['none', 'No'], ['baby', 'Baby or toddler', 'A baby or toddler needs its own supplies: formula or food, nappies, medicine.'], ['child', 'Child'], ['teen', 'Teenager']], multi: true },
+  { id: 'people', title: 'Your people', intro: 'Who you are planning for, beyond the head count. Children are counted by age in the first run.', qs: [
     { id: 'mobility', q: 'Can everyone walk a few kilometres carrying a bag?', opts: [['yes', 'Yes'], ['slow', 'With difficulty', 'Someone would struggle on foot, so leaving by car and leaving early matter more.'], ['no', 'Someone cannot', 'Someone cannot leave on foot. Plan around staying put or leaving early by vehicle.']] },
-    { id: 'dependence', q: 'Does anyone depend on daily medication or powered equipment?', opts: [['no', 'No'], ['meds', 'Daily medication', 'Someone depends on daily medication. Log it under Medical with the doses a day so the scenarios count it.'], ['power', 'Powered equipment', 'Someone depends on powered equipment. Backup power for it comes before everything else.']], multi: true },
+    { id: 'dependence', q: 'Does anyone depend on daily medication or powered equipment?', opts: [['no', 'No'], ['meds', 'Daily medication', 'Someone depends on daily medication. Keep a spare supply at home and in a bag, and watch its dates. The app does not track medicine yet.'], ['power', 'Powered equipment', 'Someone depends on powered equipment. Backup power for it comes before everything else.']], multi: true },
     { id: 'firstaid', q: 'Has anyone had first-aid training?', opts: [['recent', 'Yes, recently'], ['old', 'Yes, long ago'], ['no', 'No', 'Nobody has first-aid training. A basic course is the cheapest preparation there is.']] },
     { id: 'drivers', q: 'How many of you can drive?', opts: [['all', 'All adults'], ['one', 'One', 'Only one of you drives. If that person is hurt or away, the car is not an option.'], ['none', 'None']] },
     { id: 'swim', q: 'Can everyone swim?', opts: [['yes', 'Yes'], ['some', 'Some'], ['no', 'No']] },
@@ -118,6 +117,9 @@ export function progress(answers, other) {
   const qs = ALL.filter(q => asked(q, answers));
   return { done: qs.filter(q => picked(answers, q).length || (other && other[q.id])).length, total: qs.length };
 }
+
+/** The flag a baby or toddler raises. It comes from the head count (settings.kids), so nothing has to be asked twice. */
+export const BABY_FLAG = { key: 'flag:children:baby', step: 1, section: 'Your people', text: 'A baby or toddler needs its own supplies: formula or food, nappies, medicine.' };
 
 /** What the answers flag, most basic needs first (the order of the sections). step is the questionnaire screen to open. */
 export function flags(answers) {

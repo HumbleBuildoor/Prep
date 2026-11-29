@@ -7,7 +7,7 @@ Kept short on purpose.
 The app has two modes. **Prep mode** is for getting and staying ready. **Live mode** is for getting through something that is happening now. Both run on the same supplies and the same calculation.
 
 ## Done
-1. **To do list.** Gaps, open questions and dates in one ranked list, drinking water first. Ready shows the next three actions.
+1. **To do list.** Gaps, open questions and dates in one ranked list, drinking water first.
 2. **Water.** Drinking and washing apart; sealed, filled, washing and treatment kinds; three levels (Bare minimum, Basic, Comfortable); a tap that can be unsafe; a power cut that reaches the taps; one sealed day held back.
 3. **Live mode, water cut.** Now, State, Supplies and Log; steps in order; one tap for the day's water; an end that turns what was used into a restock list. Synced across devices.
 4. **Power cut, both modes.** Cooking by how the household cooks; a stove only with somewhere ventilated; fuel shared between boiling and cooking; the fridge and freezer clock; no counting on shops for the first days.
@@ -15,17 +15,19 @@ The app has two modes. **Prep mode** is for getting and staying ready. **Live mo
 6. **The level, 10 to 30.** A number out of 100 on Ready: Know your home, Water for 3 days, Three days with the power off. Measured at the Bare minimum, in order, with the one next step.
 7. **Water by routes.** The app never asks for more stored water than the home can hold (3 days and the reserve unless set). Past that, To do offers the next route the household has not opened: containers to fill, a way to make water safe, a source nearby. Containers count when there is time to fill them.
 8. **The home screen is the level and one mission.** A dial shows the level out of 100 and the rank, three readouts show how long water, food and power would last if everything stopped today, and one mission card gives the next step with a briefing (why, steps, proof). To do leads with the missions of the level being worked on. Two looks: Prep season (full display) and SHTF (black and still, to spare the battery), which comes on by itself in Live mode and on a low battery where the browser reports it.
+9. **An audit of every screen and every figure.** Stove advice fits what burns (wood and charcoal never indoors). Bag gaps are a list of their own. Food is asked for in days. Each default has an entry under Where the figures come from that says what its source says. The level is measured with the defaults at least, and Ask Claude is told the level, the next step and the storage limit.
 
 ## Next, in order
-7. **Pets.** Dogs by weight.
-8. **Events that change.** Stages (warning, event, recovery), "cannot go outside", haze with windows shut, one resupply rule for every need. Flood as the first staged scenario.
-9. **Leaving.** What the bags are for, what each adult can carry, the vehicle's range and reserve, a destination. Live mode away from home.
-10. **Power in detail, and the rest.** Devices and their watts instead of a flat figure, the car and solar as sources, power banks not checked shown as unverified, dates checked against a scenario's length, triggers.
+10. **Pets.** Dogs by weight.
+11. **Events that change.** Stages (warning, event, recovery), "cannot go outside", haze with windows shut, one resupply rule for every need. Flood as the first staged scenario.
+12. **Leaving.** What the bags are for, what each adult can carry (water included: a litre is a kilogram), the vehicle's range and reserve, a destination. Live mode away from home.
+13. **Power in detail, and the rest.** Devices and their watts instead of a flat figure, the car and solar as sources, power banks not checked shown as unverified, dates checked against a scenario's length, triggers.
 
 ## Also wanted
 - **The level ladder, levels 40 to 100.** Each level opens its own short chapter of questions and lists: Ready to leave (bags, documents, a place to go), Cook and make water safe (fuel for each stove, treating water, a first test of each stove), A week at home, Informed and in touch, Two weeks, Proven (a drill), A month.
 - **Adaptive plans for food, cooking fuel and power**, the same way as water: routes by the household's state, real limits, and clever moves first (what the home already has, things that do two jobs, things that store flat).
-- To do ranked by level, so its first row is always the step to the next level.
+- To do sized by level: what it asks for follows the level being worked on (3 days first), not every scenario's full length at once.
+- The four surfaces: Coach, Kit, Command, Library.
 - Decided: a stove beside a wide-open window counts, with a warning (the CDC and Health Canada say never indoors; Singapore's product-safety office asks only for a well-ventilated place).
 - Live mode: daily use for food, fuel and power as well as water; Supplies tuned for using.
 - The questionnaire's location kinds used by the location suggestions.
@@ -37,5 +39,5 @@ The app has two modes. **Prep mode** is for getting and staying ready. **Live mo
 - Documents, cash and contacts, with a printable card.
 - Offline guides, then alerts.
 
-## Not in this app
-- Seeing another household's supplies, groups of households, trade, shared maps. These belong to the separate survival-companion product.
+## Not yet
+- Seeing another household's supplies, groups of households, trade, shared maps.

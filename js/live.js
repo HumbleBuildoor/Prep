@@ -67,6 +67,13 @@ export function steps(live, c) {
   const cont = Math.max(0, num(a.containersL) || 0), tub = Math.max(0, num(a.tubL) || 0), heater = Math.max(0, num(a.heaterL) || 0);
   const src = [].concat(a.source || []), pool = src.includes('pool'), river = src.includes('river');
   const tapsMayStop = !st.grid && st.tap !== 'off' && a.tapInCut !== 'yes';
+  const needs = [].concat(a.dependence || []);
+
+  // Someone whose equipment or medicine depends on power comes before everything else in a power cut.
+  if (!st.grid && (needs.includes('power') || needs.includes('meds'))) {
+    out.push({ key: 'depend', text: needs.includes('power') ? 'First: backup power for the equipment someone depends on' : 'First: medicine that is kept in the fridge',
+      detail: (needs.includes('power') ? 'Switch it to its backup now, and decide where to go if the backup runs low. ' : '') + (needs.includes('meds') ? 'Ask a pharmacist how long fridge medicine keeps without cooling, and where it can be kept cold.' : '') });
+  }
 
   if (st.tap === 'off' || tapsMayStop) {
     const what = [cont ? `your containers (${L(cont)})` : '', tub ? `the tub (${L(tub)})` : ''].filter(Boolean).join(' and ');
@@ -75,7 +82,7 @@ export function steps(live, c) {
   }
   if (st.tap === 'off' && heater > 0) out.push({ key: 'heater', text: `Turn the water heater off. Its ${L(heater)} is drinking water`, detail: 'Let it cool before you drain it.' });
   if (st.tap === 'unsafe') {
-    out.push({ key: 'nodrink', text: 'Tell everyone: do not drink from the tap or cook with it', detail: 'It is still fine for washing.' });
+    out.push({ key: 'nodrink', text: 'Tell everyone: do not drink the tap water, cook with it or brush teeth with it', detail: 'Washing hands and bodies with it is usually still fine: take care not to swallow any, and sponge-bath small children. If the notice says not to use the water at all, set the taps to Off on State.' });
     if ((c.heat ? c.heat.kitchen || c.heat.stove : st.grid) && a.boilOk !== 'no') out.push({ key: 'boil', text: 'Boil tap water for drinking: a rolling boil for 1 minute, then let it cool', detail: 'Use bottled water first if you have it. Boiling does not remove fuel or chemicals.' });
   }
   if (!st.grid) {
@@ -86,10 +93,16 @@ export function steps(live, c) {
     out.push({ key: 'eatfresh', text: 'Eat from the fridge first, then the freezer as it thaws', detail: 'Once those times have passed, throw out what is left of the food that spoils.' });
     const h = c.heat;
     if (h && !h.kitchen) out.push(h.stove
-      ? { key: 'stove', text: 'Cook on the portable stove, on the balcony or beside a wide-open window', detail: 'Never in a closed room, because of carbon monoxide. Boiling drinking water comes before cooking.' }
+      ? (a.stoveWhere === 'window'
+        ? { key: 'stove', text: 'Cook on the portable stove beside the wide-open window', detail: 'Stay with it and keep the window wide open. Never in a closed room: burning gas makes carbon monoxide, which you cannot see or smell. Boiling drinking water comes before cooking.' }
+        : { key: 'stove', text: 'Cook on the portable stove on the balcony', detail: 'Keep the door and windows beside it shut while it burns, so the fumes stay outside. Boiling drinking water comes before cooking.' })
       : { key: 'nocook', text: 'There is no way to cook: eat food that needs no cooking', detail: h.owns ? 'You have a portable stove but nowhere ventilated to use it.' : 'Your hob does not work without power, and no portable stove is on record.' });
   }
-  if (st.tap !== 'on') out.push({ key: 'news', text: 'Find out how long it will last', detail: 'Ask your water company or building management, then set the days on State.' });
+  if (!st.grid) {
+    out.push({ key: 'phones', text: 'Put every phone on low-power mode', detail: 'Dim the screens and keep one phone for news and calls, so the stored power lasts.' });
+    out.push({ key: 'unplug', text: 'Unplug electronics and switch appliances off', detail: 'Power can come back with a surge that damages them. Leave one light switched on, so you see when it returns.' });
+  }
+  if (st.tap !== 'on' || !st.grid) out.push({ key: 'news', text: 'Find out how long it will last', detail: `Ask your ${st.tap !== 'on' && !st.grid ? 'water and power companies' : st.tap !== 'on' ? 'water company' : 'power company'} or building management, then set the days on State.` });
 
   if (c.left !== undefined && c.left <= 0) out.push({ key: 'longer:' + live.days, text: 'This has lasted longer than you expected', detail: 'Set a new number of days on State, so the figures look far enough ahead.' });
   if (p && p.needed) {
@@ -99,11 +112,13 @@ export function steps(live, c) {
       out.push(st.shops
         ? { key: 'buy', text: `Buy drinking water today: ${L(short)} more covers the ${n1(days)} ${days === 1 ? 'day' : 'days'} still expected`, detail: 'Shops are open now.' }
         : { key: 'stretch', text: `Drinking water is ${L(short)} short of the ${n1(days)} ${days === 1 ? 'day' : 'days'} still expected`, detail: 'Drink what you need. Look for a way to get more, or a place to go that has water.' });
+      // With nowhere to buy it: the clean water a home already holds, from the CDC's list. Small amounts, but they are there on the day.
+      if (st.tap === 'off' && !st.shops) out.push({ key: 'hidden', text: 'Use the clean water already in your home', detail: 'Ice cubes, the liquid in canned fruit and vegetables, and the water in the toilet tank (never the bowl) if no cleaning block is used in it.' });
     }
     if (p.washCounted) {
       // Washing water in stock may not cover the days: a pool or river makes fetching it a daily job, otherwise it has to be stretched.
       if (p.stock.wash < p.W * days && (pool || river)) out.push({ key: 'fetch', text: `Fetch washing water from the ${pool ? 'pool' : 'river'}: ${L(p.W)} a day`, detail: pool ? 'Pool water is for washing only.' : 'River water must be boiled or treated before anyone drinks it.' });
-      else if (p.washDays < days) out.push({ key: 'washless', text: 'Save washing water for hands and dishes', detail: 'It runs out before the days you expect. Wipes cover the rest, or step your level down on State.' });
+      else if (p.washDays < days) out.push({ key: 'washless', text: 'Save washing water for hands and dishes', detail: 'It runs out before the days you expect. Wipes cover the rest, or cut back further on State.' });
     }
   }
   return out;

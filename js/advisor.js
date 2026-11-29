@@ -13,25 +13,28 @@ export function itemLines(items, kindOf) {
     it.area === 'food' && it.kcal !== null && it.kcal !== undefined ? `${it.kcal} kcal${it.protein ? `, ${it.protein} g protein` : ''} a pack` : '',
     it.area === 'food' ? (it.needsCooking ? 'needs cooking' : 'no cooking needed') : '',
     it.area !== 'food' && it.cap !== null && it.cap !== undefined ? `${it.area === 'water' && it.type === 'treatment' ? 'makes safe' : 'gives'} ${it.cap} ${it.capUnit || ''}`.trim() + ' each' : '',
+    (it.area === 'fuel' && it.type === 'stove') || (it.area === 'power' && it.type === 'light') ? 'gear, not used up' + (it.tested === true ? ', tried and working' : it.tested === false ? ', not tried yet' : '') : '',
     it.bestBefore ? 'best before ' + it.bestBefore : 'no date',
     'kept at ' + (it.location || 'unknown'),
   ])).join('\n');
 }
 
-export function context({ settings, locations, scenarioLines, note, today }) {
-  const s = settings;
+export function context({ settings, locations, scenarioLines, note, today, plan }) {
+  const s = settings, p = plan || null;
   return [
     `Today is ${today}.`,
     `Household: ${s.adults} adult(s) (anyone aged 10 or over)${KIDS.filter(k => ((s.kids || {})[k[0]] || 0) > 0).map(k => `, ${(s.kids || {})[k[0]]} × ${k[1].toLowerCase()}`).join('')}, ${s.dogs || 0} dog(s), ${s.cats || 0} cat(s). Children under 10 are counted as a share of an adult for water and food.`,
-    `Their own planning figures, per adult a day, at the level they have chosen (${POSTURES.find(p => p[0] === postureOf(s))[1]}): ${postureOf(s) === 'bare' ? s.kcalSurvival : s.kcalStandard} kcal, ${s.proteinPerDay} g protein, ` +
+    `Their own planning figures, per adult a day, with how far they have chosen to cut back (${POSTURES.find(x => x[0] === postureOf(s))[1]}): ${postureOf(s) === 'bare' ? s.kcalSurvival : s.kcalStandard} kcal, ${s.proteinPerDay} g protein, ` +
       `${s.drinkL ?? 3} L of drinking water (${s.drinkHotL ?? 4} L with the power off or on the move), ${washLitres(s)} L of water for washing and cooking. ` +
       `Washing water can be any clean water. At home, ${s.reserveDays ?? 1} day(s) of sealed drinking water per person is held back and not counted.`,
     `For a carried bag they want single items no heavier than ${s.bagMaxG ?? 500} g and water bottles no larger than ${s.bagMaxL ?? 1.5} L.`,
+    p && p.store !== undefined && p.store !== null ? `Their home can hold at most ${p.store} L of stored drinking water. That is a hard limit.` : '',
+    p ? `The app scores readiness as a level out of 100, on a ladder of ten steps. Their level is ${p.score}.${p.next ? ` They are working on level ${p.next}: ${p.nextName}` : ''}${p.mission ? ` Their next step there, in the app's words: ${p.mission}` : ''}` : '',
     'Locations: ' + locations.join(', ') + '.',
     'Scenarios they plan for, with how long the stock they have logged lasts today:',
     scenarioLines,
     note ? 'What the owner says about their locations and situation: ' + note : 'The owner has not described their locations.',
-  ].join('\n');
+  ].filter(Boolean).join('\n');
 }
 
 const COMMON = [
@@ -39,6 +42,9 @@ const COMMON = [
   'Any number you state must come from the data given or be simple arithmetic on it. Do not quote outside statistics or guidelines.',
   'If something cannot be judged from the data, say so plainly rather than guessing.',
   'Write in short, plain sentences. No jargon.',
+  'Never advise storing more drinking water than the home can hold, when that limit is given. Past it, point to containers they could fill, a way to make water safe, or a source nearby.',
+  'Stoves, torches and lanterns are gear: owned and used again, with no amount to count. Do not report them as missing details.',
+  'When the message gives the level they are working on and their next step, what helps that step comes first. Do not ask for a month of supplies from a household still working on three days.',
   'Reply with one JSON object and nothing else.',
 ].join('\n');
 
