@@ -99,10 +99,10 @@ export const rankOf = passed => { const n = Math.max(0, Math.min(10, Math.round(
 export const BRIEF = {
   '10:run': { title: 'Know your home', go: 'Start',
     why: 'Every plan in this app is worked out for your home: who lives in it, what stops when the water or power stops, and what you already own. Without that, the numbers would be guesses.',
-    how: ['Answer one or two questions a screen. It takes about 5 minutes.', 'List the stoves, lights and power banks you own, by name.', 'Finish, and your level is worked out.'],
+    how: ['Answer one or two questions a screen. It takes about 5 minutes.', 'List the stoves, lights and power banks you own, by name.', 'Finish, and your rank is worked out.'],
     proof: 'The first run is finished.' },
   '20:water': { title: 'Water for 3 days', go: 'Log water',
-    why: 'When the taps stop, drinking water is the first thing you run short of. Sealed bottles need no treatment and no power, so they are the simplest place to start. This level is measured with the taps dry and the power still on.',
+    why: 'When the taps stop, drinking water is the first thing you run short of. Sealed bottles need no treatment and no power, so they are the simplest place to start. It is measured with the taps dry and the power still on.',
     how: ['{step}', 'Keep the bottles sealed, in a cool place out of direct sun.', 'Log them under Water. A count is enough.'],
     proof: 'The app counts 3 days of drinking water in the home for everyone, pets included, with your reserve kept back.' },
   '30:food': { title: 'Food without power', go: 'Start the cupboard sweep',

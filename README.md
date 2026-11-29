@@ -2,7 +2,7 @@
 
 An offline-first web app that takes a household from level 0 to level 100 of preparedness, and stays useful when water, power or the shops stop.
 
-- **Level and mission.** The home screen shows the household's level out of 100 and the one next step, with a briefing: why it matters, how to do it, what proves it. A mission can be skipped; answering questions never waits for something that has to be bought. The home, the bags and the operator each have a level of their own, from the same checks, under the master level.
+- **Rank and mission.** The home screen shows the household's rank, how far it is to the next one, and the one next step, drawn rather than described: an icon, a meter, the amount to add. Why and how sit behind a tap. A mission can be skipped; answering questions never waits for something that has to be bought. The home, the bags and the operator each have a small level of their own, from the same checks.
 - **First run.** A guided start, one question a screen: who lives here, the home, the taps in a power cut, what you cook on, the fridge, light and phone power.
 - **Supplies** in four areas: water, food, power and cooking fuel, pets. Stoves and torches are listed as gear.
 - **Scenarios** (water cut, power cut, flood, leaving with the bags, shops closed, everything off). Each one counts only what is usable under its conditions and shows the need that runs out first.

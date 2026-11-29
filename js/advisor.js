@@ -30,7 +30,7 @@ export function context({ settings, locations, scenarioLines, note, today, plan 
       `Stored power is counted for ${s.phones ?? s.adults} phone(s) at ${s.phoneWh ?? 18} Wh each a day (half of that when they cut back to Bare minimum) plus ${s.otherWh ?? 10} Wh for light.`,
     `For a carried bag they want single items no heavier than ${s.bagMaxG ?? 500} g and water bottles no larger than ${s.bagMaxL ?? 1.5} L.`,
     p && p.store !== undefined && p.store !== null ? `Their home can hold at most ${p.store} L of stored drinking water. That is a hard limit.` : '',
-    p ? `The app scores readiness as a level out of 100, on a ladder of ten steps. Their level is ${p.score}.${p.next ? ` They are working on level ${p.next}: ${p.nextName}` : ''}${p.mission ? ` Their next step there, in the app's words: ${p.mission}` : ''}` : '',
+    p ? `The app measures readiness as a rank on a ladder of ten, earned in order. Their rank is ${p.rank}.${p.nextRank ? ` They are ${p.pct}% of the way to ${p.nextRank}, which takes: ${p.nextName}` : ''}${p.mission ? ` Their next step there, in the app's words: ${p.mission}` : ''} Speak of ranks, never of a level out of 100.` : '',
     'Locations: ' + locations.join(', ') + '.',
     'Scenarios they plan for, with how long the stock they have logged lasts today:',
     scenarioLines,
@@ -45,7 +45,7 @@ const COMMON = [
   'Write in short, plain sentences. No jargon.',
   'Never advise storing more drinking water than the home can hold, when that limit is given. Past it, point to containers they could fill, a way to make water safe, or a source nearby.',
   'Stoves, torches and lanterns are gear: owned and used again, with no amount to count. Do not report them as missing details.',
-  'When the message gives the level they are working on and their next step, what helps that step comes first. Do not ask for a month of supplies from a household still working on three days.',
+  'When the message gives the rank they are working toward and their next step, what helps that step comes first. Do not ask for a month of supplies from a household still working on three days.',
   'Reply with one JSON object and nothing else.',
 ].join('\n');
 

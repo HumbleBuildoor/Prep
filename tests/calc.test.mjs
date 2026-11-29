@@ -725,8 +725,8 @@ test('audit: stove advice fits what burns, and Ask Claude is told the coach\'s p
   assert.match(both.window, /gas stove only/); assert.match(both.balcony, /never indoors/);
   assert.equal(SIT.BABY_FLAG.key, 'flag:children:baby');
   assert.ok(!SIT.SECTIONS.flatMap(x => x.qs).some(q => q.id === 'children'));                      // children are counted in the first run, not asked about twice
-  const text = ADV2.context({ settings: DEFAULT_SETTINGS, locations: ['Home'], scenarioLines: '-', note: '', today: TODAY, plan: { score: 13, next: 20, nextName: 'Water for 3 days. Drink.', mission: 'Add 17.7 L.', store: 36 } });
-  assert.match(text, /at most 36 L of stored drinking water/); assert.match(text, /Their level is 13\. They are working on level 20/); assert.match(text, /Add 17\.7 L\./);
+  const text = ADV2.context({ settings: DEFAULT_SETTINGS, locations: ['Home'], scenarioLines: '-', note: '', today: TODAY, plan: { rank: '01 Scout', nextRank: '02 Keeper', pct: 30, nextName: 'Water for 3 days. Drink.', mission: 'Add 17.7 L.', store: 36 } });
+  assert.match(text, /at most 36 L of stored drinking water/); assert.match(text, /Their rank is 01 Scout\. They are 30% of the way to 02 Keeper, which takes: Water for 3 days/); assert.match(text, /Add 17\.7 L\./); assert.doesNotMatch(text, /Their level is/);
   assert.doesNotMatch(ADV2.context({ settings: DEFAULT_SETTINGS, locations: ['Home'], scenarioLines: '-', note: '', today: TODAY }), /level is/);
   assert.match(ADV2.itemLines([{ area: 'fuel', type: 'stove', name: 'Iwatani', qty: 1, tested: false, location: 'Home' }], () => 'Stove'), /gear, not used up, not tried yet/);
 });

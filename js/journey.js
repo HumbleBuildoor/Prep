@@ -71,6 +71,85 @@ export const ART = {
     <text x="132" y="32">Freezer</text><text class="ok-t" x="132" y="49">Safe for 24 to 48 hours</text>
     <text x="132" y="88">Fridge</text><text class="warn-t" x="132" y="105">Safe for about 4 hours</text>
     <text x="132" y="134">Only with the doors kept shut</text>`, 'With the power off and the doors shut, food in a freezer stays safe for 24 to 48 hours and food in a fridge for about 4 hours', '0 4 320 142'),
+  // Two things that turn a cut into an emergency of their own: medicine that runs out, and a machine that stops with the power.
+  care: svg(`
+    <rect class="ink" x="30" y="44" width="36" height="52" rx="6"/><rect class="ink" x="35" y="33" width="26" height="11" rx="3"/>
+    <path class="ink" d="M48 62v14M41 69h14"/>
+    <rect class="ok-f" x="78" y="50" width="9" height="9" rx="2"/><rect class="ok-f" x="91" y="50" width="9" height="9" rx="2"/>
+    <rect class="faint" x="104" y="50" width="9" height="9" rx="2"/><rect class="faint" x="117" y="50" width="9" height="9" rx="2"/><rect class="faint" x="130" y="50" width="9" height="9" rx="2"/>
+    <rect class="ink" x="78" y="76" width="20" height="10" rx="5"/><path class="ink" d="M88 76v10"/><circle class="ink" cx="110" cy="81" r="5"/>
+    <text x="30" y="116">Daily medicine</text><text class="warn-t" x="30" y="130">Runs out</text>
+    <path class="faint" d="M160 30v100"/>
+    <rect class="ink" x="184" y="48" width="56" height="48" rx="7"/><path class="faint" d="M194 60h22M194 80h36M194 87h36"/><circle class="ink" cx="228" cy="62" r="4.500"/>
+    <path class="ink" d="M240 74h14c8 0 8-10 16-10h12"/>
+    <rect class="ink" x="282" y="48" width="24" height="32" rx="4"/><path class="ink" d="M290 58v6M298 58v6"/>
+    ${cross(306, 46)}
+    <text x="184" y="116">Powered equipment</text><text class="warn-t" x="184" y="130">Stops with the power</text>`, 'Two things to plan for first: daily medicine, which runs out, and powered equipment, which stops with the power', '0 22 320 114'),
+
+  // A bag for each adult, by the door: nobody carries everything, and nobody leaves with nothing.
+  bags: svg(`
+    <path class="ground" d="M10 122h300"/>
+    <circle class="ink" cx="36" cy="54" r="8"/><path class="ink" d="M22 122V86a14 14 0 0 1 28 0v36"/>
+    <rect class="ink" x="60" y="82" width="32" height="40" rx="9"/><path class="ink" d="M69 82v-5a7 7 0 0 1 14 0v5"/><rect class="ink" x="67" y="100" width="18" height="13" rx="3"/>
+    ${tick(76, 56)}
+    <circle class="ink" cx="124" cy="54" r="8"/><path class="ink" d="M110 122V86a14 14 0 0 1 28 0v36"/>
+    <rect class="ink" x="148" y="82" width="32" height="40" rx="9"/><path class="ink" d="M157 82v-5a7 7 0 0 1 14 0v5"/><rect class="ink" x="155" y="100" width="18" height="13" rx="3"/>
+    ${tick(164, 56)}
+    <path class="acc" d="M196 100h34M222 92l8 8-8 8"/>
+    <path class="ink" d="M244 122V34h50v88"/><path class="faint" d="M294 34l-14 9v79"/><circle class="dot" cx="285" cy="82" r="1.800"/>
+    <text x="100" y="140" text-anchor="middle">One for each adult</text><text x="269" y="140" text-anchor="middle">By the door</text>`, 'A grab bag for each adult, kept by the door', '0 28 320 118'),
+
+  // Papers copied twice, and cash, because card machines stop with the power.
+  papers: svg(`
+    <rect class="ink" x="18" y="36" width="44" height="58" rx="4"/><circle class="ink" cx="40" cy="56" r="8"/><path class="faint" d="M27 74h26M27 82h18"/>
+    <path class="acc" d="M68 52h16M78 46l6 6-6 6M68 80h16M78 74l6 6-6 6"/>
+    <path class="ink" d="M92 34h22l8 8v24H92z"/><path class="ink" d="M114 34v8h8"/><path class="faint" d="M98 50h18M98 57h18"/>
+    <rect class="ink" x="94" y="72" width="26" height="40" rx="5"/><rect class="faint" x="99" y="79" width="16" height="12" rx="1.500"/><path class="faint" d="M103 105h8"/>
+    ${tick(128, 36)}${tick(128, 78)}
+    <text x="70" y="128" text-anchor="middle">Copies: paper and phone</text>
+    <path class="faint" d="M160 30v100"/>
+    <path class="faint" d="M186 40h54v30"/><rect class="ink" x="178" y="46" width="54" height="30" rx="3"/><circle class="ink" cx="205" cy="61" r="7"/>
+    ${tick(236, 44)}
+    <rect class="ink" x="262" y="38" width="34" height="50" rx="5"/><rect class="faint" x="268" y="44" width="22" height="11" rx="1.500"/>
+    <path class="faint" d="M270 63h3M277.500 63h3M285 63h3M270 70h3M277.500 70h3M285 70h3M270 77h3M277.500 77h3M285 77h3"/>
+    ${cross(298, 38)}
+    <text class="ok-t" x="205" y="96" text-anchor="middle">Cash works</text><text class="warn-t" x="279" y="106" text-anchor="middle">Cards stop</text>
+    <text x="240" y="128" text-anchor="middle">when the power is off</text>`, 'Keep copies of your key documents on paper and on your phone, and some cash: card machines stop when the power is off', '0 24 320 112'),
+
+  // Leaving is only a plan if there is somewhere to arrive, outside the area that is affected.
+  place: svg(`
+    <circle class="zone" cx="72" cy="74" r="50"/>
+    <path class="ink" d="M52 78l20-17 20 17M58 73v23h28V73"/><path class="ink" d="M68 96V84h8v12"/>
+    <path class="route" d="M96 96c40 34 96 30 134-18"/><path class="acc" d="M220.500 81.900L230 78l-1.700 10.100"/>
+    <path class="ink" d="M236 66l20-17 20 17M242 61v23h28V61"/><path class="ink" d="M252 84V72h8v12"/>
+    ${tick(280, 44)}
+    <text class="bad-t" x="72" y="18" text-anchor="middle">Area affected</text><text x="72" y="140" text-anchor="middle">Home</text>
+    <text class="ok-t" x="262" y="102" text-anchor="middle">A place to go</text><text x="166" y="140" text-anchor="middle">and a way to get there</text>`, 'A place to go outside the affected area, and a way to get there from home', '0 6 320 140'),
+
+  // Decided before: a trigger that means go, and a place to meet if you are apart.
+  plan: svg(`
+    <path class="warn-s" d="M42 36l24 42H18z"/><path class="warn-i" d="M42 52v12"/><circle class="warn-f" cx="42" cy="70" r="1.800"/>
+    <path class="acc" d="M76 60h28M96 52l8 8-8 8"/>
+    <path class="ink" d="M116 82V34h30v48"/><path class="faint" d="M146 34l-9 6v42"/><circle class="dot" cx="140" cy="60" r="1.600"/>
+    <text x="42" y="100" text-anchor="middle">Trigger</text><text class="warn-t" x="131" y="100" text-anchor="middle">We go</text>
+    <text x="84" y="128" text-anchor="middle">Decided before it happens</text>
+    <path class="faint" d="M166 30v100"/>
+    <path class="ink" d="M246 90V38M246 40h26l-7 9 7 9h-26"/>
+    <circle class="ink" cx="190" cy="78" r="6"/><path class="ink" d="M180 104v-6a10 10 0 0 1 20 0v6"/>
+    <circle class="ink" cx="302" cy="78" r="6"/><path class="ink" d="M292 104v-6a10 10 0 0 1 20 0v6"/>
+    <path class="route" d="M204 98c14 0 28-2 38-6M288 98c-14 0-28-2-38-6"/>
+    <text class="ok-t" x="246" y="128" text-anchor="middle">Meet here if apart</text>`, 'Two things decided in advance: a trigger that means you leave, and a place to meet if you are apart', '0 24 320 112'),
+
+  // An animal you cannot carry or hold is an animal you cannot take.
+  pets: svg(`
+    <path class="ground" d="M10 104h300"/>
+    <rect class="ink" x="30" y="50" width="88" height="54" rx="11"/><path class="ink" d="M58 50v-5a9 9 0 0 1 9-9h14a9 9 0 0 1 9 9v5"/>
+    <rect class="ink" x="42" y="62" width="38" height="32" rx="5"/><path class="faint" d="M51.500 62v32M61 62v32M70.500 62v32"/><path class="faint" d="M92 66h16M92 74h16"/>
+    ${tick(120, 46)}
+    <rect class="ink" x="192" y="66" width="56" height="24" rx="11"/><path class="ink" d="M200 90v14M240 90v14M210 90v14M230 90v14"/>
+    <circle class="ink" cx="258" cy="60" r="11"/><path class="ink" d="M251 51l-3-10 10 5M266 52l6-8 2 11"/><circle class="dot" cx="262" cy="59" r="1.500"/><path class="ink" d="M192 74c-8-2-12-8-10-16"/>
+    <path class="acc" d="M250 70l8 6"/><path class="acc" d="M254 73c16-8 28-22 40-40"/><circle class="acc" cx="297" cy="29" r="5"/>
+    <text x="74" y="122" text-anchor="middle">A carrier</text><text x="236" y="122" text-anchor="middle">or a lead, for each pet</text>`, 'Each pet needs a carrier or a lead to leave with you', '0 18 320 110'),
 };
 
 // ---------- screens ----------
@@ -104,9 +183,9 @@ export const ROUTE = [
     title: 'Who lives here?',
     why: 'Everything the app works out is per person, per day, so this comes first. Children under 10 are counted by age, because they need less water and food than an adult.' },
 
-  { id: 'care', kind: 'fact', q: 'dependence',
+  { id: 'care', kind: 'fact', q: 'dependence', art: 'care',
     title: 'Does anyone at home depend on medicine or on powered equipment?', pick: 'Tick all that apply.',
-    why: 'This comes before supplies. Medicine that runs out, or a machine that stops with the power, becomes an emergency of its own.',
+    why: 'This comes before supplies: either one becomes an emergency of its own.',
     labels: { no: 'No one', meds: 'Yes, medicine taken every day', power: 'Yes, equipment that runs on power' },
     means: {
       no: 'Then there is nothing extra to plan for here.',
@@ -255,9 +334,9 @@ export const route = c => ROUTE.filter(st => !st.show || st.show(c || {}));
 // short is the screen's name in the chapter's summary. show(c) leaves a screen out: c is { pets: the household has animals }.
 export const CHAPTERS = {
   40: { n: 40, title: 'Ready to leave', done: 'That is the chapter', doneWhy: 'This is what the app knows about leaving. Tap a line to change it.', screens: [
-    { id: 'c40-bags', kind: 'fact', q: 'bagEach', short: 'Bags',
+    { id: 'c40-bags', kind: 'fact', q: 'bagEach', short: 'Bags', art: 'bags',
       title: 'Does each adult have a grab bag?',
-      why: 'A grab bag is the bag you take when there are minutes to leave: a fire in the building, a flood warning, an order to get out. With one for each adult, nobody has to carry everything, and nobody leaves with nothing.',
+      why: 'The bag you take when there are minutes to leave: a fire, a flood warning, an order to get out.',
       labels: { yes: 'Yes, one each', one: 'One bag, shared', no: 'None yet' },
       means: {
         yes: 'Good. The next steps are about what is in them.',
@@ -271,9 +350,9 @@ export const CHAPTERS = {
           closet: 'Make sure everyone knows which cupboard, and that nothing is stacked on top.',
           car: 'Good if you would leave by car. A parked car gets hot, which is hard on food and batteries, so check them more often.',
         } } },
-    { id: 'c40-papers', kind: 'fact', q: 'docs', short: 'Documents and cash',
+    { id: 'c40-papers', kind: 'fact', q: 'docs', short: 'Documents and cash', art: 'papers',
       title: 'Do you have copies of your key documents?', pick: 'Tick all that apply.',
-      why: 'Identity cards, passports, insurance and property papers are slow to replace. After a fire or a flood you need them to show who you are and what you own.',
+      why: 'Identity cards, passports, insurance and property papers: slow to replace, and needed to show who you are and what you own.',
       labels: { paper: 'Paper copies', digital: 'Copies on a phone or online', none: 'None yet' },
       means: {
         paper: 'Keep one set in a grab bag, in a plastic sleeve.',
@@ -281,7 +360,7 @@ export const CHAPTERS = {
         none: 'Photograph each document with your phone today. That is already a copy. Then print a set for a bag.',
       },
       follow: { q: 'cash', when: () => true, title: 'How long would the cash you keep at home last?',
-        why: 'When the power or the network is down, card machines and cash machines stop as well. Cash still works.',
+        why: 'Card machines and cash machines stop with the power or the network. Cash still works.',
         labels: { none: 'No cash at home', days: 'A few days', weeks: 'About two weeks', month: 'A month or more' },
         means: {
           none: 'Start small: enough for a few days of food and transport, in small notes.',
@@ -289,9 +368,9 @@ export const CHAPTERS = {
           weeks: 'Good. Keep part of it in a bag, in small notes.',
           month: 'Good. Keep part of it in a bag, in small notes.',
         } } },
-    { id: 'c40-place', kind: 'fact', q: 'elsewhere', short: 'A place to go',
+    { id: 'c40-place', kind: 'fact', q: 'elsewhere', short: 'A place to go', art: 'place',
       title: 'If you had to leave home, where would you go?', pick: 'Tick all that apply.',
-      why: 'Leaving is only a plan if there is somewhere to arrive. Deciding it now, and telling the people there, costs nothing.',
+      why: 'Leaving is only a plan if there is somewhere to arrive.',
       labels: { family: 'Family or friends', second: 'A second home', land: 'Land we own', none: 'Nowhere decided yet' },
       means: {
         family: 'Agree it with them, both ways: one day they may need to come to you.',
@@ -306,9 +385,9 @@ export const CHAPTERS = {
           foot: 'Walk part of the way once with a loaded bag. Most first bags turn out too heavy.',
           public: 'Trains and buses may not run in the event that makes you leave. Have a second way.',
         } } },
-    { id: 'c40-plan', kind: 'fact', q: 'trigger', short: 'The plan',
+    { id: 'c40-plan', kind: 'fact', q: 'trigger', short: 'The plan', art: 'plan',
       title: 'Have you decided what would make you leave?',
-      why: 'In a real event, time is lost deciding. A trigger agreed in advance turns a debate into a signal: when water reaches the car park, or when the order comes, you go.',
+      why: 'A trigger agreed in advance turns a debate into a signal: when water reaches the car park, you go.',
       labels: { yes: 'Yes, we have agreed it', rough: 'Roughly', no: 'Not yet' },
       means: {
         yes: 'Good. Say it out loud once a year, so everyone still remembers it.',
@@ -322,9 +401,9 @@ export const CHAPTERS = {
           yes: 'Good. One near home and one further away is the usual pair.',
           no: 'Pick one near home, such as the lobby or a neighbour, and one further away.',
         } } },
-    { id: 'c40-pets', kind: 'fact', q: 'carriers', short: 'Pets', show: c => !!c.pets,
+    { id: 'c40-pets', kind: 'fact', q: 'carriers', short: 'Pets', art: 'pets', show: c => !!c.pets,
       title: 'Does each pet have a carrier or a lead?',
-      why: 'An animal you cannot carry or hold is an animal you cannot take. In a hurry, a frightened cat will not walk beside you.',
+      why: 'An animal you cannot carry or hold is an animal you cannot take.',
       labels: { yes: 'Yes, each of them', some: 'Some of them', no: 'No' },
       means: {
         yes: 'Good. Keep them where the bags are, not in a storeroom.',

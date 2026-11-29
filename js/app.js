@@ -13,7 +13,7 @@ import * as LV from './live.js';
 import * as JN from './journey.js';
 import * as LVL from './levels.js';
 
-const APP_VERSION = '1.27.1';
+const APP_VERSION = '1.28.0';
 const MAX_PHOTOS = 3;
 
 // ---------- small helpers ----------
@@ -321,6 +321,19 @@ const AREA_ICON = {
   kit: '<rect x="3.5" y="8" width="17" height="11.5" rx="2"/><path d="M9 8V5.5h6V8M3.5 13h17"/>',
 };
 const areaIcon = id => svg(AREA_ICON[id] || AREA_ICON.kit);
+const ICON = {
+  home: '<path d="M3.5 11 12 4l8.5 7"/><path d="M6 9.5V20h12V9.5"/><path d="M10 20v-5.5h4V20"/>',
+  bags: '<rect x="5" y="8.5" width="14" height="12" rx="4"/><path d="M9 8.5V7a3 3 0 0 1 6 0v1.5"/><path d="M9 14h6v3H9z"/>',
+  you: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.9 3.1-6.5 7-6.500s7 2.6 7 6.5"/>',
+  light: '<path d="M9.5 18h5M10.5 21h3"/><path d="M12 3a6 6 0 0 0-3.6 10.800c.7.6 1.1 1.300 1.1 2.200h5c0-.9.4-1.600 1.1-2.200A6 6 0 0 0 12 3z"/>',
+  papers: '<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/>',
+  place: '<path d="M12 21s6-5.600 6-10.500a6 6 0 0 0-12 0C6 15.400 12 21 12 21z"/><circle cx="12" cy="10.500" r="2.200"/>',
+  plan: '<path d="M6 21V4M6 5h11l-2.500 3.500L17 12H6"/>',
+  run: '<path d="M10 6h10M10 12h10M10 18h10"/><path d="M4 6l1.200 1.200L7 5M4 12l1.200 1.200L7 11M4 18l1.200 1.200L7 17"/>',
+};
+/** The picture for a mission: what it is about, at a glance. */
+const missionIcon = c => svg(ICON[c.id] || AREA_ICON[c.id] || AREA_ICON.kit);
+const thingIcon = t => svg(ICON[t] || AREA_ICON.kit);
 const CAMERA = '<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/>';
 const FILTER = '<path d="M4 6h16M7 12h10M10 18h4"/>';
 const HELP = '<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.6a2.5 2.5 0 1 1 3.6 2.3c-.8.4-1.2 1-1.2 1.8M12 16.8h.01"/>';
@@ -639,18 +652,18 @@ function viewTodo() {
       <div class="actions start"><button class="btn small" data-act="after-clear">Done, clear this</button></div></div>` : '';
   const any = m.now.length + m.gaps.length + m.bags.length + m.finds.length + m.flags.length + d.d30.length + d.first.length + d.soon.length + d.later.length + m.off.length + (af ? 1 : 0);
   const allM = missionsAll(), openL = openMissions(), doneL = allM.filter(x => x.c.ok), lv = levelNow();
-  const msnRow = x => `<li class="row msnrow ${x.c.ok ? 's-ok' : 's-plain'}"><button class="row-main" data-act="mission" data-k="${esc(x.key)}"><span class="thumb sm t-msn"><b>${x.c.ok ? '✓' : x.n}</b></span>
-      <span class="row-text"><span class="nm">${esc(x.b.title)}</span><span class="mt">${esc(x.c.ok ? `Done · level ${x.n}` : (x.off ? `Skipped until ${fdate(x.off)} · ` : '') + x.c.step)}</span></span></button>
+  const msnRow = x => `<li class="row msnrow ${x.c.ok ? 's-ok' : 's-plain'}"><button class="row-main" data-act="mission" data-k="${esc(x.key)}"><span class="thumb sm t-msn">${x.c.ok ? '<b>✓</b>' : missionIcon(x.c)}</span>
+      <span class="row-text"><span class="nm">${esc(x.b.title)}</span><span class="mt">${esc(x.c.ok ? 'Done' : (x.off ? `Skipped until ${fdate(x.off)} · ` : '') + x.c.step)}</span></span></button>
       ${x.off && !x.c.ok ? `<button class="qty" data-act="todo-back" data-k="mission:${esc(x.key)}"><b>↩</b><small>bring back</small></button>` : ''}</li>`;
   // One list, in the order to do them. The number on each row is the level it belongs to: a later level's mission can be done now, and counts when that level is reached.
   const mine = lv.next ? openL.filter(x => x.n === lv.next.n).map(x => x.b.title) : [];
   const msn = allM.length ? `<div class="card msncard"><div class="askrow"><h2>Missions</h2><span class="state">${doneL.length} of ${doneL.length + openL.length} done</span></div>
-      <p class="note">In order, with the level each belongs to.${mine.length ? ` Level ${lv.next.n} needs: ${esc(mine.join(', '))}.` : ''} Later ones can be done now and count when you get there.</p>
+      <p class="note">In order.${mine.length ? ` ${esc(LVL.rankOf(lv.next.n).name)} needs: ${esc(mine.join(', '))}.` : ''} Any of them can be done now.</p>
       <ul class="rows">${openL.slice(0, 5).map(msnRow).join('')}</ul>
       ${openL.length > 5 ? `<details class="more"><summary>Show all ${openL.length} open</summary><ul class="rows">${openL.slice(5).map(msnRow).join('')}</ul></details>` : ''}
       ${doneL.length ? `<details class="more"><summary>Done (${doneL.length})</summary><ul class="rows">${doneL.map(msnRow).join('')}</ul></details>` : ''}</div>` : '';
   return after + msn + list('Now', m.now, '', 99) +
-    list('Stock up', m.gaps, `What to add so every scenario is covered for ${plural(m.horizon, 'day')}, the length your level calls for. What a mission above already asks for is not repeated here.`) +
+    list('Stock up', m.gaps, `What to add so every scenario is covered for ${plural(m.horizon, 'day')}, the length your rank calls for. What a mission above already asks for is not repeated here.`) +
     list('Find out', m.finds, 'Until these are known, the app cannot count them.') +
     list('Worth fixing', m.flags, 'From your answers about your household and situation.') +
     list('Pack the bags', m.bags, 'What your grab bags still need for the days away. Only what is kept in the bags counts. Water is heavy, so the bags carry one day of it and a filter or tablets for the rest.') +
@@ -958,7 +971,7 @@ function viewMore() {
       <div class="actions start"><button class="btn small" data-act="journey" data-v="who">Change who is in the household</button></div>
       <p class="note">The first run covers the home, the taps, cooking, the fridge, light and phone power. Each level past it has a short chapter of its own. The longer list holds the questions whose chapter is not built yet: they move into it as each level is. Each question lives in one place only. The answers flag gaps your supplies cannot show, and Ask Claude uses them. No addresses.</p>
       <div class="actions start"><button class="btn primary small" data-act="journey"${journeyState().finished ? ' data-v="done"' : ''}>${journeyState().finished ? 'Your first-run answers' : journeyState().done ? 'Continue setting up' : 'Set up your household'}</button>
-        ${Object.values(JN.CHAPTERS).map(c => `<button class="btn small" data-act="chapter" data-v="${c.n}">Level ${c.n} chapter: ${esc(c.title)}</button>`).join('')}
+        ${Object.values(JN.CHAPTERS).map(c => `<button class="btn small" data-act="chapter" data-v="${c.n}">Chapter: ${esc(c.title)}</button>`).join('')}
         <button class="btn small" data-act="situation">More about your situation</button>
         ${SIT.flags((s.situation || {}).answers).length ? `<button class="btn small" data-act="situation" data-v="end">See what it flags (${SIT.flags((s.situation || {}).answers).length})</button>` : ''}</div>`) +
 
@@ -1903,7 +1916,7 @@ function openSituation(startAt) {
       dlg.innerHTML = `<div class="dlg">${head(sec.title)}<p class="note">${esc(sec.intro)} ${step} of ${SIT.SECTIONS.length}.</p>
         ${sec.id === 'people' ? `<p class="note sug">${esc(whoText(s))}. Who lives here, and anyone who depends on medicine or powered equipment, are in the first run. <button class="link" type="button" data-x="jump" data-to="who">Change</button></p>` : ''}
         ${sec.id !== 'people' && sec.qs.some(q => (JN.stepOf(q.id) && !JN.chapterOf(q.id)) || q.id === 'stove') ? `<p class="note sug">The ${sec.id === 'home' ? 'home itself, the taps in a power cut, cooking and the fridge' : 'rest of this'} are in the first run. <button class="link" type="button" data-x="jump" data-to="">Open it</button></p>` : ''}
-        ${[...new Set(sec.qs.map(q => JN.chapterOf(q.id)).filter(Boolean))].map(n => `<p class="note sug">Part of this is asked in the chapter of level ${n}, ${esc(JN.CHAPTERS[n].title)}. <button class="link" type="button" data-x="jumpc" data-to="${n}">Open it</button></p>`).join('')}
+        ${[...new Set(sec.qs.map(q => JN.chapterOf(q.id)).filter(Boolean))].map(n => `<p class="note sug">Part of this is asked in the chapter ${esc(JN.CHAPTERS[n].title)}. <button class="link" type="button" data-x="jumpc" data-to="${n}">Open it</button></p>`).join('')}
         ${sec.qs.filter(q => SIT.asked(q, sit.answers) && !guided(q)).map(q => { const cur = [].concat(sit.answers[q.id] || []);
           if (q.num) return `<fieldset class="q"><legend>${esc(q.q)}</legend><div class="numrow"><input type="number" inputmode="decimal" min="0" step="any" data-num="${q.id}" aria-label="${esc(q.q)}" value="${typeof sit.answers[q.id] === 'number' ? esc(sit.answers[q.id]) : ''}"><span>${esc(q.num)}</span>
             <button class="chip" type="button" data-q="${q.id}" data-v="dk" aria-pressed="${sit.answers[q.id] === 'dk'}">Not sure</button></div>${q.hint ? `<p class="note">${esc(q.hint)}</p>` : ''}</fieldset>`;
@@ -2095,39 +2108,44 @@ function levelChecks() {
   const trigOk = a.trigger === 'yes' || a.trigger === 'rough', rallyOk = a.rally === 'yes';
   return {
     40: [
-      { id: 'bags', t: 'bags', label: 'A grab bag for each adult', ok: a.bagEach === 'yes', share: a.bagEach === 'one' ? 0.5 : 0, act: 'chapter:40:c40-bags',
+      { id: 'bags', t: 'bags', have: a.bagEach === 'yes' ? 1 : a.bagEach === 'one' ? 0.5 : 0, of: 1, label: 'A grab bag for each adult', ok: a.bagEach === 'yes', share: a.bagEach === 'one' ? 0.5 : 0, act: 'chapter:40:c40-bags',
         step: a.bagEach === 'one' ? 'You share one bag. Set up a second, so each adult carries their own.' : a.bagEach === 'no' ? 'Set up a bag for each adult. A backpack you already own will do.' : 'Say whether each adult has a grab bag.' },
-      { id: 'water', t: 'bags', label: 'Water in the bags: one day carried, and a filter or tablets', ok: days(w4) >= 3, share: days(w4) / 3, act: carryL > 0.05 ? 'bag:water' : 'bag:treatment',
+      { id: 'water', t: 'bags', have: days(w4), of: 3, unit: 'days', add: !bags.length ? '' : carryL > 0.05 ? `+ ${n1(carryL)} L` : '+ a filter or tablets', hint: bags.length && carryL > 0.05 ? `${Math.ceil(carryL / 1.5)} × 1.5 L bottles` : '',
+        label: 'Water in the bags: one day carried, and a filter or tablets', ok: days(w4) >= 3, share: days(w4) / 3, act: carryL > 0.05 ? 'bag:water' : 'bag:treatment',
         step: !bags.length ? noBag : carryL > 0.05 ? `Put ${n1(carryL)} L of drinking water in the bags, one day for everyone${pets ? ', pets included' : ''}: about ${Math.ceil(carryL / 1.5)} bottles of 1.5 L.`
           : 'Put a water filter or water tablets in the bags. They make water found on the way safe for the days after the first.' },
-      { id: 'food', t: 'bags', label: 'Food in the bags for 3 days', ok: days(f4) >= 3, share: days(f4) / 3, act: 'bag:food',
+      { id: 'food', t: 'bags', have: days(f4), of: 3, unit: 'days', add: !bags.length ? '' : kl4 && kl4.days < 3 ? `+ ${n0(kK4)} kcal` : '+ protein', hint: !bags.length ? '' : kl4 && kl4.days < 3 ? 'ready to eat, light to carry' : 'canned fish, meat or beans',
+        label: 'Food in the bags for 3 days', ok: days(f4) >= 3, share: days(f4) / 3, act: 'bag:food',
         step: !bags.length ? noBag : kl4 && kl4.days < 3 ? `Food in the bags covers ${d(f4)}. Add ${n0(kK4)} kcal, ${fmtDays(kK4 / kl4.perDay)} more ${fmtDays(kK4 / kl4.perDay) === '1' ? 'day' : 'days'}, of food that can be eaten as it is and is light to carry.` : 'The bags hold enough calories, but not enough protein. Add canned fish, meat or beans.' },
-      { id: 'light', t: 'bags', label: 'A light in the bags', ok: light4, share: 0, act: 'bag:light', step: !bags.length ? noBag : 'Put a torch or headlamp in a bag, with spare batteries if it takes them.' },
-      { id: 'power', t: 'bags', label: 'Phone power in the bags for 3 days', ok: days(p4) >= 3, share: days(p4) / 3, act: 'bag:power',
+      { id: 'light', t: 'bags', have: light4 ? 1 : 0, of: 1, add: bags.length ? '+ a torch or headlamp' : '', label: 'A light in the bags', ok: light4, share: 0, act: 'bag:light', step: !bags.length ? noBag : 'Put a torch or headlamp in a bag, with spare batteries if it takes them.' },
+      { id: 'power', t: 'bags', have: days(p4), of: 3, unit: 'days', add: bags.length ? `+ ${n0(pWh4)} Wh` : '', hint: bags.length ? `${plural(Math.ceil(pWh4 / 31), 'power bank')} of 10,000 mAh` : '',
+        label: 'Phone power in the bags for 3 days', ok: days(p4) >= 3, share: days(p4) / 3, act: 'bag:power',
         step: !bags.length ? noBag : `Power in the bags covers ${d(p4)}. Add ${n0(pWh4)} Wh: about ${plural(Math.ceil(pWh4 / 31), 'power bank')} of 10,000 mAh.` },
-      { id: 'papers', t: 'you', label: 'Copies of your documents, and some cash', ok: docsOk && cashOk, share: ((docsOk ? 1 : 0) + (cashOk ? 1 : 0)) / 2, act: 'chapter:40:c40-papers',
+      { id: 'papers', t: 'you', have: (docsOk ? 1 : 0) + (cashOk ? 1 : 0), of: 2, label: 'Copies of your documents, and some cash', ok: docsOk && cashOk, share: ((docsOk ? 1 : 0) + (cashOk ? 1 : 0)) / 2, act: 'chapter:40:c40-papers',
         step: !docs.length ? 'Say whether you have copies of your key documents.' : !docsOk ? 'Photograph your key documents, and print a set for a bag.' : !a.cash ? 'Say how much cash you keep at home.' : 'Keep some cash at home in small notes: enough for a few days.' },
-      { id: 'place', t: 'you', label: 'A place to go, and a way to get there', ok: placeOk && reachOk, share: placeOk ? 0.5 : 0, act: 'chapter:40:c40-place',
+      { id: 'place', t: 'you', have: (placeOk ? 1 : 0) + (reachOk ? 1 : 0), of: 2, label: 'A place to go, and a way to get there', ok: placeOk && reachOk, share: placeOk ? 0.5 : 0, act: 'chapter:40:c40-place',
         step: !placeOk ? 'Agree a place to go with family or friends outside your area.' : 'Say how you would get there.' },
-      { id: 'plan', t: 'you', label: 'A trigger for leaving, and a place to meet', ok: trigOk && rallyOk, share: ((trigOk ? 1 : 0) + (rallyOk ? 1 : 0)) / 2, act: 'chapter:40:c40-plan',
+      { id: 'plan', t: 'you', have: (trigOk ? 1 : 0) + (rallyOk ? 1 : 0), of: 2, label: 'A trigger for leaving, and a place to meet', ok: trigOk && rallyOk, share: ((trigOk ? 1 : 0) + (rallyOk ? 1 : 0)) / 2, act: 'chapter:40:c40-plan',
         step: !trigOk ? 'Agree what would make you leave.' : 'Agree a place to meet if you are apart.' },
-      ...(pets ? [{ id: 'pets', t: 'bags', label: 'Your pets can come too', ok: a.carriers === 'yes' && days(a4) >= 3, share: ((a.carriers === 'yes' ? 1 : 0) + days(a4) / 3) / 2, act: a.carriers === 'yes' ? 'bag:pets' : 'chapter:40:c40-pets',
+      ...(pets ? [{ id: 'pets', t: 'bags', have: (a.carriers === 'yes' ? 1 : 0) + days(a4) / 3, of: 2, label: 'Your pets can come too', ok: a.carriers === 'yes' && days(a4) >= 3, share: ((a.carriers === 'yes' ? 1 : 0) + days(a4) / 3) / 2, act: a.carriers === 'yes' ? 'bag:pets' : 'chapter:40:c40-pets',
         step: a.carriers !== 'yes' ? (a.carriers ? 'Get a carrier or a lead for each pet.' : 'Say whether each pet has a carrier or a lead.') : !bags.length ? noBag : `Pet food in the bags covers ${d(a4)}. Add the rest, and log it there.` }] : []),
     ],
-    10: [{ id: 'run', t: 'you', label: 'The first run is finished', ok: js.finished, share: js.steps.length ? js.done / js.steps.length : 0, act: 'journey',
+    10: [{ id: 'run', t: 'you', have: js.done, of: js.steps.length, unit: 'steps', add: `${plural(js.steps.length - js.done, 'step')} left`, hint: js.done ? '' : 'about 5 minutes', label: 'The first run is finished', ok: js.finished, share: js.steps.length ? js.done / js.steps.length : 0, act: 'journey',
       step: js.done ? `Finish setting up your household: ${js.done} of ${js.steps.length} steps done.` : 'Set up your household. It takes about 5 minutes.' }],
-    20: [{ id: 'water', t: 'home', label: 'Drinking water in the home for 3 days of dry taps', ok: wp.drinkDays >= 3, share: wdays / 3, act: 'add-water',
+    20: [{ id: 'water', t: 'home', have: Math.min(3, wdays), of: 3, unit: 'days', add: `+ ${n1(gap)} L`, hint: `${Math.ceil(gap / 1.5)} × 1.5 L bottles, sealed`, label: 'Drinking water in the home for 3 days of dry taps', ok: wp.drinkDays >= 3, share: wdays / 3, act: 'add-water',
       step: `Add ${n1(gap)} L of sealed drinking water: about ${Math.ceil(gap / 1.5)} bottles of 1.5 L.` }],
     // Water first, as everywhere in the app: running out of it does harm soonest.
     30: [
-      ...(water ? [{ id: 'water', t: 'home', label: 'Water for 3 days when the taps stop with the power', ok: days(water) >= 3, share: days(water) / 3, act: 'add-water',
+      ...(water ? [{ id: 'water', t: 'home', have: days(water), of: 3, unit: 'days', add: `+ ${n1(wL)} L`, hint: `${Math.ceil(wL / 1.5)} × 1.5 L bottles, sealed`, label: 'Water for 3 days when the taps stop with the power', ok: days(water) >= 3, share: days(water) / 3, act: 'add-water',
         step: `${taps && taps.assumed ? 'You have not said whether your taps run in a power cut, so the app plans for taps that stop.' : taps && taps.stopsAfter > 0 ? `Your taps stop about ${plural(taps.stopsAfter, 'day')} into a power cut.` : 'Your taps stop in a power cut.'} You also drink more without fans or air-con. Water covers ${d(water)}: add ${n1(wL)} L of sealed drinking water, about ${Math.ceil(wL / 1.5)} bottles of 1.5 L.` }] : []),
-      { id: 'food', t: 'home', label: 'Food for 3 days that you can eat without power', ok: days(food) >= 3, share: days(food) / 3, act: 'add-food',
+      { id: 'food', t: 'home', have: days(food), of: 3, unit: 'days', add: !items.some(i => i.area === 'food') ? '' : kl && kl.days < 3 ? `+ ${n0(kK)} kcal` : '+ protein', hint: !items.some(i => i.area === 'food') ? '' : kl && kl.days < 3 ? 'that needs no cooking' : 'canned fish, meat or beans',
+        label: 'Food for 3 days that you can eat without power', ok: days(food) >= 3, share: days(food) / 3, act: 'add-food',
         step: !items.some(i => i.area === 'food') ? 'Log the food you already have. The cupboard sweep takes it one pack at a time.'
           : kl && kl.days < 3 ? `Food you can eat in a power cut covers ${d(food)}. Add ${n0(kK)} kcal of food that needs no cooking: ${fmtDays(kK / kl.perDay)} more ${fmtDays(kK / kl.perDay) === '1' ? 'day' : 'days'}.`
           : 'There are enough calories for 3 days, but not enough protein. Add canned fish, meat or beans.' },
-      { id: 'light', t: 'home', label: 'A light that works without mains', ok: lights > 0, share: 0, act: 'journey:light', step: 'List a torch or lantern, or get one. One for each person is a good start.' },
-      { id: 'power', t: 'home', label: 'Phone power for 3 days', ok: days(power) >= 3, share: days(power) / 3, act: 'journey:light',
+      { id: 'light', t: 'home', have: lights > 0 ? 1 : 0, of: 1, add: '+ a torch or lantern', label: 'A light that works without mains', ok: lights > 0, share: 0, act: 'journey:light', step: 'List a torch or lantern, or get one. One for each person is a good start.' },
+      { id: 'power', t: 'home', have: days(power), of: 3, unit: 'days', add: power && !power.logged ? '+ a power bank' : `+ ${n0(pWh)} Wh`, hint: power && !power.logged ? 'kept charged' : `${plural(Math.ceil(pWh / 63), 'power bank')} of 20,000 mAh`,
+        label: 'Phone power for 3 days', ok: days(power) >= 3, share: days(power) / 3, act: 'journey:light',
         step: power && !power.logged ? 'List a power bank, or get one, and keep it charged.' : `Stored power covers ${d(power)}. Add ${n0(pWh)} Wh: about ${plural(Math.ceil(pWh / 63), 'power bank')} of 20,000 mAh.` },
     ],
   };
@@ -2202,50 +2220,66 @@ const tacManual = () => { try { return localStorage.getItem('prep.skin') === 'ta
 function applySkin() { document.body.classList.toggle('tac', isLive() || !!S.lowBattery || tacManual()); }
 
 /** The head of the home screen: the level and rank, how long the household would last today, the one mission, and the ladder. */
+/**
+ * Where the household stands on the ladder, as a rank and how far it is toward the next one. The ladder is counted in tens inside
+ * the app, but nobody is shown a number out of 100: a rank is a thing you hold, and a percentage says how close the next one is.
+ */
+function rankNow() {
+  const v = levelNow(), cur = LVL.rankOf(v.passed), nxt = v.next ? LVL.rankOf(v.next.n) : null;
+  return { v, cur, nxt, pct: v.next && v.built ? Math.max(0, Math.min(99, Math.floor(v.share * 100 + 1e-9))) : 0 };
+}
+/** The level a mission earns for the thing it belongs to: Home level 1, Bags level 1. */
+const thingRung = (t, from) => ((thingsNow().find(x => x.id === t) || {}).rungs || []).find(r => r.from === from) || null;
+const missionFor = m => { const r = thingRung(m.c.t, m.n); return `${thingName(m.c.t)}${r ? ` → level ${r.n}` : ''}`; };
+/** Progress drawn, not described: one segment for each day, step or part, filled as far as the household has got. */
+function meter(c) {
+  const of = Math.max(1, Math.min(12, Math.round(C.num(c.of) || 1))), have = Math.max(0, Math.min(of, C.num(c.have) || 0));
+  const said = c.unit ? `${fmtDays(have)} of ${of} ${c.unit}` : c.ok ? 'Done' : have > 0 ? 'Partly done' : 'Not done yet';
+  return `<div class="meter" role="img" aria-label="${said}"><span class="segs">${Array.from({ length: of }, (_, i) => `<i style="--f:${Math.max(0, Math.min(1, have - i)).toFixed(2)}"></i>`).join('')}</span>${c.unit ? `<span class="meter-n"><b>${fmtDays(have)}</b> / ${of} ${c.unit}</span>` : ''}</div>`;
+}
+
 function levelCard() {
-  const v = levelNow(), rank = LVL.rankOf(v.passed), ms = missions(), m = activeMission();
+  const R = rankNow(), v = R.v, rank = R.cur, ms = missions(), m = activeMission();
   const done = v.passed ? LVL.LEVELS.find(L => L.n === v.passed).name : '';
   const intro = S.intro ? ' intro' : ''; S.intro = false;
   const tac = document.body.classList.contains('tac');
-  let h = `<section class="coach${intro}"><div class="coach-top"><span class="mono">${tac ? 'SHTF look' : 'Prep season'}</span>
-      <div class="seg skin" role="group" aria-label="Look"><button data-act="skin" data-v="" aria-pressed="${!tac}">Prep season</button><button data-act="skin" data-v="tac" aria-pressed="${tac}">SHTF</button></div></div>`;
+  let h = `<section class="coach${intro}"><div class="coach-top"><div class="seg skin" role="group" aria-label="Look"><button data-act="skin" data-v="" aria-pressed="${!tac}">Prep season</button><button data-act="skin" data-v="tac" aria-pressed="${tac}">SHTF</button></div></div>`;
   if (S.lowBattery && !tacManual()) h += '<p class="note">Battery is low, so the app is on the SHTF look: black and still.</p>';
-  h += `<button class="lvl" data-act="levels" aria-label="Your master level: ${v.score} of 100. Rank ${rank.n}, ${esc(rank.name)}. Open the ladder."><span class="dial">${gauge(v.score)}
-      <span class="lvl-n"><b>${v.score}</b><small>Master level · of 100</small></span>
-      <span class="lvl-rank">${CHEVRONS(rank.n)}<span class="mono">Rank ${rank.tag} · ${esc(rank.name)}</span></span></span>
-      <span class="lvl-name">${v.next ? `Next: <b>${esc(v.next.name)}</b>` : '<b>Top of the ladder</b>'}</span>
-      <span class="lvl-sub">${done ? `${esc(done)} is done` : 'Nothing passed yet'}</span></button>`;
+  // The dial is the rank: its arc is the way to the next one.
+  h += `<button class="lvl" data-act="levels" aria-label="Rank ${rank.n}, ${esc(rank.name)}. ${R.nxt ? `${R.pct}% of the way to ${esc(R.nxt.name)}: ${esc(v.next.name)}.` : 'The top rank.'} ${done ? `${esc(done)} is done.` : 'Nothing passed yet.'} Open the ladder."><span class="dial">${gauge(R.nxt ? R.pct : 100)}
+      <span class="lvl-n">${CHEVRONS(rank.n)}<b>${esc(rank.name)}</b><small>Rank ${rank.tag}</small></span>
+      <span class="lvl-rank"><span class="mono">${R.nxt ? `<b>${R.pct}%</b> to ${esc(R.nxt.name)}` : 'Top rank'}</span></span></span></button>`;
   h += `<div class="reads-top mono">If everything stopped today<span>Bare minimum</span></div><div class="reads">${stopDays().map((r, i) => { const d = r.days, cls = d === null ? 'none' : d < 1 ? 'bad' : d < 3 ? 'low' : 'ok';
-      return `<div class="read r-${cls}"><span class="mono">${r.label}</span><span class="read-n"><b>${d === null ? '–' : d >= 30 ? '30+' : fmtDays(d)}</b><small>${d === null ? 'not logged' : 'days'}</small></span><span class="bar"><i style="width:${d === null ? 0 : Math.round(Math.min(1, d / 14) * 100)}%;animation-delay:${0.4 + i * 0.15}s"></i></span></div>`; }).join('')}</div>`;
-  // The interview comes before the jobs: what is left to answer shows whatever the level, because answering needs nothing bought.
-  // A screen added to the first run after a household finished it is asked here too: it never takes level 10 away, and it is never left unasked.
+      return `<div class="read r-${cls}"><span class="mono">${areaIcon(r.id)}${r.label}</span><span class="read-n"><b>${d === null ? '–' : d >= 30 ? '30+' : fmtDays(d)}</b><small>${d === null ? 'not logged' : 'days'}</small></span><span class="bar"><i style="width:${d === null ? 0 : Math.round(Math.min(1, d / 14) * 100)}%;animation-delay:${0.4 + i * 0.15}s"></i></span></div>`; }).join('')}</div>`;
+  // The interview comes before the jobs: what is left to answer shows whatever the rank, because answering needs nothing bought.
+  // A screen added to the first run after a household finished it is asked here too: it never takes a rank away, and it is never left unasked.
   const js = journeyState(), added = js.finished ? js.steps.filter(st => !screenKnown(st, journeyCtx())) : [], cl = js.finished && !added.length ? chaptersLeft()[0] : null;
-  if (added.length) h += `<button class="snap" data-act="journey"><span class="snap-t"><span class="mono">Interview · ${plural(added.length, 'new step')}</span>
-      <b>${esc(added[0].title)}</b><small>Added to the first run since you finished it. It takes a moment.</small></span><i aria-hidden="true">›</i></button>`;
-  if (cl) h += `<button class="snap" data-act="chapter" data-v="${cl.n}"><span class="snap-t"><span class="mono">Interview · ${cl.left === cl.total ? plural(cl.total, 'step') : `${cl.left} of ${cl.total} steps left`}</span>
-      <b>${esc(cl.title)}</b><small>Tell the app where you stand today. Nothing has to be bought first.</small></span><i aria-hidden="true">›</i></button>`;
+  if (added.length) h += `<button class="snap" data-act="journey" aria-label="Interview: ${plural(added.length, 'new step')}. ${esc(added[0].title)}"><span class="snap-t"><span class="mono">Interview · new</span>
+      <b>${esc(added[0].title)}</b></span><i aria-hidden="true">›</i></button>`;
+  if (cl) h += `<button class="snap" data-act="chapter" data-v="${cl.n}" aria-label="Interview: ${esc(cl.title)}. ${cl.left} of ${plural(cl.total, 'step')} left."><span class="snap-t"><span class="mono">Interview</span>
+      <b>${esc(cl.title)}</b><span class="dots">${Array.from({ length: cl.total }, (_, i) => `<i class="${i < cl.total - cl.left ? 'on' : ''}"></i>`).join('')}</span></span><i aria-hidden="true">›</i></button>`;
   if (m) {
+    const first = v.next ? ms.filter(x => !x.c.ok).map(x => x.b.title).join(', ') : '';
+    const note = m.off ? 'All skipped for now. This is still first.' : v.next && m.n > v.next.n ? `Counts toward ${LVL.rankOf(m.n).name}. First: ${first}.` : '';
     h += `<div class="mission"><i class="hud h1"></i><i class="hud h2"></i><i class="hud h3"></i><i class="hud h4"></i>
-      <div class="mi-top"><span class="mono sig"><i class="pulse"></i>Active mission</span><span class="mono">${esc(thingName(m.c.t))} · Level ${m.n}</span></div>
-      <h2>${esc(m.b.title)}</h2><p class="mi-step">${esc(m.c.step)}</p>
-      <span class="bar"><i style="width:${Math.round(Math.max(0, Math.min(1, Number(m.c.share) || 0)) * 100)}%;animation-delay:.8s"></i></span>
-      <div class="mi-act"><button class="btn primary" data-act="mission-go" data-k="${esc(m.key)}">${esc(m.b.go)}</button><button class="btn" data-act="mission" data-k="${esc(m.key)}">Briefing</button></div>
-      ${canSkip(m.key) ? `<button class="mi-skip mono" type="button" data-act="mission-skip" data-k="${esc(m.key)}">Skip for now · next mission</button>` : ''}
-      ${m.off ? '<p class="mi-note">You have skipped every open mission for now. This one is still the first step for your level.</p>'
-        : v.next && m.n > v.next.n ? `<p class="mi-note">This counts when you reach level ${m.n}. Level ${v.next.n} comes first: ${esc(ms.filter(x => !x.c.ok).map(x => x.b.title).join(', '))}. It waits in To do.</p>` : ''}
-      ${ms.length > 1 ? `<a class="mi-more mono" href="#todo">${ms.filter(x => x.c.ok).length} of ${ms.length} missions done at this level</a>` : ''}</div>`;
+      <div class="mi-top"><span class="mono sig"><i class="pulse"></i>Active mission</span><span class="mono">${esc(missionFor(m))}</span></div>
+      <div class="mi-head"><span class="mi-ico">${missionIcon(m.c)}</span><h2>${esc(m.b.title)}</h2></div>
+      ${meter(m.c)}
+      ${m.c.add ? `<p class="mi-add"><b>${esc(m.c.add)}</b>${m.c.hint ? `<span>${esc(m.c.hint)}</span>` : ''}</p>` : `<p class="mi-step">${esc(m.c.step)}</p>`}
+      <div class="mi-act"><button class="btn primary" data-act="mission-go" data-k="${esc(m.key)}">${esc(m.b.go)}</button></div>
+      <div class="mi-links"><button class="mono" type="button" data-act="mission" data-k="${esc(m.key)}">Why and how</button>${canSkip(m.key) ? `<button class="mono mi-skip" type="button" data-act="mission-skip" data-k="${esc(m.key)}" aria-label="Skip for now, next mission">Skip ›</button>` : ''}</div>
+      ${note ? `<p class="mi-note">${esc(note)}</p>` : ''}</div>`;
   } else if (v.next) {
-    h += `<div class="mission"><div class="mi-top"><span class="mono sig">Next level</span><span class="mono">Level ${v.next.n}</span></div><h2>${esc(v.next.name)}</h2>
-      <p class="mi-step">${esc(v.next.can)} The app cannot check this level yet. It is being built. Your open jobs are in To do.</p></div>`;
+    h += `<div class="mission"><div class="mi-top"><span class="mono sig">Next rank</span><span class="mono">${esc(R.nxt.name)}</span></div><h2>${esc(v.next.name)}</h2>
+      <p class="mi-step">${esc(v.next.can)} Not checked by the app yet.</p></div>`;
   }
-  // Under the mission, the level of each thing on its own: work on one shows here at once, even while another holds the master level back.
+  // Under the mission, the level of each thing on its own: work on one shows here at once, even while another holds the rank back.
   const th = thingsNow();
-  if (th.length) h += `<div class="things"><div class="reads-top mono">Your levels<span>Each climbs on its own</span></div>${th.map((T, i) => `<button class="thing${T.next ? '' : ' full'}" data-act="thing" data-v="${T.id}" aria-label="${esc(T.name)}: level ${T.level}. Open it.">
-      <span class="th-top"><b>${esc(T.name)}</b><span class="mono">Level ${T.level}</span></span>
-      <span class="th-next">${T.next ? `Next: ${esc(T.next.name)} · ${T.next.done} of ${T.next.checks.length} done` : 'Everything the app can check here is done'}</span>
-      <span class="bar"><i style="width:${Math.round(T.share * 100)}%;animation-delay:${1 + i * 0.12}s"></i></span></button>`).join('')}</div>`;
-  h += `<button class="rungs" data-act="ladder" aria-label="Open the ladder"><span class="rungs-top"><span class="mono">The ladder</span><span class="mono">${v.next ? `Next · ${v.next.n} ${esc(v.next.name)}` : 'Complete'}</span></span>
-      <span class="rung-row">${LVL.LEVELS.map(L => `<span class="rung${L.n <= v.passed ? ' done' : v.next && L.n === v.next.n ? ' now' : ''}"><i></i><small>${L.n}</small></span>`).join('')}</span></button>`;
+  if (th.length) h += `<div class="things"><div class="reads-top mono">Your levels</div><div class="thing-row">${th.map((T, i) => `<button class="thing${T.next ? '' : ' full'}" data-act="thing" data-v="${T.id}" aria-label="${esc(T.name)}: level ${T.level}. ${T.next ? `Next: ${esc(T.next.name)}, ${T.next.done} of ${T.next.checks.length} done.` : 'Everything the app can check here is done.'}">
+      <span class="th-top"><span class="th-ico">${thingIcon(T.id)}</span><b>${T.level}</b></span><span class="th-name">${esc(T.name)}</span>
+      <span class="bar"><i style="width:${Math.round(T.share * 100)}%;animation-delay:${1 + i * 0.12}s"></i></span></button>`).join('')}</div></div>`;
+  h += `<button class="rungs" data-act="ladder" aria-label="Open the ladder of ranks"><span class="rungs-top"><span class="mono">Ranks</span></span>
+      <span class="rung-row">${LVL.LEVELS.map(L => `<span class="rung${L.n <= v.passed ? ' done' : v.next && L.n === v.next.n ? ' now' : ''}"><i></i><small>${L.n / 10}</small></span>`).join('')}</span></button>`;
   return h + '</section>';
 }
 
@@ -2272,7 +2306,7 @@ function sweepLine() {
 }
 function openSweep() {
   openDlg(() => {
-    dlg.innerHTML = `<div class="dlg msn"><div class="dlg-head"><span class="mono">Mission · Level 30</span><button class="btn small" type="button" data-x="close">Close</button></div>
+    dlg.innerHTML = `<div class="dlg msn"><div class="dlg-head"><span class="mono">Mission · ${esc(thingName('home'))}${thingRung('home', 30) ? ` → level ${thingRung('home', 30).n}` : ''}</span><button class="btn small" type="button" data-x="close">Close</button></div>
       <h2 class="msn-title">Cupboard sweep</h2>
       <p class="msn-why">The app can only count food it knows about. A few minutes at the cupboard, one shelf at a time, tells you how many days you really have.</p>
       <span class="mono">How it goes</span><ol class="msn-steps">${[
@@ -2297,12 +2331,12 @@ function openMission(key) {
   if (!m) return;
   openDlg(() => {
     const up = LVL.rankOf(m.n), b = m.b, rung = ((thingsNow().find(x => x.id === m.c.t) || {}).rungs || []).find(r => r.from === m.n);
-    dlg.innerHTML = `<div class="dlg msn"><div class="dlg-head"><span class="mono">Mission · ${esc(thingName(m.c.t))} · Level ${m.n}</span><button class="btn small" type="button" data-x="close">Close</button></div>
+    dlg.innerHTML = `<div class="dlg msn"><div class="dlg-head"><span class="mono">Mission · ${esc(missionFor(m))}</span><button class="btn small" type="button" data-x="close">Close</button></div>
       <h2 class="msn-title">${esc(b.title)}</h2>${b.why ? `<p class="msn-why">${esc(b.why)}</p>` : ''}
       <span class="mono">Steps</span><ol class="msn-steps">${b.how.map((s, i) => `<li><b>${String(i + 1).padStart(2, '0')}</b><span>${esc(s === '{step}' ? m.c.step : s)}</span></li>`).join('')}</ol>
       <div class="msn-row"><span class="mono">Proof</span><span>${esc(b.proof)}</span></div>
-      <div class="msn-row"><span class="mono">Earns</span><span>${m.c.ok ? 'Done.' : `One step closer to master level ${m.n} and rank ${up.tag}, ${esc(up.name)}${rung ? `, and to level ${rung.n} for ${esc(thingName(m.c.t))}` : ''}.`}</span></div>
-      ${m.off && !m.c.ok ? `<div class="msn-row"><span class="mono">Skipped</span><span>Until ${fdate(m.off)}. Its level still waits for it.</span></div>` : ''}
+      <div class="msn-row"><span class="mono">Earns</span><span>${m.c.ok ? 'Done.' : `One step closer to rank ${up.tag}, ${esc(up.name)}${rung ? `, and to level ${rung.n} for ${esc(thingName(m.c.t))}` : ''}.`}</span></div>
+      ${m.off && !m.c.ok ? `<div class="msn-row"><span class="mono">Skipped</span><span>Until ${fdate(m.off)}. Your rank still waits for it.</span></div>` : ''}
       ${m.c.ok ? '' : `<div class="dlg-foot">${canSkip(m.key) ? '<button class="btn small" type="button" data-x="skip">Skip<br>for now</button>' : ''}<button class="btn primary grow" type="button" data-x="go">${esc(b.go)}</button></div>`}</div>`;
     dlg.onclick = async e => {
       if (e.target.closest('[data-x="close"]')) return dlg.close();
@@ -2323,12 +2357,12 @@ function openThing(id) {
       return `<div class="bagrow"><span class="mono">${esc(loc)}</span><span>${parts.length ? esc(parts.join(' · ')) : 'Nothing logged in it yet.'}</span></div>`; };
     const bags = T.id === 'bags' ? bagLocs() : [];
     dlg.innerHTML = `<div class="dlg"><div class="dlg-head"><h2>${esc(T.name)}: level ${T.level}</h2><button class="btn small" type="button" data-x="close">Close</button></div>
-      <p class="note">${esc(T.what)} Its level climbs in order, from the same checks as the master level, so nothing is counted twice.</p>
+      <p class="note">${esc(T.what)} Its level climbs in order, from the same checks as your rank, so nothing is counted twice.</p>
       ${T.id === 'bags' ? (bags.length ? `<span class="mono">What is in each bag</span>${bags.map(bagRow).join('')}<p class="note">The bags are measured together. Only what is logged in them counts.</p>`
         : '<p class="note">No location is set as a bag yet. Add one under More, in Locations and categories.</p>') : ''}
       <ol class="ladder">${T.rungs.map(r => { const st = r.n <= T.level ? 'done' : T.next && r.n === T.next.n ? 'now' : 'later';
         return `<li class="lv-${st}"><span class="lv-n">${r.n}</span><div><b>${esc(r.name)}</b><span class="note">${esc(r.can)}</span>
-          <span class="mono lv-count">${r.done} of ${r.checks.length} done · level ${r.from} of the ladder</span>
+          <span class="mono lv-count">${r.done} of ${r.checks.length} done · counts for ${esc(LVL.rankOf(r.from).name)}</span>
           <ul class="checks">${r.checks.map(c => `<li class="${c.ok ? 'ok' : 'no'}"><b>${c.ok ? '✓' : '○'}</b><span>${esc(c.label)}${c.ok ? '' : `<small>${esc(c.step)}</small>`}</span>${c.ok || !c.act ? '' : `<button class="btn small" type="button" data-go="${esc(c.act)}" data-k="${r.from}:${esc(c.id)}">Do it</button>`}</li>`).join('')}</ul></div></li>`; }).join('')}</ol>
       <div class="dlg-foot"><button class="btn grow" type="button" data-x="ladder">The whole ladder</button></div></div>`;
     dlg.onclick = e => {
@@ -2343,15 +2377,16 @@ function openThing(id) {
 
 function openLevels() {
   openDlg(() => {
-    const v = levelNow(), allC = levelChecks();
-    dlg.innerHTML = `<div class="dlg"><div class="dlg-head"><h2>Master level: ${v.score} of 100</h2><button class="btn small" type="button" data-x="close">Close</button></div>
-      <p class="note">Each level is something your household can get through, checked from what you have told the app and logged. Levels are passed in order, but nothing stops you doing a later level's steps now: they count when you get there. Each level names what it asks: your home, your bags, or you. The 3-day levels are measured at the Bare minimum, the longer ones at Basic.</p>
-      <ol class="ladder">${LVL.LEVELS.slice().reverse().map(L => { const st = L.n <= v.passed ? 'done' : v.next && L.n === v.next.n ? 'now' : 'later';
-        return `<li class="lv-${st}"><span class="lv-n">${L.n}</span><div><b>${esc(L.name)}</b><span class="note">${esc(L.can)}</span>
+    const R = rankNow(), v = R.v, allC = levelChecks();
+    dlg.innerHTML = `<div class="dlg"><div class="dlg-head"><h2>Rank ${R.cur.tag} · ${esc(R.cur.name)}</h2><button class="btn small" type="button" data-x="close">Close</button></div>
+      ${R.nxt ? `<div class="rankbar"><span class="mono"><b>${R.pct}%</b> to ${esc(R.nxt.name)}</span><span class="bar"><i style="width:${R.pct}%"></i></span></div>` : ''}
+      <p class="note">A rank is something your household can get through, checked from what you have told the app and logged. Ranks are earned in order, but a later rank's steps can be done now: they count when you get there. The 3-day ranks are measured at the Bare minimum, the longer ones at Basic.</p>
+      <ol class="ladder">${LVL.LEVELS.slice().reverse().map(L => { const st = L.n <= v.passed ? 'done' : v.next && L.n === v.next.n ? 'now' : 'later', rk = LVL.rankOf(L.n);
+        return `<li class="lv-${st}"><span class="lv-n">${rk.tag}</span><div><b>${esc(rk.name)}</b><span class="note"><b>${esc(L.name)}.</b> ${esc(L.can)}</span>
           ${(() => { const cs = st === 'done' ? null : allC[L.n]; return cs && cs.length ? `<span class="mono lv-count">${cs.filter(c => c.ok).length} of ${cs.length} done · ${esc([...new Set(cs.map(c => thingName(c.t)))].join(', '))}</span>
             <ul class="checks">${cs.map(c => `<li class="${c.ok ? 'ok' : 'no'}"><b>${c.ok ? '✓' : '○'}</b><span>${esc(c.label)}${c.ok ? '' : `<small>${esc(c.step)}</small>`}</span>${c.ok || !c.act ? '' : `<button class="btn small" type="button" data-go="${esc(c.act)}" data-k="${L.n}:${esc(c.id)}">Do it</button>`}</li>`).join('')}</ul>` : ''; })()}
-          ${st === 'now' && !v.checks ? '<span class="note">The app cannot check this level yet. It is being built.</span>' : ''}</div></li>`; }).join('')}</ol></div>`;
-    setTimeout(() => { const now = dlg.querySelector('.lv-now'); if (now && now.scrollIntoView) now.scrollIntoView({ block: 'center' }); }, 60);      // the ladder is read from the bottom up: open on the level being worked on
+          ${st === 'now' && !v.checks ? '<span class="note">Not checked by the app yet.</span>' : ''}</div></li>`; }).join('')}</ol></div>`;
+    setTimeout(() => { const now = dlg.querySelector('.lv-now'); if (now && now.scrollIntoView) now.scrollIntoView({ block: 'center' }); }, 60);      // the ladder is read from the bottom up: open on the rank being worked toward
     dlg.onclick = e => {
       const go = e.target.closest('[data-go]');
       if (e.target.closest('[data-x="close"]')) return dlg.close();
@@ -2502,7 +2537,7 @@ function openJourney(at, opts) {
         const checks = levelChecks()[chap.n] || [], open = checks.filter(c => !c.ok);
         return `<section class="jq"><h2>${esc(chap.done)}</h2><p class="jwhy">${esc(chap.doneWhy)}</p>
           <div class="jsum">${rows.map(r => `<button type="button" data-goto="${r[2]}" aria-label="${esc(r[0])}: change"><span class="k">${esc(r[0])}</span><span class="v">${r[1] ? esc(r[1]) : '<span class="note">not answered</span>'}</span><i aria-hidden="true">›</i></button>`).join('')}</div></section>
-          <section class="jq"><h3>Level ${chap.n}: ${esc(chap.title)}</h3><p class="note">${!open.length ? 'Every check of this level is met.' : `${checks.length - open.length} of ${checks.length} done. ${open.every(c => c.t === 'bags') ? 'The rest is about what is in the bags: the missions take you through it.' : 'Each open line says what is left to do.'}`}</p>
+          <section class="jq"><h3>${esc(chap.title)}: what it takes</h3><p class="note">${!open.length ? 'Every check is met.' : `${checks.length - open.length} of ${checks.length} done. ${open.every(c => c.t === 'bags') ? 'The rest is about what is in the bags: the missions take you through it.' : 'Each open line says what is left to do.'}`}</p>
           <ul class="checks">${checks.map(c => `<li class="${c.ok ? 'ok' : 'no'}"><b>${c.ok ? '✓' : '○'}</b><span>${esc(c.label)}${c.ok ? '' : `<small>${esc(c.step)}</small>`}</span></li>`).join('')}</ul></section>`;
       }
       const a = sit.answers, unsure = todoModel().finds.filter(x => x.f.unknown).length;
@@ -2516,17 +2551,16 @@ function openJourney(at, opts) {
         ['Light', lights.map(x => x.name).join(', '), 'light'], ['Phone power', banks.map(x => x.name).join(', '), 'light']];
       const left = (() => { const c = journeyCtx(); return route().filter(x => x.kind !== 'start' && x.kind !== 'result' && !screenKnown(x, c)); })();
       if (left.length) return `<section class="jq"><h2>${(s.journey || {}).finished ? 'Something new to answer' : 'Almost there'}</h2><p class="jwhy">${(s.journey || {}).finished ? `${plural(left.length, 'step')} ${left.length === 1 ? 'has' : 'have'} been added to the first run since you finished it. Your level stays as it is.`
-        : `${plural(left.length, 'step')} still ${left.length === 1 ? 'needs' : 'need'} an answer before the app can give your level.`}</p>
+        : `${plural(left.length, 'step')} still ${left.length === 1 ? 'needs' : 'need'} an answer before the app can give your rank.`}</p>
         <div class="jopts">${left.map(x => `<button class="jopt" type="button" data-goto="${x.id}"><i></i><span>${esc(x.title)}</span></button>`).join('')}</div></section>`;
       return `<section class="jq"><h2>${esc(st.title)}</h2><p class="jwhy">This is what the app now knows about your home. Tap a line to change it.</p>
         <div class="jsum">${rows.map(r => `<button type="button" data-goto="${r[2]}" aria-label="${esc(r[0])}: change"><span class="k">${esc(r[0])}</span><span class="v">${r[1] ? esc(r[1]) : '<span class="note">nothing listed</span>'}</span><i aria-hidden="true">›</i></button>`).join('')}</div></section>
-        ${(() => { const v = LVL.assess({ ...levelChecks(), 10: [{ id: 'run', ok: true }] }), todo = (v.checks || []).filter(c => !c.ok);
-          const rk = LVL.rankOf(v.passed);
-          return `<section class="jq"><h3>Your level</h3><div class="lvlsum"><b>${v.score}</b><span><span class="mono">of 100 · Rank ${rk.tag} ${esc(rk.name)}</span>
-            <span>Level 10, <b>Know your home</b>, is done.</span><span class="note">${v.next ? `Next: ${esc(v.next.name)}` : ''}</span></span></div><span class="bar"><i style="width:${v.score}%"></i></span>
-            ${todo.length ? `<p class="note">To reach the next level:</p><ul class="checks">${todo.slice(0, 3).map(c => `<li class="no"><b>○</b><span>${esc(c.label)}<small>${esc(c.step)}</small></span></li>`).join('')}</ul>` : ''}
+        ${(() => { const v = LVL.assess({ ...levelChecks(), 10: [{ id: 'run', t: 'you', ok: true }] }), todo = (v.checks || []).filter(c => !c.ok);
+          const rk = LVL.rankOf(v.passed), nx = v.next ? LVL.rankOf(v.next.n) : null, pct = v.next && v.built ? Math.max(0, Math.min(99, Math.floor(v.share * 100 + 1e-9))) : 0;
+          return `<section class="jq"><h3>Your rank</h3><div class="lvlsum">${CHEVRONS(rk.n)}<span><b>${esc(rk.name)}</b><span class="mono">Rank ${rk.tag}${nx ? ` · ${pct}% to ${esc(nx.name)}` : ''}</span></span></div><span class="bar"><i style="width:${nx ? pct : 100}%"></i></span>
+            ${todo.length && nx ? `<p class="note">For ${esc(nx.name)}:</p><ul class="checks">${todo.slice(0, 3).map(c => `<li class="no"><b>○</b><span>${esc(c.label)}<small>${esc(c.step)}</small></span></li>`).join('')}</ul>` : ''}
             ${unsure ? `<p class="note">${plural(unsure, 'answer')} of “Not sure yet” ${unsure === 1 ? 'is' : 'are'} under To do, as ${unsure === 1 ? 'a job' : 'jobs'} to find out.</p>` : ''}
-            ${(() => { const cl = chaptersLeft()[0]; return cl ? `<div class="jnext"><span class="mono">The interview goes on</span><p class="note">${plural(cl.left, 'more step')} on leaving home: bags, documents, a place to go. Answer now for a full picture of where you stand. The jobs above can wait.</p>
+            ${(() => { const cl = chaptersLeft()[0]; return cl ? `<div class="jnext"><span class="mono">The interview goes on</span><p class="note">${plural(cl.left, 'more step')} on leaving home. The jobs above can wait.</p>
               <button class="btn" type="button" data-x="chapter" data-v="${cl.n}">Keep going: ${esc(cl.title)}</button></div>` : ''; })()}</section><section class="jq">`; })()}
         ${items.some(i => i.area === 'food') ? '' : '<p class="jmeans">No food is logged yet. Add it under Supplies with a photo of each pack: the app reads the label for you.</p>'}
         ${items.length && !S.lastBackupAt ? '<p class="jmeans warn">There is no backup yet. Everything is stored only on this device until you make one under More.</p>' : ''}</section>`; },
@@ -2537,7 +2571,7 @@ function openJourney(at, opts) {
     if (!list.some(x => x.id === id)) id = (list.find(x => x.kind !== 'start') || list[0]).id;      // a screen that no longer applies
     const st = list.find(x => x.id === id), steps = list.filter(x => x.kind !== 'start' && x.kind !== 'result'), n = steps.indexOf(st), first = list.indexOf(st) === 0;
     const done = st.kind === 'fact' ? JN.answered(st, answersPlus(sit)) : true, adding = st.kind === 'stock' && Object.values(pend).some(v => v > 0);
-    dlg.innerHTML = `<div class="dlg journey" data-screen="${st.id}"><div class="dlg-head"><span class="jstep">${chap ? `Level ${chap.n} · ` : ''}${n >= 0 ? `Step ${n + 1} of ${steps.length}` : st.kind === 'result' ? 'Done' : 'Welcome'}</span><button class="btn small" type="button" data-x="close">${st.kind === 'start' ? 'Skip for now' : 'Close'}</button></div>
+    dlg.innerHTML = `<div class="dlg journey" data-screen="${st.id}"><div class="dlg-head"><span class="jstep">${chap ? `${esc(chap.title)} · ` : ''}${n >= 0 ? `Step ${n + 1} of ${steps.length}` : st.kind === 'result' ? 'Done' : 'Welcome'}</span><button class="btn small" type="button" data-x="close">${st.kind === 'start' ? 'Skip for now' : 'Close'}</button></div>
       ${n >= 0 ? `<div class="bar"><i style="width:${((n + (done ? 1 : 0.5)) / steps.length * 100).toFixed(0)}%"></i></div>` : ''}
       ${(screens[st.kind] || screens.fact)(st)}
       ${st.kind === 'start' ? '' : `<div class="dlg-foot">${first || ((ret || single) && st.kind !== 'result') ? '' : '<button class="btn small" type="button" data-x="back">Back</button>'}${single && !ret && !adding && mkey && canSkip(mkey) ? '<button class="btn small" type="button" data-x="skipm">Skip<br>for now</button>' : ''}<button class="btn primary grow" type="button" data-x="${st.kind === 'result' ? 'finish' : 'next'}">${st.kind === 'result' ? ((chap ? allKnown() : journeyState().done === journeyState().steps.length) ? 'Done' : 'Finish later') : ret || single ? (adding ? 'Add' : ret ? 'Back to the summary' : 'Done') : adding ? 'Add and continue' : done ? 'Next' : 'Skip for now'}</button></div>`}</div>`;
@@ -2652,7 +2686,7 @@ function openJourney(at, opts) {
         }
         await save(); busy = false;
         if (x === 'finish' && chap) { dlg.close(); return; }
-        if (x === 'finish') { dlg.close(); if (S.view !== 'ready') location.hash = '#ready'; if ((s.journey || {}).finished) toast('Saved. Your level is on Ready.'); return; }
+        if (x === 'finish') { dlg.close(); if (S.view !== 'ready') location.hash = '#ready'; if ((s.journey || {}).finished) toast('Saved. Your rank is on Ready.'); return; }
         if (x === 'next' && ret) { ret = false; return go('done'); }
         if (x === 'next' && single) return dlg.close();
         go(x === 'back' ? step(-1) : onward());
@@ -2731,9 +2765,9 @@ function openAdvisor(kind) {
     const kindOf = it => areaOf(it.area).name + ' / ' + (it.area === 'food' ? it.category : typeLabel(it.area, it.type));
     const sitText = SIT.summary(s.situation, s.locations);
     // Claude is told what the app's own coach already knows, so the two never pull in different directions:
-    // the level and the step being worked on, and the most water the home can hold.
-    const lv = levelNow(), step = activeMission();
-    const plan = { score: lv.score, next: lv.next ? lv.next.n : null, nextName: lv.next ? lv.next.name + '. ' + lv.next.can : '', mission: step ? step.c.step : '', store: storeLimit() };
+    // the rank and the step being worked on, and the most water the home can hold.
+    const R = rankNow(), lv = R.v, step = activeMission();
+    const plan = { rank: `${R.cur.tag} ${R.cur.name}`, nextRank: R.nxt ? `${R.nxt.tag} ${R.nxt.name}` : '', pct: R.pct, nextName: lv.next ? lv.next.name + '. ' + lv.next.can : '', mission: step ? step.c.step : '', store: storeLimit() };
     const prompt = ADV.context({ settings: s, locations: s.locations, scenarioLines, note, today: today(), plan }) +
       (sitText ? '\n\nTheir answers to a questionnaire about their situation (anything not listed was left unanswered, so do not assume it):\n' + sitText : '') + '\n\nItems:\n' +
       ADV.itemLines(items.map(it => ({ ...it, capUnit: areaOf(it.area).capUnit })), kindOf);
