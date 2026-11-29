@@ -2,11 +2,11 @@
 
 An offline-first web app that takes a household from level 0 to level 100 of preparedness, and stays useful when water, power or the shops stop.
 
-- **Level and mission.** The home screen shows the household's level out of 100 and the one next step, with a briefing: why it matters, how to do it, what proves it.
+- **Level and mission.** The home screen shows the household's level out of 100 and the one next step, with a briefing: why it matters, how to do it, what proves it. A mission can be skipped; answering questions never waits for something that has to be bought.
 - **First run.** A guided start, one question a screen: who lives here, the home, the taps in a power cut, what you cook on, the fridge, light and phone power.
 - **Supplies** in four areas: water, food, power and cooking fuel, pets. Stoves and torches are listed as gear.
 - **Scenarios** (water cut, power cut, flood, leaving with the bags, shops closed, everything off). Each one counts only what is usable under its conditions and shows the need that runs out first.
-- **To do.** The missions of the level being worked on, gaps, open questions and dates in one list.
+- **To do.** Every open mission in order, each with the level it belongs to, then gaps, open questions and dates.
 - **Live mode** for an event that is happening now: what to do first, how long each need lasts, and the day's water.
 - **Two looks.** Prep season is the full display. SHTF is black and still, to spare the battery.
 - **Photos** of each item, with optional label reading and advice from Claude through your own Anthropic API key.
@@ -44,7 +44,7 @@ npm test                         # unit tests for the calculations (Node 22)
 | Path | What it is |
 |---|---|
 | `js/calc.js`, `js/water.js` | Dates, status, the scenario engine and the water plan. Pure functions, unit-tested. |
-| `js/levels.js`, `js/journey.js`, `js/situation.js` | The level ladder with its mission briefings, the first-run screens, and the longer questionnaire. |
+| `js/levels.js`, `js/journey.js`, `js/situation.js` | The level ladder with its mission briefings, the first-run screens and each level's chapter, and the longer questionnaire. |
 | `js/live.js`, `js/todo.js` | Live mode steps and the To do list. Pure functions, unit-tested. |
 | `js/sync.js`, `relay/worker.js` | Encrypted sync between a household's devices, and the relay it passes through. |
 | `js/defaults.js` | Areas, templates, starting settings, preset scenarios and the sources of the default figures. |

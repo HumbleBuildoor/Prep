@@ -13,7 +13,7 @@ import * as LV from './live.js';
 import * as JN from './journey.js';
 import * as LVL from './levels.js';
 
-const APP_VERSION = '1.25.0';
+const APP_VERSION = '1.26.0';
 const MAX_PHOTOS = 3;
 
 // ---------- small helpers ----------
@@ -457,7 +457,7 @@ function viewReady() {
   let h = levelCard();
   // Live mode is always one tap away, even before anything is logged: its steps help on the day whatever the stock.
   h += '<button class="livelink" data-act="live-go">Something is happening now<small>Start Live mode</small></button>';
-  const m = todoModel(), open = m.gaps.length + m.bags.length + m.now.length + m.finds.length + m.flags.length;
+  const m = todoModel(), open = openMissions().length + m.gaps.length + m.bags.length + m.now.length + m.finds.length + m.flags.length;
   if (open) h += `<a class="todolink" href="#todo"><span>To do</span><b>${open} open${m.now.length ? ` · ${m.now.length} due now` : ''}</b></a>`;
   if (!items.length) {
     h += `<div class="card"><h2>Start here</h2><p class="note">Add your first item with a photo of the pack, or bring in a backup file.</p>
@@ -576,17 +576,18 @@ function todoModel() {
   const s = S.settings, sit = s.situation || {}, off = (s.todo && s.todo.off) || {}, t = today(), items = live();
   // To do plans for the level being worked on: 3 days first, then a week, two weeks, a month. The scenarios on Ready keep their full lengths.
   const hz = LVL.horizon(levelNow()).days, scns = S.scenarios.map(x => ({ ...x, days: Math.min(C.num(x.days) || 0, hz) }));
-  // A need that an open mission of this level already asks for is not asked for a second time, in a second amount.
-  const openM = missions().filter(x => !x.c.ok).map(x => x.c.id);
-  const covered = g => g.where !== 'away' && ((g.line === 'water:water' && openM.includes('water')) || (g.need === 'food' && openM.includes('food')) || (g.need === 'power' && openM.includes('power')));
+  // A need that an open mission already asks for is not asked for a second time, in a second amount: at home, or in the bags.
+  const openM = missionsAll().filter(x => !x.c.ok), homeM = openM.filter(x => x.c.t === 'home').map(x => x.c.id), bagM = openM.filter(x => x.c.t === 'bags').map(x => x.c.id);
+  const covered = g => { const m = g.where === 'away' ? bagM : homeM; return (g.line === 'water:water' && m.includes('water')) || (g.need === 'food' && m.includes('food')) || (g.need === 'power' && m.includes('power')) || (g.need === 'pets' && g.where === 'away' && m.includes('pets')); };
   const all = [
-    ...waterRoutes(C.gaps(scns, items, s, t, typeLabel), items, s, sit.answers || {}).filter(x => !(x.kind === 'gap' && covered(x.g))),
+    ...waterRoutes(C.gaps(scns, items, s, t, typeLabel), items, s, sit.answers || {}).filter(x => !(x.kind === 'gap' && covered(x.g)) && !(x.kind === 'find' && x.f.bag && bagM.includes('water'))),
     ...SIT.findOuts(sit.answers, sit.other).filter(f => f.qid !== 'stove').map(f => ({ kind: 'find', key: f.key, f })),
     // A filter or tablets named in the answers only count once they are logged with the litres they treat.
     ...([].concat((sit.answers || {}).treat || []).some(x => x === 'filter' || x === 'tablets') && !items.some(i => i.area === 'water' && i.type === 'treatment')
       ? [{ kind: 'find', key: 'find:logTreatment', f: { text: 'Log your water filter or tablets under Water, with the litres they treat, so they count.', section: 'Water', item: { area: 'water', type: 'treatment' } } }] : []),
     ...((C.num((s.kids || {}).baby) || 0) + (C.num((s.kids || {}).k1) || 0) > 0 ? [{ kind: 'flag', key: SIT.BABY_FLAG.key, f: SIT.BABY_FLAG }] : []),
-    ...SIT.flags(sit.answers).filter(f => !(f.key.startsWith('flag:stove:') && ((s.journey || {}).seen || {}).cook)).map(f => ({ kind: 'flag', key: f.key, f })),
+    // What a chapter's question flags (no bags, no copies, no place to go) is a mission of that chapter's level, so it is not listed a second time.
+    ...SIT.flags(sit.answers).filter(f => !(f.key.startsWith('flag:stove:') && ((s.journey || {}).seen || {}).cook) && !JN.chapterOf(f.key.split(':')[1])).map(f => ({ kind: 'flag', key: f.key, f })),
   ];
   const d = TD.dates(items, s, t), on = all.filter(x => TD.isOn(off, x.key, t)), of = k => on.filter(x => x.kind === k);
   return { horizon: hz, gaps: of('gap').filter(x => x.g.where !== 'away'), bags: on.filter(x => (x.kind === 'gap' && x.g.where === 'away') || (x.kind === 'find' && x.f.bag)), finds: of('find').filter(x => !x.f.bag), flags: of('flag'), dates: d,
@@ -637,11 +638,17 @@ function viewTodo() {
       ${af.note ? `<h3>For next time</h3><p>${esc(af.note)}</p>` : ''}
       <div class="actions start"><button class="btn small" data-act="after-clear">Done, clear this</button></div></div>` : '';
   const any = m.now.length + m.gaps.length + m.bags.length + m.finds.length + m.flags.length + d.d30.length + d.first.length + d.soon.length + d.later.length + m.off.length + (af ? 1 : 0);
-  const ms = missions(), lv = levelNow();
-  const msn = ms.length ? `<div class="card msncard"><div class="askrow"><h2>Level ${ms[0].n} missions</h2><span class="state">${ms.filter(x => x.c.ok).length} of ${ms.length} done</span></div>
-      <p class="note">${esc(lv.next.name)}: ${esc(lv.next.can)} Finish these to reach level ${ms[0].n}.</p>
-      <ul class="rows">${ms.map(x => `<li class="row msnrow ${x.c.ok ? 's-ok' : 's-plain'}"><button class="row-main" data-act="mission" data-k="${esc(x.key)}"><span class="thumb sm t-msn"><b>${x.c.ok ? '✓' : x.n}</b></span>
-        <span class="row-text"><span class="nm">${esc(x.b.title)}</span><span class="mt">${esc(x.c.ok ? 'Done' : x.c.step)}</span></span></button></li>`).join('')}</ul></div>` : '';
+  const allM = missionsAll(), openL = openMissions(), doneL = allM.filter(x => x.c.ok), lv = levelNow();
+  const msnRow = x => `<li class="row msnrow ${x.c.ok ? 's-ok' : 's-plain'}"><button class="row-main" data-act="mission" data-k="${esc(x.key)}"><span class="thumb sm t-msn"><b>${x.c.ok ? '✓' : x.n}</b></span>
+      <span class="row-text"><span class="nm">${esc(x.b.title)}</span><span class="mt">${esc(x.c.ok ? `Done · level ${x.n}` : (x.off ? `Skipped until ${fdate(x.off)} · ` : '') + x.c.step)}</span></span></button>
+      ${x.off && !x.c.ok ? `<button class="qty" data-act="todo-back" data-k="mission:${esc(x.key)}"><b>↩</b><small>bring back</small></button>` : ''}</li>`;
+  // One list, in the order to do them. The number on each row is the level it belongs to: a later level's mission can be done now, and counts when that level is reached.
+  const mine = lv.next ? openL.filter(x => x.n === lv.next.n).map(x => x.b.title) : [];
+  const msn = allM.length ? `<div class="card msncard"><div class="askrow"><h2>Missions</h2><span class="state">${doneL.length} of ${doneL.length + openL.length} done</span></div>
+      <p class="note">In order, with the level each belongs to.${mine.length ? ` Level ${lv.next.n} needs: ${esc(mine.join(', '))}.` : ''} Later ones can be done now and count when you get there.</p>
+      <ul class="rows">${openL.slice(0, 5).map(msnRow).join('')}</ul>
+      ${openL.length > 5 ? `<details class="more"><summary>Show all ${openL.length} open</summary><ul class="rows">${openL.slice(5).map(msnRow).join('')}</ul></details>` : ''}
+      ${doneL.length ? `<details class="more"><summary>Done (${doneL.length})</summary><ul class="rows">${doneL.map(msnRow).join('')}</ul></details>` : ''}</div>` : '';
   return after + msn + list('Now', m.now, '', 99) +
     list('Stock up', m.gaps, `What to add so every scenario is covered for ${plural(m.horizon, 'day')}, the length your level calls for. What a mission above already asks for is not repeated here.`) +
     list('Find out', m.finds, 'Until these are known, the app cannot count them.') +
@@ -650,7 +657,7 @@ function viewTodo() {
     sect('Next 30 days', d.d30.map(dateRow)) + sect(`Within ${s.eatFirstDays} days`, d.first.map(dateRow)) + sect(`Within ${s.soonDays} days`, d.soon.map(dateRow)) +
     (d.later.length ? `<details class="fold"><summary>Later (${d.later.length})</summary><ul class="rows">${d.later.map(dateRow).join('')}</ul></details>` : '') +
     (m.off.length ? `<details class="fold"><summary>Put off or hidden (${m.off.length})</summary><ul class="rows">${m.off.map(x => todoRow(x, true)).join('')}</ul></details>` : '') +
-    (any ? '' : '<p class="empty">Nothing to do right now. Gaps in your scenarios, dates on your items and open questions show up here.</p>') +
+    (any || openL.length ? '' : '<p class="empty">Nothing to do right now. Gaps in your scenarios, dates on your items and open questions show up here.</p>') +
     (d.undated ? `<p class="note"><a href="#supplies" data-jump="st=nodate">${plural(d.undated, 'item')} with no date</a>: check the pack and add one.</p>` : '');
 }
 
@@ -660,6 +667,23 @@ async function todoOff(key, value) {
   s.todo = { ...(s.todo || {}), off };
   if (await guard(saveSettings)) refresh();
 }
+
+/**
+ * Skipping a mission sets it aside for a week, so the next one shows. It stays open in To do and its level still waits for it.
+ * A mission for the same need at a later level goes with it: nobody skips buying water to be asked to buy water.
+ */
+async function skipMission(key) {
+  const all = missionsAll(), m = all.find(x => x.key === key);
+  if (!m || m.c.ok) return false;
+  const until = TD.dayAfter(today(), 7), s = S.settings, off = TD.tidy((s.todo && s.todo.off) || {}, today());
+  for (const x of all) if (!x.c.ok && (x === m || (x.c.id === m.c.id && x.c.t === m.c.t))) off['mission:' + x.key] = until;
+  s.todo = { ...(s.todo || {}), off };
+  if (!(await guard(saveSettings))) return false;
+  refresh(); toast('Skipped for a week. It stays in To do.');
+  return true;
+}
+/** Whether a mission can be skipped: it is open, not skipped already, and there is another open one to move on to. */
+function canSkip(key) { const open = openMissions(), m = missionsAll().find(x => x.key === key); return !!m && !m.c.ok && !m.off && open.filter(x => !(x.c.id === m.c.id && x.c.t === m.c.t)).length > 0; }
 
 // ---------- live mode ----------
 // Prep mode is for getting ready. Live mode is for getting through something that is happening now:
@@ -932,8 +956,9 @@ function viewMore() {
 
     fold('situation', 'Your household and situation', (() => { const p = SIT.progress((s.situation || {}).answers, (s.situation || {}).other); return `${esc(hh)} · ${p.done} of ${p.total}`; })(), `
       <div class="actions start"><button class="btn small" data-act="journey" data-v="who">Change who is in the household</button></div>
-      <p class="note">The first run covers the home, the taps, cooking, the fridge, light and phone power. The longer list covers water sources, vehicle, bags, other places, money and your plan. Each question lives in one place only. The answers flag gaps your supplies cannot show, and Ask Claude uses them. No addresses.</p>
+      <p class="note">The first run covers the home, the taps, cooking, the fridge, light and phone power. Each level past it has a short chapter of its own. The longer list holds the questions whose chapter is not built yet: they move into it as each level is. Each question lives in one place only. The answers flag gaps your supplies cannot show, and Ask Claude uses them. No addresses.</p>
       <div class="actions start"><button class="btn primary small" data-act="journey"${journeyState().finished ? ' data-v="done"' : ''}>${journeyState().finished ? 'Your first-run answers' : journeyState().done ? 'Continue setting up' : 'Set up your household'}</button>
+        ${Object.values(JN.CHAPTERS).map(c => `<button class="btn small" data-act="chapter" data-v="${c.n}">Level ${c.n} chapter: ${esc(c.title)}</button>`).join('')}
         <button class="btn small" data-act="situation">More about your situation</button>
         ${SIT.flags((s.situation || {}).answers).length ? `<button class="btn small" data-act="situation" data-v="end">See what it flags (${SIT.flags((s.situation || {}).answers).length})</button>` : ''}</div>`) +
 
@@ -1200,7 +1225,7 @@ function suggestLocation(v) {
 }
 
 // ---------- add / edit item ----------
-function openItem(id, preset, startArea) {
+function openItem(id, preset, startArea, opts) {
   const s = S.settings;
   const orig = id ? S.items.find(x => x.id === id) : null;
   const isNew = !orig;
@@ -1213,8 +1238,12 @@ function openItem(id, preset, startArea) {
   const calc = { k: '', p: '', w: '' };
   const open = { more: false, calc: false };
   let existing = [], pending = [], note = null, err = '', reading = false, areaTouched = !isNew || !!preset;
+  // A mission can fix where the item goes, and then no other place is suggested: a bag for what the bags need,
+  // the home for a cupboard sweep, which logs what is on the shelf one pack after another.
+  const sweep = isNew && !!(opts && opts.sweep), fixedLoc = !isNew ? '' : sweep ? homeLoc() : (opts && s.locations.includes(opts.loc) ? opts.loc : '');
+  if (fixedLoc) v.location = fixedLoc;
   const baseLoc = v.location;
-  let locTouched = !isNew || (preset && preset.location !== undefined), locWhy = '';
+  let locTouched = !isNew || !!fixedLoc || (preset && preset.location !== undefined), locWhy = '';
   let capAuto = false, capTouched = !isNew || (preset && preset.cap !== undefined && preset.cap !== '');
   const showSize = () => !['water', 'power', 'medical', 'kit'].includes(v.area);   // for these the size says nothing the other fields do not
   // A new item starts as photo-only. The full form opens once a read comes back, or when typing by hand is chosen.
@@ -1263,7 +1292,7 @@ function openItem(id, preset, startArea) {
 
   function placeHint() {
     locWhy = '';
-    if (!isNew) return;
+    if (!isNew || fixedLoc) return;
     const sug = suggestLocation(v);
     if (!locTouched) v.location = sug ? sug.loc : baseLoc;
     locWhy = !sug ? '' : sug.loc === v.location ? `Suggested: ${sug.loc}. ${sug.why}` : `Suggested instead: ${sug.loc}. ${sug.why}`;
@@ -1333,6 +1362,7 @@ function openItem(id, preset, startArea) {
     }
     dlg.innerHTML = `<form class="dlg" id="item-form" novalidate>
       <div class="dlg-head"><h2>${isNew ? (preset && preset._batch ? 'New batch' : 'Add item') : 'Edit item'}</h2><button class="btn small" type="button" data-x="close">Close</button></div>
+      ${sweep ? `<div class="banner info" id="i-sweep"><span>${esc(sweepLine())}</span></div>` : '' /* in a cupboard sweep the count so far is in view, and the next pack is the main button */}
       ${SEL('i-area', 'Area', UI_AREAS.map(x => ({ id: x.id, label: x.name })), uiArea(v.area))}
       ${tpl.length ? `<div class="chiprow" role="group" aria-label="Quick fill">${tpl.map((t, i) => `<button class="chip" type="button" data-x="tpl" data-i="${i}">${esc(t.label)}</button>`).join('')}</div>` : ''}
       <fieldset><legend>Photos</legend><div class="photos" id="ph"></div>
@@ -1358,7 +1388,8 @@ function openItem(id, preset, startArea) {
         ${checksUp ? '' : `<div class="gap-top">${checks}</div>`}
         <label class="f gap-top">Notes<textarea id="i-notes">${esc(v.notes)}</textarea></label></details>` : `<div class="actions start"><button class="btn" type="button" data-x="manual">Type the details in by hand</button></div>`}
       <div id="i-err">${err ? `<div class="banner bad"><span>${esc(err)}</span></div>` : ''}</div>
-      <div class="dlg-foot">${isNew ? '' : '<button class="btn danger small" type="button" data-x="del">Delete</button><button class="btn small" type="button" data-x="batch">New batch</button>'}<button class="btn primary grow" type="submit" id="i-save">Save</button>${isNew ? '<button class="btn small" type="button" data-x="savenext">Save,<br>add next</button>' : ''}
+      <div class="dlg-foot">${isNew ? '' : '<button class="btn danger small" type="button" data-x="del">Delete</button><button class="btn small" type="button" data-x="batch">New batch</button>'}${sweep ? '<button class="btn small" type="submit" id="i-save">Save,<br>finish</button><button class="btn primary grow" type="button" data-x="savenext">Save, next pack</button>'
+        : `<button class="btn primary grow" type="submit" id="i-save">Save</button>${isNew ? '<button class="btn small" type="button" data-x="savenext">Save,<br>add next</button>' : ''}`}
         <label class="fab" for="i-cam">${svg(CAMERA, ' width="28" height="28"')}<span>Photo</span></label></div></form>`;
     paintPhotos(); kwarn(); match();
   }
@@ -1551,7 +1582,7 @@ function openItem(id, preset, startArea) {
     if (!ok) { if (btn) btn.disabled = false; return; }
     S.lastLoc = item.location;
     dlg.close(); refresh(); toast(again ? `Saved ${item.name}. Add the next one.` : 'Saved.');
-    if (again) openItem(null);
+    if (again) { if (sweep) openItem(null, null, 'food', { sweep: true }); else if (fixedLoc) openItem(null, null, item.area, { loc: fixedLoc }); else openItem(null); }
     if (S.persisted === null || S.persisted === false) keepStorage();
   }
 
@@ -1870,8 +1901,9 @@ function openSituation(startAt) {
       const sec = SIT.SECTIONS[step - 1];
       const count = (id, label, v) => `<label class="f">${label}<input id="${id}" type="number" inputmode="numeric" min="0" step="1" value="${esc(val(v))}"></label>`;
       dlg.innerHTML = `<div class="dlg">${head(sec.title)}<p class="note">${esc(sec.intro)} ${step} of ${SIT.SECTIONS.length}.</p>
-        ${sec.id === 'people' ? `<p class="note sug">${esc(whoText(s))}. Counted in the first run. <button class="link" type="button" data-x="jump" data-to="who">Change</button></p>` : ''}
-        ${sec.qs.some(q => guided(q)) ? `<p class="note sug">The ${sec.id === 'home' ? 'home itself, the taps in a power cut, cooking and the fridge' : 'questions with a drawing'} are in the first run. <button class="link" type="button" data-x="jump" data-to="">Open it</button></p>` : ''}
+        ${sec.id === 'people' ? `<p class="note sug">${esc(whoText(s))}. Who lives here, and anyone who depends on medicine or powered equipment, are in the first run. <button class="link" type="button" data-x="jump" data-to="who">Change</button></p>` : ''}
+        ${sec.id !== 'people' && sec.qs.some(q => (JN.stepOf(q.id) && !JN.chapterOf(q.id)) || q.id === 'stove') ? `<p class="note sug">The ${sec.id === 'home' ? 'home itself, the taps in a power cut, cooking and the fridge' : 'rest of this'} are in the first run. <button class="link" type="button" data-x="jump" data-to="">Open it</button></p>` : ''}
+        ${[...new Set(sec.qs.map(q => JN.chapterOf(q.id)).filter(Boolean))].map(n => `<p class="note sug">Part of this is asked in the chapter of level ${n}, ${esc(JN.CHAPTERS[n].title)}. <button class="link" type="button" data-x="jumpc" data-to="${n}">Open it</button></p>`).join('')}
         ${sec.qs.filter(q => SIT.asked(q, sit.answers) && !guided(q)).map(q => { const cur = [].concat(sit.answers[q.id] || []);
           if (q.num) return `<fieldset class="q"><legend>${esc(q.q)}</legend><div class="numrow"><input type="number" inputmode="decimal" min="0" step="any" data-num="${q.id}" aria-label="${esc(q.q)}" value="${typeof sit.answers[q.id] === 'number' ? esc(sit.answers[q.id]) : ''}"><span>${esc(q.num)}</span>
             <button class="chip" type="button" data-q="${q.id}" data-v="dk" aria-pressed="${sit.answers[q.id] === 'dk'}">Not sure</button></div>${q.hint ? `<p class="note">${esc(q.hint)}</p>` : ''}</fieldset>`;
@@ -1944,6 +1976,7 @@ function openSituation(startAt) {
       if (x === 'close') return dlg.close();
       keepNote(); await save();
       if (x === 'jump') { const to = b.dataset.to; dlg.close(); return openJourney(to || (journeyState().finished ? 'done' : undefined)); }
+      if (x === 'jumpc') { const n = Number(b.dataset.to); dlg.close(); return openJourney(undefined, { chapter: n }); }
       if (x === 'review') { dlg.close(); return openAdvisor('review'); }
       step = Math.max(0, Math.min(last, step + (x === 'back' ? -1 : 1)));
       paint();
@@ -1966,14 +1999,26 @@ const whoText = s => { const k = C.peopleOf(s).kids; return [plural(s.adults, 'a
 const POWER_GEAR = [{ key: 'torch', label: 'Torch', set: { type: 'light', name: 'Torch' } }, { key: 'lantern', label: 'Lantern', set: { type: 'light', name: 'Lantern' } },
   ...TEMPLATES.power.map((t, i) => ({ key: 'bank' + i, label: t.label, set: t.set })), { key: 'station', label: 'Power station', set: { type: 'station', name: 'Power station' } }];
 
+/** The answers as the guided screens see them: a question answered only in the user's own words counts as answered. */
+function answersPlus(sit) {
+  const a = { ...((sit && sit.answers) || {}) }, o = (sit && sit.other) || {};
+  for (const k of Object.keys(o)) if (o[k] && (a[k] === undefined || a[k] === '' || (Array.isArray(a[k]) && !a[k].length))) a[k] = ['other'];
+  return a;
+}
 function journeyCtx() {
-  const s = S.settings, a = (s.situation || {}).answers || {}, items = live();
+  const s = S.settings, a = answersPlus(s.situation), items = live();
   const stoves = items.filter(it => it.area === 'fuel' && it.type === 'stove');
   return { answers: a, stoves, flame: stoves.length > 0 || a.stove === 'yes' || [].concat(a.cooking || []).includes('portable'),
     fresh: !items.length && !Object.keys(a).length && !S.sync.code && !s.journey };
 }
 
-/** Where the household stands in the first run: the screens that apply, how many are done, and the first that is not. */
+/** The locations that are grab bags: those the leaving scenarios count, or failing that the ones named as a bag in the questionnaire. */
+function bagLocs() {
+  const s = S.settings, k = (s.situation || {}).kinds || {};
+  const scn = [...new Set(S.scenarios.filter(x => x.place === 'away').flatMap(x => (Array.isArray(x.locations) ? x.locations : [])))].filter(l => s.locations.includes(l));
+  return scn.length ? scn : s.locations.filter(l => k[l] === 'bag');
+}
+
 /**
  * Whether a first-run screen has nothing left to ask. It goes by what the app knows, wherever it was told: an answer given under More,
  * water or a power bank logged under Supplies, a household that has been changed from the starting one. Going through the screen
@@ -1989,11 +2034,22 @@ function screenKnown(st, c) {
   if (st.id === 'light') return had(i => i.area === 'power' && i.type === 'light') && had(i => i.area === 'power' && i.type !== 'light');      // both halves: a light, and power for the phones
   return false;
 }
+/** Where the household stands in the first run: the screens that apply, how many are done, and the first that is not. */
 function journeyState() {
   const c = journeyCtx(), j = S.settings.journey || {};
   const steps = JN.route({ ...c, fresh: false }).filter(st => st.kind !== 'result'), open = steps.filter(st => !screenKnown(st, c));
   // Finished when the last screen was closed with Done, or when nothing is left to ask: knowing the home is what counts, not having clicked through.
   return { steps, done: steps.length - open.length, next: open.length ? open[0].id : 'done', finished: !!j.finished || !open.length };
+}
+
+/**
+ * The chapters with a step still unanswered, in level order. The interview is a snapshot of where the household stands today,
+ * so it never waits for a level: every chapter can be answered as soon as the first run is done, whatever is still to buy.
+ */
+function chaptersLeft() {
+  const c = journeyCtx(), s = S.settings, pets = (C.num(s.dogs) || 0) + (C.num(s.cats) || 0) > 0;
+  return Object.values(JN.CHAPTERS).sort((x, y) => x.n - y.n).map(ch => { const scr = JN.chapterRoute(ch.n, { pets }).filter(x => x.kind !== 'result');
+    return { n: ch.n, title: ch.title, total: scr.length, left: scr.filter(x => !screenKnown(x, c)).length }; }).filter(x => x.left > 0);
 }
 
 /**
@@ -2027,34 +2083,82 @@ function levelChecks() {
   const short = l => (l && Number.isFinite(l.have) ? Math.max(0, 3 * l.perDay - l.have) : 0);
   const wl = line(water, 'water'), wL = short(wl), kl = line(food, 'kcal'), kK = short(kl), pw = line(power, 'power'), pWh = short(pw);
   const taps = water && water.info ? water.info.tap : null;
+  // Level 40: 3 days away from home with only what is in the bags. The bags carry a day of water; a filter or tablets cover the rest.
+  const bags = bagLocs(), noBag = 'Name a location for each bag first, under More, in Locations and categories.';
+  const r4 = C.evaluate({ id: 'level-40', name: '', place: 'away', days: 3, ration: 'household', tap: false, grid: false, shops: false, locations: bags.length ? bags : ['\u0000'], petsAlong: true }, items, bare, today(), typeLabel);
+  const n4 = id => r4.needs.find(n => n.id === id), w4 = n4('water'), f4 = n4('food'), p4 = n4('power'), a4 = n4('pets');
+  const carryL = Math.max(0, C.num((line(w4, 'water') || {}).short) || 0), kl4 = line(f4, 'kcal'), kK4 = short(kl4), pWh4 = short(line(p4, 'power'));
+  const light4 = items.some(i => i.area === 'power' && i.type === 'light' && bags.includes(i.location));
+  const docs = [].concat(a.docs || []), docsOk = docs.some(x => x === 'paper' || x === 'digital'), cashOk = !!a.cash && a.cash !== 'none';
+  const own = (s.situation || {}).other || {};      // a place to go, or a way to get there, given in the household's own words counts
+  const placeOk = [].concat(a.elsewhere || []).some(x => x !== 'none') || !!own.elsewhere, reachOk = [].concat(a.reach || []).length > 0 || !!own.reach;
+  const trigOk = a.trigger === 'yes' || a.trigger === 'rough', rallyOk = a.rally === 'yes';
   return {
-    10: [{ id: 'run', label: 'The first run is finished', ok: js.finished, share: js.steps.length ? js.done / js.steps.length : 0, act: 'journey',
+    40: [
+      { id: 'bags', t: 'bags', label: 'A grab bag for each adult', ok: a.bagEach === 'yes', share: a.bagEach === 'one' ? 0.5 : 0, act: 'chapter:40:c40-bags',
+        step: a.bagEach === 'one' ? 'You share one bag. Set up a second, so each adult carries their own.' : a.bagEach === 'no' ? 'Set up a bag for each adult. A backpack you already own will do.' : 'Say whether each adult has a grab bag.' },
+      { id: 'water', t: 'bags', label: 'Water in the bags: one day carried, and a filter or tablets', ok: days(w4) >= 3, share: days(w4) / 3, act: carryL > 0.05 ? 'bag:water' : 'bag:treatment',
+        step: !bags.length ? noBag : carryL > 0.05 ? `Put ${n1(carryL)} L of drinking water in the bags, one day for everyone${pets ? ', pets included' : ''}: about ${Math.ceil(carryL / 1.5)} bottles of 1.5 L.`
+          : 'Put a water filter or water tablets in the bags. They make water found on the way safe for the days after the first.' },
+      { id: 'food', t: 'bags', label: 'Food in the bags for 3 days', ok: days(f4) >= 3, share: days(f4) / 3, act: 'bag:food',
+        step: !bags.length ? noBag : kl4 && kl4.days < 3 ? `Food in the bags covers ${d(f4)}. Add ${n0(kK4)} kcal, ${fmtDays(kK4 / kl4.perDay)} more ${fmtDays(kK4 / kl4.perDay) === '1' ? 'day' : 'days'}, of food that can be eaten as it is and is light to carry.` : 'The bags hold enough calories, but not enough protein. Add canned fish, meat or beans.' },
+      { id: 'light', t: 'bags', label: 'A light in the bags', ok: light4, share: 0, act: 'bag:light', step: !bags.length ? noBag : 'Put a torch or headlamp in a bag, with spare batteries if it takes them.' },
+      { id: 'power', t: 'bags', label: 'Phone power in the bags for 3 days', ok: days(p4) >= 3, share: days(p4) / 3, act: 'bag:power',
+        step: !bags.length ? noBag : `Power in the bags covers ${d(p4)}. Add ${n0(pWh4)} Wh: about ${plural(Math.ceil(pWh4 / 31), 'power bank')} of 10,000 mAh.` },
+      { id: 'papers', t: 'you', label: 'Copies of your documents, and some cash', ok: docsOk && cashOk, share: ((docsOk ? 1 : 0) + (cashOk ? 1 : 0)) / 2, act: 'chapter:40:c40-papers',
+        step: !docs.length ? 'Say whether you have copies of your key documents.' : !docsOk ? 'Photograph your key documents, and print a set for a bag.' : !a.cash ? 'Say how much cash you keep at home.' : 'Keep some cash at home in small notes: enough for a few days.' },
+      { id: 'place', t: 'you', label: 'A place to go, and a way to get there', ok: placeOk && reachOk, share: placeOk ? 0.5 : 0, act: 'chapter:40:c40-place',
+        step: !placeOk ? 'Agree a place to go with family or friends outside your area.' : 'Say how you would get there.' },
+      { id: 'plan', t: 'you', label: 'A trigger for leaving, and a place to meet', ok: trigOk && rallyOk, share: ((trigOk ? 1 : 0) + (rallyOk ? 1 : 0)) / 2, act: 'chapter:40:c40-plan',
+        step: !trigOk ? 'Agree what would make you leave.' : 'Agree a place to meet if you are apart.' },
+      ...(pets ? [{ id: 'pets', t: 'bags', label: 'Your pets can come too', ok: a.carriers === 'yes' && days(a4) >= 3, share: ((a.carriers === 'yes' ? 1 : 0) + days(a4) / 3) / 2, act: a.carriers === 'yes' ? 'bag:pets' : 'chapter:40:c40-pets',
+        step: a.carriers !== 'yes' ? (a.carriers ? 'Get a carrier or a lead for each pet.' : 'Say whether each pet has a carrier or a lead.') : !bags.length ? noBag : `Pet food in the bags covers ${d(a4)}. Add the rest, and log it there.` }] : []),
+    ],
+    10: [{ id: 'run', t: 'you', label: 'The first run is finished', ok: js.finished, share: js.steps.length ? js.done / js.steps.length : 0, act: 'journey',
       step: js.done ? `Finish setting up your household: ${js.done} of ${js.steps.length} steps done.` : 'Set up your household. It takes about 5 minutes.' }],
-    20: [{ id: 'water', label: 'Drinking water in the home for 3 days of dry taps', ok: wp.drinkDays >= 3, share: wdays / 3, act: 'add-water',
+    20: [{ id: 'water', t: 'home', label: 'Drinking water in the home for 3 days of dry taps', ok: wp.drinkDays >= 3, share: wdays / 3, act: 'add-water',
       step: `Add ${n1(gap)} L of sealed drinking water: about ${Math.ceil(gap / 1.5)} bottles of 1.5 L.` }],
     // Water first, as everywhere in the app: running out of it does harm soonest.
     30: [
-      ...(water ? [{ id: 'water', label: 'Water for 3 days when the taps stop with the power', ok: days(water) >= 3, share: days(water) / 3, act: 'add-water',
+      ...(water ? [{ id: 'water', t: 'home', label: 'Water for 3 days when the taps stop with the power', ok: days(water) >= 3, share: days(water) / 3, act: 'add-water',
         step: `${taps && taps.assumed ? 'You have not said whether your taps run in a power cut, so the app plans for taps that stop.' : taps && taps.stopsAfter > 0 ? `Your taps stop about ${plural(taps.stopsAfter, 'day')} into a power cut.` : 'Your taps stop in a power cut.'} You also drink more without fans or air-con. Water covers ${d(water)}: add ${n1(wL)} L of sealed drinking water, about ${Math.ceil(wL / 1.5)} bottles of 1.5 L.` }] : []),
-      { id: 'food', label: 'Food for 3 days that you can eat without power', ok: days(food) >= 3, share: days(food) / 3, act: 'add-food',
-        step: !items.some(i => i.area === 'food') ? 'Log your food under Supplies. A photo of each pack is enough.'
+      { id: 'food', t: 'home', label: 'Food for 3 days that you can eat without power', ok: days(food) >= 3, share: days(food) / 3, act: 'add-food',
+        step: !items.some(i => i.area === 'food') ? 'Log the food you already have. The cupboard sweep takes it one pack at a time.'
           : kl && kl.days < 3 ? `Food you can eat in a power cut covers ${d(food)}. Add ${n0(kK)} kcal of food that needs no cooking: ${fmtDays(kK / kl.perDay)} more ${fmtDays(kK / kl.perDay) === '1' ? 'day' : 'days'}.`
           : 'There are enough calories for 3 days, but not enough protein. Add canned fish, meat or beans.' },
-      { id: 'light', label: 'A light that works without mains', ok: lights > 0, share: 0, act: 'journey:light', step: 'List a torch or lantern, or get one. One for each person is a good start.' },
-      { id: 'power', label: 'Phone power for 3 days', ok: days(power) >= 3, share: days(power) / 3, act: 'journey:light',
+      { id: 'light', t: 'home', label: 'A light that works without mains', ok: lights > 0, share: 0, act: 'journey:light', step: 'List a torch or lantern, or get one. One for each person is a good start.' },
+      { id: 'power', t: 'home', label: 'Phone power for 3 days', ok: days(power) >= 3, share: days(power) / 3, act: 'journey:light',
         step: power && !power.logged ? 'List a power bank, or get one, and keep it charged.' : `Stored power covers ${d(power)}. Add ${n0(pWh)} Wh: about ${plural(Math.ceil(pWh / 63), 'power bank')} of 20,000 mAh.` },
     ],
   };
 }
 const levelNow = () => LVL.assess(levelChecks());
 
+/** A mission for one check of a level: its key, the level, the check, and the briefing that goes with it. */
+const missionOf = (n, c) => { const key = n + ':' + c.id; return { key, n, c, b: LVL.BRIEF[key] || { title: c.label, go: 'Do it', why: '', how: ['{step}'], proof: c.label } }; };
 /** The missions of the level being worked on: one for each of its checks, open ones first. */
 function missions() {
   const v = levelNow();
-  if (!v.next || !v.checks) return [];
-  return v.checks.map(c => { const key = v.next.n + ':' + c.id, b = LVL.BRIEF[key] || { title: c.label, go: 'Do it', why: '', how: ['{step}'], proof: c.label }; return { key, n: v.next.n, c, b }; })
-    .sort((x, y) => Number(x.c.ok) - Number(y.c.ok));
+  return v.next && v.checks ? v.checks.map(c => missionOf(v.next.n, c)).sort((x, y) => Number(x.c.ok) - Number(y.c.ok)) : [];
 }
+/**
+ * Every mission the app can check, from the level being worked on upward. The level itself still moves one step at a time,
+ * but the app is a snapshot of where a household stands: nothing stops it from seeing, and doing, what the later levels ask
+ * while a job it cannot do today (buying water, say) waits. off: skipped by the household, until that date.
+ */
+function missionsAll() {
+  const v = levelNow(), all = levelChecks(), off = (S.settings.todo && S.settings.todo.off) || {}, t = today(), out = [];
+  if (!v.next) return out;
+  for (let n = v.next.n; all[n] && all[n].length; n += 10) for (const c of all[n]) { const m = missionOf(n, c), k = 'mission:' + m.key; m.off = TD.isOn(off, k, t) ? '' : off[k]; out.push(m); }
+  return out;
+}
+/** The open missions, in order. A need is asked for once, by the earliest level that needs it: the home's water at level 30 waits behind the same water at level 20. */
+function openMissions() {
+  const open = missionsAll().filter(x => !x.c.ok);
+  return open.filter((x, i) => !open.slice(0, i).some(y => y.c.id === x.c.id && y.c.t === x.c.t));
+}
+/** The one mission on the home screen: the first open one that has not been skipped, and failing that the first open one. */
+function activeMission() { const open = openMissions(); return open.find(x => !x.off) || open[0] || null; }
 
 /** How long water, food and power would last at home if taps, power and shops all stopped today, at the Bare minimum. */
 function stopDays() {
@@ -2086,7 +2190,7 @@ function applySkin() { document.body.classList.toggle('tac', isLive() || !!S.low
 
 /** The head of the home screen: the level and rank, how long the household would last today, the one mission, and the ladder. */
 function levelCard() {
-  const v = levelNow(), rank = LVL.rankOf(v.passed), ms = missions(), m = ms.find(x => !x.c.ok);
+  const v = levelNow(), rank = LVL.rankOf(v.passed), ms = missions(), m = activeMission();
   const done = v.passed ? LVL.LEVELS.find(L => L.n === v.passed).name : '';
   const intro = S.intro ? ' intro' : ''; S.intro = false;
   const tac = document.body.classList.contains('tac');
@@ -2100,6 +2204,13 @@ function levelCard() {
       <span class="lvl-sub">${done ? `${esc(done)} is done` : 'Nothing passed yet'}</span></button>`;
   h += `<div class="reads-top mono">If everything stopped today<span>Bare minimum</span></div><div class="reads">${stopDays().map((r, i) => { const d = r.days, cls = d === null ? 'none' : d < 1 ? 'bad' : d < 3 ? 'low' : 'ok';
       return `<div class="read r-${cls}"><span class="mono">${r.label}</span><span class="read-n"><b>${d === null ? '–' : d >= 30 ? '30+' : fmtDays(d)}</b><small>${d === null ? 'not logged' : 'days'}</small></span><span class="bar"><i style="width:${d === null ? 0 : Math.round(Math.min(1, d / 14) * 100)}%;animation-delay:${0.4 + i * 0.15}s"></i></span></div>`; }).join('')}</div>`;
+  // The interview comes before the jobs: what is left to answer shows whatever the level, because answering needs nothing bought.
+  // A screen added to the first run after a household finished it is asked here too: it never takes level 10 away, and it is never left unasked.
+  const js = journeyState(), added = js.finished ? js.steps.filter(st => !screenKnown(st, journeyCtx())) : [], cl = js.finished && !added.length ? chaptersLeft()[0] : null;
+  if (added.length) h += `<button class="snap" data-act="journey"><span class="snap-t"><span class="mono">Interview · ${plural(added.length, 'new step')}</span>
+      <b>${esc(added[0].title)}</b><small>Added to the first run since you finished it. It takes a moment.</small></span><i aria-hidden="true">›</i></button>`;
+  if (cl) h += `<button class="snap" data-act="chapter" data-v="${cl.n}"><span class="snap-t"><span class="mono">Interview · ${cl.left === cl.total ? plural(cl.total, 'step') : `${cl.left} of ${cl.total} steps left`}</span>
+      <b>${esc(cl.title)}</b><small>Tell the app where you stand today. Nothing has to be bought first.</small></span><i aria-hidden="true">›</i></button>`;
   if (m) {
     const up = LVL.rankOf(m.n);
     h += `<div class="mission"><i class="hud h1"></i><i class="hud h2"></i><i class="hud h3"></i><i class="hud h4"></i>
@@ -2107,6 +2218,9 @@ function levelCard() {
       <h2>${esc(m.b.title)}</h2><p class="mi-step">${esc(m.c.step)}</p>
       <span class="bar"><i style="width:${Math.round(Math.max(0, Math.min(1, Number(m.c.share) || 0)) * 100)}%;animation-delay:.8s"></i></span>
       <div class="mi-act"><button class="btn primary" data-act="mission-go" data-k="${esc(m.key)}">${esc(m.b.go)}</button><button class="btn" data-act="mission" data-k="${esc(m.key)}">Briefing</button></div>
+      ${canSkip(m.key) ? `<button class="mi-skip mono" type="button" data-act="mission-skip" data-k="${esc(m.key)}">Skip for now · next mission</button>` : ''}
+      ${m.off ? '<p class="mi-note">You have skipped every open mission for now. This one is still the first step for your level.</p>'
+        : v.next && m.n > v.next.n ? `<p class="mi-note">This counts when you reach level ${m.n}. Level ${v.next.n} comes first: ${esc(ms.filter(x => !x.c.ok).map(x => x.b.title).join(', '))}. It waits in To do.</p>` : ''}
       ${ms.length > 1 ? `<a class="mi-more mono" href="#todo">${ms.filter(x => x.c.ok).length} of ${ms.length} missions done at this level</a>` : ''}</div>`;
   } else if (v.next) {
     h += `<div class="mission"><div class="mi-top"><span class="mono sig">Next level</span><span class="mono">Level ${v.next.n}</span></div><h2>${esc(v.next.name)}</h2>
@@ -2118,16 +2232,50 @@ function levelCard() {
 }
 
 /** Does what a level check asks for: opens the right screen. */
-function goAct(go) {
-  const [act, arg] = String(go || '').split(':');
-  if (act === 'journey') openJourney(arg || undefined);
-  else if (act === 'add-water') openJourney('water');
-  else if (act === 'add-food') openItem(null, null, 'food');
+function goAct(go, key) {
+  const [act, arg, extra] = String(go || '').split(':');
+  if (act === 'journey') openJourney(arg || undefined, { mission: key });
+  else if (act === 'add-water') openJourney('water', { mission: key });
+  else if (act === 'add-food') openSweep();
+  else if (act === 'chapter') openJourney(extra || undefined, { chapter: Number(arg), mission: key });
+  else if (act === 'bag') {
+    // Something for the bags: the form keeps a bag as the location, whatever the app would otherwise suggest for the item.
+    const at = { loc: bagLocs()[0] || '' };
+    if (arg === 'treatment') openItem(null, { area: 'water', type: 'treatment' }, undefined, at);
+    else if (arg === 'light') openItem(null, { area: 'power', type: 'light', name: 'Torch' }, undefined, at);
+    else openItem(null, null, arg, at);
+  }
+}
+
+/** The cupboard sweep: logging the food already in the home, one pack after another, with the count toward level 30 in view. */
+function sweepLine() {
+  const n = live().filter(i => i.area === 'food').length, f = (levelChecks()[30] || []).find(c => c.id === 'food');
+  return `Cupboard sweep: ${plural(n, 'pack')} logged.` + (!n ? ' Start with the first pack.' : f && f.ok ? ' Food for 3 days without power is covered.' : f ? ' ' + f.step : '');
+}
+function openSweep() {
+  openDlg(() => {
+    dlg.innerHTML = `<div class="dlg msn"><div class="dlg-head"><span class="mono">Mission · Level 30</span><button class="btn small" type="button" data-x="close">Close</button></div>
+      <h2 class="msn-title">Cupboard sweep</h2>
+      <p class="msn-why">The app can only count food it knows about. A few minutes at the cupboard, one shelf at a time, tells you how many days you really have.</p>
+      <span class="mono">How it goes</span><ol class="msn-steps">${[
+        'Start with food you can eat as it is: cans, crackers, cereal, nuts. That counts in every event. Food that needs cooking counts when you have a stove and fuel.',
+        S.apiKey ? 'For each pack, take a photo of the front, the nutrition panel and the date. Tap Read label, then check the figures against the pack.'
+          : 'For each pack, take a photo, then type its name and the kcal for the whole pack from the label. With an API key under More, the app reads the label for you.',
+        'Tap Save, next pack. Several of the same pack? Set how many you have.',
+        'Stop whenever you like. Everything logged so far is saved.',
+      ].map((t, i) => `<li><b>${String(i + 1).padStart(2, '0')}</b><span>${esc(t)}</span></li>`).join('')}</ol>
+      <div class="msn-row"><span class="mono">So far</span><span>${esc(sweepLine())}</span></div>
+      <div class="dlg-foot"><button class="btn primary grow" type="button" data-x="go">Start with the first pack</button></div></div>`;
+    dlg.onclick = e => {
+      if (e.target.closest('[data-x="close"]')) return dlg.close();
+      if (e.target.closest('[data-x="go"]')) { dlg.close(); openItem(null, null, 'food', { sweep: true }); }
+    };
+  });
 }
 
 /** A mission's briefing: why it matters, how to do it, what proves it, and what it earns. */
 function openMission(key) {
-  const m = missions().find(x => x.key === key);
+  const m = missionsAll().find(x => x.key === key);
   if (!m) return;
   openDlg(() => {
     const up = LVL.rankOf(m.n), b = m.b;
@@ -2136,10 +2284,12 @@ function openMission(key) {
       <span class="mono">Steps</span><ol class="msn-steps">${b.how.map((s, i) => `<li><b>${String(i + 1).padStart(2, '0')}</b><span>${esc(s === '{step}' ? m.c.step : s)}</span></li>`).join('')}</ol>
       <div class="msn-row"><span class="mono">Proof</span><span>${esc(b.proof)}</span></div>
       <div class="msn-row"><span class="mono">Earns</span><span>${m.c.ok ? 'Done.' : `One step closer to level ${m.n} and rank ${up.tag}, ${esc(up.name)}.`}</span></div>
-      ${m.c.ok ? '' : `<div class="dlg-foot"><button class="btn primary grow" type="button" data-x="go">${esc(b.go)}</button></div>`}</div>`;
-    dlg.onclick = e => {
+      ${m.off && !m.c.ok ? `<div class="msn-row"><span class="mono">Skipped</span><span>Until ${fdate(m.off)}. Its level still waits for it.</span></div>` : ''}
+      ${m.c.ok ? '' : `<div class="dlg-foot">${canSkip(m.key) ? '<button class="btn small" type="button" data-x="skip">Skip<br>for now</button>' : ''}<button class="btn primary grow" type="button" data-x="go">${esc(b.go)}</button></div>`}</div>`;
+    dlg.onclick = async e => {
       if (e.target.closest('[data-x="close"]')) return dlg.close();
-      if (e.target.closest('[data-x="go"]')) { dlg.close(); goAct(m.c.act); }
+      if (e.target.closest('[data-x="skip"]')) { dlg.close(); return void (await skipMission(m.key)); }
+      if (e.target.closest('[data-x="go"]')) { dlg.close(); goAct(m.c.act, m.key); }
     };
   });
 }
@@ -2147,19 +2297,20 @@ function openMission(key) {
 /** The whole ladder, with the checks of the level being worked on. */
 function openLevels() {
   openDlg(() => {
-    const v = levelNow();
+    const v = levelNow(), allC = levelChecks();
     dlg.innerHTML = `<div class="dlg"><div class="dlg-head"><h2>Your level: ${v.score} of 100</h2><button class="btn small" type="button" data-x="close">Close</button></div>
-      <p class="note">Each level is something your household can get through, checked from what you have told the app and logged. Levels come in order. The 3-day levels are measured at the Bare minimum, the longer ones at Basic.</p>
+      <p class="note">Each level is something your household can get through, checked from what you have told the app and logged. Levels are passed in order, but nothing stops you doing a later level's steps now: they count when you get there. The 3-day levels are measured at the Bare minimum, the longer ones at Basic.</p>
       <ol class="ladder">${LVL.LEVELS.slice().reverse().map(L => { const st = L.n <= v.passed ? 'done' : v.next && L.n === v.next.n ? 'now' : 'later';
         return `<li class="lv-${st}"><span class="lv-n">${L.n}</span><div><b>${esc(L.name)}</b><span class="note">${esc(L.can)}</span>
-          ${st === 'now' && v.checks ? `<ul class="checks">${v.checks.map(c => `<li class="${c.ok ? 'ok' : 'no'}"><b>${c.ok ? '✓' : '○'}</b><span>${esc(c.label)}${c.ok ? '' : `<small>${esc(c.step)}</small>`}</span>${c.ok || !c.act ? '' : `<button class="btn small" type="button" data-go="${esc(c.act)}">Do it</button>`}</li>`).join('')}</ul>` : ''}
+          ${(() => { const cs = st === 'done' ? null : allC[L.n]; return cs && cs.length ? `<span class="mono lv-count">${cs.filter(c => c.ok).length} of ${cs.length} done</span>
+            <ul class="checks">${cs.map(c => `<li class="${c.ok ? 'ok' : 'no'}"><b>${c.ok ? '✓' : '○'}</b><span>${esc(c.label)}${c.ok ? '' : `<small>${esc(c.step)}</small>`}</span>${c.ok || !c.act ? '' : `<button class="btn small" type="button" data-go="${esc(c.act)}" data-k="${L.n}:${esc(c.id)}">Do it</button>`}</li>`).join('')}</ul>` : ''; })()}
           ${st === 'now' && !v.checks ? '<span class="note">The app cannot check this level yet. It is being built.</span>' : ''}</div></li>`; }).join('')}</ol></div>`;
     setTimeout(() => { const now = dlg.querySelector('.lv-now'); if (now && now.scrollIntoView) now.scrollIntoView({ block: 'center' }); }, 60);      // the ladder is read from the bottom up: open on the level being worked on
     dlg.onclick = e => {
       const go = e.target.closest('[data-go]');
       if (e.target.closest('[data-x="close"]')) return dlg.close();
       if (!go) return;
-      dlg.close(); goAct(go.dataset.go);
+      dlg.close(); goAct(go.dataset.go, go.dataset.k);
     };
   });
 }
@@ -2169,19 +2320,23 @@ function openLevels() {
  * and Next goes to the next such screen, so nothing already known is asked again. With a screen named it opens there;
  * once the run is finished that is a single change, and its button closes.
  */
-function openJourney(at) {
-  const s = S.settings;
+function openJourney(at, opts) {
+  const s = S.settings, chap = opts && opts.chapter && JN.CHAPTERS[opts.chapter] ? JN.CHAPTERS[opts.chapter] : null;       // a level's chapter, or the first run
+  const mkey = (opts && opts.mission) || '';             // the mission this was opened from, if any
+  const otherQ = new Set();                              // questions whose own-words box has been opened
   const sit = s.situation = Object.assign({ answers: {}, notes: {}, kinds: {}, other: {} }, s.situation || {});
-  const fresh = journeyCtx().fresh;
+  const fresh = !chap && journeyCtx().fresh;
   const jr = () => (s.journey = Object.assign({}, s.journey, { seen: Object.assign({}, (s.journey || {}).seen) }));
   const qOf = q => SIT.SECTIONS.flatMap(x => x.qs).find(x => x.id === q);
-  const route = () => JN.route({ ...journeyCtx(), fresh });
+  const route = () => (chap ? JN.chapterRoute(chap.n, { pets: (C.num(s.dogs) || 0) + (C.num(s.cats) || 0) > 0 }) : JN.route({ ...journeyCtx(), fresh }));
+  const allKnown = () => route().filter(x => x.kind !== 'result').every(x => screenKnown(x, journeyCtx()));
   const run = () => S.scenarios.map(scn => C.evaluate(scn, live(), s, today(), typeLabel));
-  let id = at && JN.ROUTE.some(x => x.id === at) ? at : fresh ? 'start' : journeyState().next;
+  let id = chap ? (at && route().some(x => x.id === at) ? at : (route().find(x => x.kind !== 'result' && !screenKnown(x, journeyCtx())) || { id: 'done' }).id)
+    : at && JN.ROUTE.some(x => x.id === at) ? at : fresh ? 'start' : journeyState().next;
   let dirty = false, base = null, touched = false, pend = {}, other = '', busy = false;
-  const single = !!at && at !== 'done' && journeyState().finished;       // one change to a finished run
+  const single = !!at && at !== 'done' && (chap ? allKnown() : journeyState().finished);       // one change to a finished run or chapter
   let ret = false;                                                        // came here from the summary: go back to it
-  if (!s.journey) { jr().started = nowISO(); dirty = true; }
+  if (!chap && !s.journey) { jr().started = nowISO(); dirty = true; }
   const save = async () => { if (dirty) { dirty = false; await guard(saveSettings); } };
   const pets = () => (C.num(s.dogs) || 0) + (C.num(s.cats) || 0);
 
@@ -2189,7 +2344,7 @@ function openJourney(at) {
   const state = n => (!n.logged ? `${n.name}: nothing logged yet` : n.days === Infinity ? `${n.name} does not run out` : `${n.name} lasts ${plural(fmtDays(n.days), 'day')}`);
   const short = n => (!n.logged ? 'nothing logged' : n.days === Infinity ? 'did not run out' : plural(fmtDays(n.days), 'day'));
   const effect = fact => {
-    if (!base || !touched) return '';
+    if (chap || !base || !touched) return '';             // a chapter's answers are about the household, not about days of supply
     const now = run(), lines = [];
     S.scenarios.forEach((scn, k) => {
       const was = new Map(base[k].needs.map(n => [n.id, n])), is = new Map(now[k].needs.map(n => [n.id, n]));
@@ -2213,6 +2368,8 @@ function openJourney(at) {
       ${p.why ? `<p class="jwhy">${esc(p.why)}</p>` : ''}${p.pick ? `<p class="note">${esc(p.pick)}</p>` : ''}
       <div class="jopts${q.multi ? ' multi' : ''}">${q.opts.filter(o => p.labels[o[0]]).map(o => { const on = cur.includes(o[0]); return `<button class="jopt" type="button" data-q="${q.id}" data-v="${o[0]}" aria-pressed="${on}"><i></i><span>${esc(p.labels[o[0]])}</span></button>
         ${on && p.means[o[0]] ? `<p class="jmeans">${esc(p.means[o[0]])}</p>` : ''}`; }).join('')}</div>
+      ${sit.other[q.id] || otherQ.has(q.id) ? `<input class="jownq" type="text" data-ownq="${q.id}" maxlength="200" placeholder="Type your own answer" aria-label="Your own answer" value="${esc(sit.other[q.id] || '')}">`
+        : `<button class="link jown" type="button" data-own="${q.id}">None of these? Answer in your own words</button>`}
       ${p.how ? `<p class="note">${esc(p.how)}</p>` : ''}</section>`;
   };
   const stepRow = (key, label, n, note) => `<div class="jrow"><span>${esc(label)}${note ? `<small>${esc(note)}</small>` : ''}</span>
@@ -2237,8 +2394,10 @@ function openJourney(at) {
     fact: st => {
       // Where a flame may be used depends on what burns: gas beside a wide-open window is counted with a warning, wood and charcoal never indoors.
       const stv = st.id === 'flame' ? live().filter(it => it.area === 'fuel' && it.type === 'stove') : [];
-      const sx = st.id === 'flame' ? { ...st, means: JN.flameMeans(!stv.length || stv.some(x => C.COUNTED_STOVES.includes(x.kind)), stv.some(x => !C.COUNTED_STOVES.includes(x.kind))) } : st;
-      return (st.art && (!st.artWhen || st.artWhen(sit.answers)) ? `<div class="jartbox">${JN.ART[st.art]}</div>` : '') + JN.parts(sx, sit.answers).map(factPart).join('') + effect(true);
+      const bl = st.id === 'c40-bags' ? bagLocs() : [];
+      const sx = st.id === 'flame' ? { ...st, means: JN.flameMeans(!stv.length || stv.some(x => C.COUNTED_STOVES.includes(x.kind)), stv.some(x => !C.COUNTED_STOVES.includes(x.kind))) }
+        : st.id === 'c40-bags' ? { ...st, how: bl.length ? `The app counts what is kept in ${bl.join(' and ')} as being in your bags. Rename them under More, in Locations and categories.` : 'No location is set as a bag yet. Add one under More, in Locations and categories.' } : st;
+      return (st.art && (!st.artWhen || st.artWhen(sit.answers)) ? `<div class="jartbox">${JN.ART[st.art]}</div>` : '') + JN.parts(sx, answersPlus(sit)).map(factPart).join('') + effect(true);
     },
 
     stock: st => {
@@ -2253,6 +2412,7 @@ function openJourney(at) {
         <p class="jmeans">${have > 0 ? `${addL ? 'With what you are adding: ' : 'Logged: '}<b>${n1(have)} L</b> of drinking water. ` : 'Nothing logged yet. '}Your household drinks about ${n1(p.D)} L a day when the taps are off.
           ${have > 0 ? ` That counts as <b>${fmtDays(days)} ${days === 1 ? 'day' : 'days'}</b>.` : ''}</p>
         <p class="jmeans ${gap > 0 ? 'warn' : 'good'}">${gap > 0 ? `For 3 days you need <b>${n1(gap)} L more</b>: about ${Math.ceil(gap / 1.5)} bottles of 1.5 L.` : 'That covers 3 days.'}</p>
+        ${gap > 0 ? '<p class="note">Log what you have today. What is missing becomes a job in To do, and nothing else waits for it.</p>' : ''}
         <p class="note">The app keeps ${plural(C.num(s.reserveDays) ?? 1, 'day')} of sealed water back as a reserve and does not count it. Water you logged before is included.</p>
         <label class="f">The most drinking water your home can hold, in litres<input id="j-store" type="number" inputmode="decimal" min="0" step="1" value="${esc(storeLimit())}"></label>
         <p class="note">The app never asks you to store more than this. Past it, it looks for other ways: containers to fill, a way to make water safe, a source nearby.</p>
@@ -2289,17 +2449,28 @@ function openJourney(at) {
           ${otherBox('power', 'Something else: type its name')}</section>${effect(false)}`; },
 
     result: st => {
+      if (chap) {
+        // A chapter ends on what it now knows, line by line, and on what its level still needs.
+        const ans = p => [].concat(sit.answers[p.q] ?? []).map(v => (p.labels || {})[v] || '').concat(sit.other[p.q] || '').filter(Boolean).join(', ');
+        const rows = route().filter(x => x.kind !== 'result').map(x => [x.short || x.title, JN.parts(x, answersPlus(sit)).map(ans).filter(Boolean).join(' · '), x.id]);
+        const checks = levelChecks()[chap.n] || [], open = checks.filter(c => !c.ok);
+        return `<section class="jq"><h2>${esc(chap.done)}</h2><p class="jwhy">${esc(chap.doneWhy)}</p>
+          <div class="jsum">${rows.map(r => `<button type="button" data-goto="${r[2]}" aria-label="${esc(r[0])}: change"><span class="k">${esc(r[0])}</span><span class="v">${r[1] ? esc(r[1]) : '<span class="note">not answered</span>'}</span><i aria-hidden="true">›</i></button>`).join('')}</div></section>
+          <section class="jq"><h3>Level ${chap.n}: ${esc(chap.title)}</h3><p class="note">${!open.length ? 'Every check of this level is met.' : `${checks.length - open.length} of ${checks.length} done. ${open.every(c => c.t === 'bags') ? 'The rest is about what is in the bags: the missions take you through it.' : 'Each open line says what is left to do.'}`}</p>
+          <ul class="checks">${checks.map(c => `<li class="${c.ok ? 'ok' : 'no'}"><b>${c.ok ? '✓' : '○'}</b><span>${esc(c.label)}${c.ok ? '' : `<small>${esc(c.step)}</small>`}</span></li>`).join('')}</ul></section>`;
+      }
       const a = sit.answers, unsure = todoModel().finds.filter(x => x.f.unknown).length;
       const items = live(), stoves = items.filter(it => it.area === 'fuel' && it.type === 'stove'), lights = items.filter(it => it.area === 'power' && it.type === 'light'), banks = items.filter(it => it.area === 'power' && it.type !== 'light');
-      const t = C.totals(items), lab = (sid, q) => { const p = JN.ROUTE.find(x => x.id === sid), part = p.q === q ? p : p.follow; return [].concat(a[q] ?? []).map(v => (part.labels || {})[v] || (p.kitchen || {})[v] || '').filter(Boolean).join(', '); };
+      const t = C.totals(items), lab = (sid, q) => { const p = JN.ROUTE.find(x => x.id === sid), part = p.q === q ? p : p.follow; return [].concat(a[q] ?? []).map(v => (part.labels || {})[v] || (p.kitchen || {})[v] || '').concat(sit.other[q] || '').filter(Boolean).join(', '); };
       // Each line names the screen that holds it, so a tap on the line opens that screen.
-      const rows = [['Household', whoText(s), 'who'], ['Home', [lab('home', 'homeType'), lab('home', 'floor')].filter(Boolean).join(', '), 'home'], ['Taps in a power cut', [lab('taps', 'tapInCut'), lab('taps', 'tapRun')].filter(Boolean).join(', '), 'taps'],
+      const rows = [['Household', whoText(s), 'who'], ['Medicine and equipment', lab('care', 'dependence'), 'care'], ['Home', [lab('home', 'homeType'), lab('home', 'floor')].filter(Boolean).join(', '), 'home'], ['Taps in a power cut', [lab('taps', 'tapInCut'), lab('taps', 'tapRun')].filter(Boolean).join(', '), 'taps'],
         ['Drinking water', `${n1(t.water)} L`, 'water'], ['Kitchen', lab('cook', 'cooking'), 'cook'], ['Stoves', stoves.map(x => x.name).join(', ') || (a.stove === 'yes' ? 'A portable stove, not listed by name yet' : ''), 'cook'],
         ...(route().some(x => x.id === 'flame') ? [['Where a flame is used', lab('flame', 'stoveWhere'), 'flame']] : []),
         ['Fridge and freezer', [lab('fridge', 'fridgeDays'), lab('fridge', 'freezerFull')].filter(Boolean).join(', '), 'fridge'],
         ['Light', lights.map(x => x.name).join(', '), 'light'], ['Phone power', banks.map(x => x.name).join(', '), 'light']];
       const left = (() => { const c = journeyCtx(); return route().filter(x => x.kind !== 'start' && x.kind !== 'result' && !screenKnown(x, c)); })();
-      if (left.length) return `<section class="jq"><h2>Almost there</h2><p class="jwhy">${plural(left.length, 'step')} still ${left.length === 1 ? 'needs' : 'need'} an answer before the app can give your level.</p>
+      if (left.length) return `<section class="jq"><h2>${(s.journey || {}).finished ? 'Something new to answer' : 'Almost there'}</h2><p class="jwhy">${(s.journey || {}).finished ? `${plural(left.length, 'step')} ${left.length === 1 ? 'has' : 'have'} been added to the first run since you finished it. Your level stays as it is.`
+        : `${plural(left.length, 'step')} still ${left.length === 1 ? 'needs' : 'need'} an answer before the app can give your level.`}</p>
         <div class="jopts">${left.map(x => `<button class="jopt" type="button" data-goto="${x.id}"><i></i><span>${esc(x.title)}</span></button>`).join('')}</div></section>`;
       return `<section class="jq"><h2>${esc(st.title)}</h2><p class="jwhy">This is what the app now knows about your home. Tap a line to change it.</p>
         <div class="jsum">${rows.map(r => `<button type="button" data-goto="${r[2]}" aria-label="${esc(r[0])}: change"><span class="k">${esc(r[0])}</span><span class="v">${r[1] ? esc(r[1]) : '<span class="note">nothing listed</span>'}</span><i aria-hidden="true">›</i></button>`).join('')}</div></section>
@@ -2308,7 +2479,9 @@ function openJourney(at) {
           return `<section class="jq"><h3>Your level</h3><div class="lvlsum"><b>${v.score}</b><span><span class="mono">of 100 · Rank ${rk.tag} ${esc(rk.name)}</span>
             <span>Level 10, <b>Know your home</b>, is done.</span><span class="note">${v.next ? `Next: ${esc(v.next.name)}` : ''}</span></span></div><span class="bar"><i style="width:${v.score}%"></i></span>
             ${todo.length ? `<p class="note">To reach the next level:</p><ul class="checks">${todo.slice(0, 3).map(c => `<li class="no"><b>○</b><span>${esc(c.label)}<small>${esc(c.step)}</small></span></li>`).join('')}</ul>` : ''}
-            ${unsure ? `<p class="note">${plural(unsure, 'answer')} of “Not sure yet” ${unsure === 1 ? 'is' : 'are'} under To do, as ${unsure === 1 ? 'a job' : 'jobs'} to find out.</p>` : ''}</section><section class="jq">`; })()}
+            ${unsure ? `<p class="note">${plural(unsure, 'answer')} of “Not sure yet” ${unsure === 1 ? 'is' : 'are'} under To do, as ${unsure === 1 ? 'a job' : 'jobs'} to find out.</p>` : ''}
+            ${(() => { const cl = chaptersLeft()[0]; return cl ? `<div class="jnext"><span class="mono">The interview goes on</span><p class="note">${plural(cl.left, 'more step')} on leaving home: bags, documents, a place to go. Answer now for a full picture of where you stand. The jobs above can wait.</p>
+              <button class="btn" type="button" data-x="chapter" data-v="${cl.n}">Keep going: ${esc(cl.title)}</button></div>` : ''; })()}</section><section class="jq">`; })()}
         ${items.some(i => i.area === 'food') ? '' : '<p class="jmeans">No food is logged yet. Add it under Supplies with a photo of each pack: the app reads the label for you.</p>'}
         ${items.length && !S.lastBackupAt ? '<p class="jmeans warn">There is no backup yet. Everything is stored only on this device until you make one under More.</p>' : ''}</section>`; },
   };
@@ -2317,11 +2490,11 @@ function openJourney(at) {
     const y = dlg.scrollTop, list = route();
     if (!list.some(x => x.id === id)) id = (list.find(x => x.kind !== 'start') || list[0]).id;      // a screen that no longer applies
     const st = list.find(x => x.id === id), steps = list.filter(x => x.kind !== 'start' && x.kind !== 'result'), n = steps.indexOf(st), first = list.indexOf(st) === 0;
-    const done = st.kind === 'fact' ? JN.answered(st, sit.answers) : true, adding = st.kind === 'stock' && Object.values(pend).some(v => v > 0);
-    dlg.innerHTML = `<div class="dlg journey" data-screen="${st.id}"><div class="dlg-head"><span class="jstep">${n >= 0 ? `Step ${n + 1} of ${steps.length}` : st.kind === 'result' ? 'Done' : 'Welcome'}</span><button class="btn small" type="button" data-x="close">${st.kind === 'start' ? 'Skip for now' : 'Close'}</button></div>
+    const done = st.kind === 'fact' ? JN.answered(st, answersPlus(sit)) : true, adding = st.kind === 'stock' && Object.values(pend).some(v => v > 0);
+    dlg.innerHTML = `<div class="dlg journey" data-screen="${st.id}"><div class="dlg-head"><span class="jstep">${chap ? `Level ${chap.n} · ` : ''}${n >= 0 ? `Step ${n + 1} of ${steps.length}` : st.kind === 'result' ? 'Done' : 'Welcome'}</span><button class="btn small" type="button" data-x="close">${st.kind === 'start' ? 'Skip for now' : 'Close'}</button></div>
       ${n >= 0 ? `<div class="bar"><i style="width:${((n + (done ? 1 : 0.5)) / steps.length * 100).toFixed(0)}%"></i></div>` : ''}
       ${(screens[st.kind] || screens.fact)(st)}
-      ${st.kind === 'start' ? '' : `<div class="dlg-foot">${first || ((ret || single) && st.kind !== 'result') ? '' : '<button class="btn small" type="button" data-x="back">Back</button>'}<button class="btn primary grow" type="button" data-x="${st.kind === 'result' ? 'finish' : 'next'}">${st.kind === 'result' ? (journeyState().done === journeyState().steps.length ? 'Done' : 'Finish later') : ret || single ? (adding ? 'Add' : ret ? 'Back to the summary' : 'Done') : adding ? 'Add and continue' : done ? 'Next' : 'Skip for now'}</button></div>`}</div>`;
+      ${st.kind === 'start' ? '' : `<div class="dlg-foot">${first || ((ret || single) && st.kind !== 'result') ? '' : '<button class="btn small" type="button" data-x="back">Back</button>'}${single && !ret && !adding && mkey && canSkip(mkey) ? '<button class="btn small" type="button" data-x="skipm">Skip<br>for now</button>' : ''}<button class="btn primary grow" type="button" data-x="${st.kind === 'result' ? 'finish' : 'next'}">${st.kind === 'result' ? ((chap ? allKnown() : journeyState().done === journeyState().steps.length) ? 'Done' : 'Finish later') : ret || single ? (adding ? 'Add' : ret ? 'Back to the summary' : 'Done') : adding ? 'Add and continue' : done ? 'Next' : 'Skip for now'}</button></div>`}</div>`;
     dlg.scrollTop = keep ? y : 0;
   };
   const go = to => { id = to; base = run(); touched = false; pend = {}; other = ''; paint(); };
@@ -2347,6 +2520,7 @@ function openJourney(at) {
     dlg.onchange = async e => {
       const row = e.target.closest('.jgear');
       if (e.target.id === 'j-other') { other = e.target.value; return; }
+      if (e.target.dataset.ownq) { const k = e.target.dataset.ownq, t = e.target.value.trim(); if (t) sit.other[k] = t; else delete sit.other[k]; dirty = true; touched = true; return paint(true); }
       if (e.target.id === 'j-store') { const n = C.num(e.target.value); if (n === null || n < 0) delete s.storeL; else s.storeL = Math.round(n); dirty = true; return; }
       if (!row || !e.target.classList.contains('jname')) return;
       const it = live().find(x => x.id === row.dataset.id), name = e.target.value.trim();
@@ -2354,6 +2528,8 @@ function openJourney(at) {
     };
     dlg.onclick = async e => {
       if (busy) return;
+      const own = e.target.closest('[data-own]');
+      if (own) { otherQ.add(own.dataset.own); paint(true); const box = dlg.querySelector(`[data-ownq="${own.dataset.own}"]`); if (box) box.focus(); return; }
       const el = e.target.closest('[data-step],[data-q],[data-add],[data-used],[data-goto],[data-x]');
       if (!el) return;
       const d = el.dataset;
@@ -2376,8 +2552,8 @@ function openJourney(at) {
         dirty = true; touched = true; paint(true);
         // Bring what the answer led to into view: a follow-up question if one is still open, otherwise what it changed.
         const open = [...dlg.querySelectorAll('.jq')].find(x => x.querySelector('[data-q]') && !x.querySelector('[data-q][aria-pressed="true"]'));
-        const from = dlg.querySelector(`[data-q="${q.id}"]`), st = JN.ROUTE.find(x => x.id === id);
-        const show = open && from && open !== from.closest('.jq') ? open : st.kind === 'fact' && JN.answered(st, sit.answers) ? dlg.querySelector('.jeffect') : null;
+        const from = dlg.querySelector(`[data-q="${q.id}"]`), st = route().find(x => x.id === id) || JN.ROUTE.find(x => x.id === id);
+        const show = open && from && open !== from.closest('.jq') ? open : st.kind === 'fact' && JN.answered(st, answersPlus(sit)) ? dlg.querySelector('.jeffect') : null;
         if (show && show.scrollIntoView) show.scrollIntoView({ block: show === open ? 'start' : 'end', behavior: 'smooth' });
         return;
       }
@@ -2412,10 +2588,12 @@ function openJourney(at) {
       }
       if (x === 'close') return dlg.close();
       if (x === 'photo') { await save(); dlg.close(); return openItem(null, null, 'water'); }
+      if (x === 'skipm') { await save(); dlg.close(); return void (await skipMission(mkey)); }
+      if (x === 'chapter') { await save(); dlg.close(); return openJourney(undefined, { chapter: Number(el.dataset.v) }); }
       if (x === 'join') { await save(); dlg.close(); OPEN.add('sync'); location.hash = '#more'; toast('Open “Sync between devices” and type the household code.'); return; }
       if (x === 'back' || x === 'next' || x === 'finish') {
         busy = true;
-        const st = JN.ROUTE.find(k => k.id === id);
+        const st = route().find(k => k.id === id) || JN.ROUTE.find(k => k.id === id);
         if (x !== 'back') {
           if (st.kind === 'stock') await guard(addWater);
           if (st.id === 'cook') {          // from here the list of stoves is the record: the old yes-or-no answers are brought in line with it
@@ -2424,9 +2602,10 @@ function openJourney(at) {
             if (how.length) sit.answers.cooking = how; else delete sit.answers.cooking;
           }
           if (st.kind !== 'fact' && st.kind !== 'start') { jr().seen[st.id] = true; dirty = true; }
-          if (x === 'finish' && journeyState().done === journeyState().steps.length) { jr().finished = nowISO(); dirty = true; }
+          if (x === 'finish' && !chap && journeyState().done === journeyState().steps.length) { jr().finished = nowISO(); dirty = true; }
         }
         await save(); busy = false;
+        if (x === 'finish' && chap) { dlg.close(); return; }
         if (x === 'finish') { dlg.close(); if (S.view !== 'ready') location.hash = '#ready'; if ((s.journey || {}).finished) toast('Saved. Your level is on Ready.'); return; }
         if (x === 'next' && ret) { ret = false; return go('done'); }
         if (x === 'next' && single) return dlg.close();
@@ -2507,7 +2686,7 @@ function openAdvisor(kind) {
     const sitText = SIT.summary(s.situation, s.locations);
     // Claude is told what the app's own coach already knows, so the two never pull in different directions:
     // the level and the step being worked on, and the most water the home can hold.
-    const lv = levelNow(), step = missions().find(x => !x.c.ok);
+    const lv = levelNow(), step = activeMission();
     const plan = { score: lv.score, next: lv.next ? lv.next.n : null, nextName: lv.next ? lv.next.name + '. ' + lv.next.can : '', mission: step ? step.c.step : '', store: storeLimit() };
     const prompt = ADV.context({ settings: s, locations: s.locations, scenarioLines, note, today: today(), plan }) +
       (sitText ? '\n\nTheir answers to a questionnaire about their situation (anything not listed was left unanswered, so do not assume it):\n' + sitText : '') + '\n\nItems:\n' +
@@ -2628,7 +2807,7 @@ document.addEventListener('click', async e => {
         if (x.g.key === 'water:wash') openItem(null, { area: 'water', type: 'washing' }); else openItem(null, null, x.g.need);
       }
       else if (x.f.item) openItem(null, x.f.item);
-      else { const qid = x.f.qid || (x.key.startsWith('flag:') ? x.key.split(':')[1] : ''), at = JN.stepOf(qid); if (at) openJourney(at); else openSituation(x.f.step); }
+      else { const qid = x.f.qid || (x.key.startsWith('flag:') ? x.key.split(':')[1] : ''), at = JN.stepOf(qid); if (at) openJourney(at, { chapter: JN.chapterOf(qid) || undefined }); else openSituation(x.f.step); }
       break;
     }
     case 'todo-later': {
@@ -2642,8 +2821,10 @@ document.addEventListener('click', async e => {
     case 'journey': openJourney(b.dataset.v || undefined); break;
     case 'levels': if (journeyState().finished) openLevels(); else openJourney(); break;
     case 'ladder': openLevels(); break;
+    case 'chapter': openJourney(undefined, { chapter: Number(b.dataset.v) }); break;
     case 'mission': openMission(b.dataset.k); break;
-    case 'mission-go': { const m = missions().find(x => x.key === b.dataset.k); if (m) goAct(m.c.act); break; }
+    case 'mission-go': { const m = missionsAll().find(x => x.key === b.dataset.k); if (m) goAct(m.c.act, m.key); break; }
+    case 'mission-skip': await skipMission(b.dataset.k); break;
     case 'skin': {
       try { if (b.dataset.v) localStorage.setItem('prep.skin', 'tac'); else localStorage.removeItem('prep.skin'); } catch (e) { /* storage blocked: the look lasts until the app is closed */ }
       applySkin(); render();

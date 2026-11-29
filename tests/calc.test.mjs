@@ -617,8 +617,14 @@ import * as JN from '../js/journey.js';
 test('first run: every fact screen asks a real question, words and explains every answer, and has its drawing', () => {
   const qs = new Map(SIT.SECTIONS.flatMap(s => s.qs).map(q => [q.id, q]));
   const facts = JN.ROUTE.filter(st => st.kind === 'fact');
-  assert.deepEqual(JN.ROUTE.map(st => st.id), ['start', 'who', 'home', 'taps', 'water', 'cook', 'flame', 'fridge', 'light', 'done']);
-  for (const st of facts) {
+  assert.deepEqual(JN.ROUTE.map(st => st.id), ['start', 'who', 'care', 'home', 'taps', 'water', 'cook', 'flame', 'fridge', 'light', 'done']);
+  // a level's chapter is held to the same standard as the first run
+  const chapter = JN.CHAPTERS[40].screens;
+  assert.deepEqual(JN.chapterRoute(40, { pets: false }).map(st => st.id), ['c40-bags', 'c40-papers', 'c40-place', 'c40-plan', 'done']);
+  assert.equal(JN.chapterRoute(40, { pets: true }).length, 6);
+  assert.equal(JN.stepOf('rally'), 'c40-plan'); assert.equal(JN.chapterOf('rally'), 40); assert.equal(JN.chapterOf('tapInCut'), 0); assert.equal(JN.stepOf('dependence'), 'care');
+  for (const st of chapter) assert.ok(st.short && st.id.startsWith('c40-'), st.id);
+  for (const st of facts.concat(chapter)) {
     if (st.art) assert.ok(JN.ART[st.art] && JN.ART[st.art].startsWith('<svg'), st.id);
     assert.ok(st.title.endsWith('?') && st.why.length > 20, st.id);
     for (const p of [st, st.follow].filter(Boolean)) {
@@ -637,13 +643,13 @@ test('first run: every fact screen asks a real question, words and explains ever
   // a follow-up the questionnaire makes conditional is asked in exactly the same cases
   for (const st of [...facts, cook]) if (st.follow && qs.get(st.follow.q).when) for (const a of [{}, { tapInCut: 'while' }, { tapInCut: 'no' }, { cooking: ['mains'] }, { cooking: ['electric'] }, { fridgeDays: 'none' }, { fridgeDays: 'more' }])
     assert.equal(!!st.follow.when(a), !!qs.get(st.follow.q).when(a), st.follow.q);
-  assert.equal(JN.stepOf('tapInCut'), 'taps'); assert.equal(JN.stepOf('tapRun'), 'taps'); assert.equal(JN.stepOf('stoveWhere'), 'flame'); assert.equal(JN.stepOf('hobNoMains'), 'cook'); assert.equal(JN.stepOf('cash'), '');
+  assert.equal(JN.stepOf('tapInCut'), 'taps'); assert.equal(JN.stepOf('tapRun'), 'taps'); assert.equal(JN.stepOf('stoveWhere'), 'flame'); assert.equal(JN.stepOf('hobNoMains'), 'cook'); assert.equal(JN.stepOf('cash'), 'c40-papers'); assert.equal(JN.stepOf('containersL'), '');
   const taps = JN.ROUTE.find(st => st.id === 'taps');
   assert.equal(JN.parts(taps, {}).length, 1); assert.equal(JN.parts(taps, { tapInCut: 'while' }).length, 2);
   assert.equal(JN.answered(taps, { tapInCut: 'yes' }), true); assert.equal(JN.answered(taps, { tapInCut: 'while' }), false); assert.equal(JN.answered(taps, { tapInCut: 'while', tapRun: 'day' }), true);
   assert.ok(JN.parts(taps, { homeType: 'landed' })[0].why.includes('street supply'));         // a house is told about pumps, not roof tanks
   // which screens apply: the welcome only on a new install, the flame screen only with a stove
-  assert.deepEqual(JN.route({}).map(st => st.id), ['who', 'home', 'taps', 'water', 'cook', 'fridge', 'light', 'done']);
+  assert.deepEqual(JN.route({}).map(st => st.id), ['who', 'care', 'home', 'taps', 'water', 'cook', 'fridge', 'light', 'done']);
   assert.equal(JN.route({ fresh: true })[0].id, 'start'); assert.ok(JN.route({ flame: true }).some(st => st.id === 'flame'));
 });
 

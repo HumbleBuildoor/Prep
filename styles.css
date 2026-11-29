@@ -464,6 +464,7 @@ ul.plain li { display: list-item; }
 .jgear .jname { flex: 1 1 100%; min-height: 44px; font-weight: 600; }
 .jgear .seg { flex: 1; display: flex; } .jgear .seg button { flex: 1; padding: 0 8px; font-size: 14px; white-space: nowrap; }
 .jmore { align-self: flex-start; }
+.jown { align-self: flex-start; min-height: 44px; padding: 0; font-size: 14px; color: var(--muted); } .jownq { width: 100%; min-height: 48px; }
 .jother { display: flex; gap: 8px; align-items: center; } .jother input { flex: 1; min-width: 0; min-height: 44px; } .jother .btn { min-height: 44px; }
 .jmeans.warn { border-left-color: var(--warn); } .jmeans.good { border-left-color: var(--ok); }
 .jsum { margin: 0; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--r); }
@@ -535,6 +536,14 @@ ul.plain li { display: list-item; }
 .mi-step { font-size: 15px; line-height: 1.45; color: var(--ink); }
 .mi-act { display: flex; gap: 10px; padding-top: 4px; } .mi-act .primary { flex: 1; min-height: 50px; font-size: 16px; } .mi-act .btn { min-height: 50px; }
 .mi-more { text-decoration: none; padding: 6px 0 0; }
+.mi-skip { align-self: flex-start; min-height: 44px; padding: 0; border: 0; background: none; color: var(--muted); text-align: left; text-decoration: underline; text-underline-offset: 4px; }
+.mi-note { margin: 0; padding-top: 10px; border-top: 1px solid var(--line); font-size: 13.5px; line-height: 1.45; color: var(--muted); }
+.snap { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 13px 16px; border: 1px solid var(--accent); background: var(--accent-soft); color: var(--ink); text-align: left; }
+.snap-t { display: flex; flex-direction: column; gap: 4px; min-width: 0; } .snap-t .mono { color: var(--accent); }
+.snap-t b { font: 500 18px/1.2 var(--body); letter-spacing: -.01em; } .snap-t small { font-size: 13.5px; line-height: 1.4; color: var(--muted); }
+.snap > i { flex: none; font-style: normal; font-size: 22px; color: var(--accent); }
+.jnext { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); } .jnext .note { margin: 0; } .jnext .btn { min-height: 48px; }
+.lv-count { display: block; margin-top: 8px; }
 .hud { position: absolute; width: 12px; height: 12px; border: 0 solid var(--accent); }
 .hud.h1 { top: -1px; left: -1px; border-top-width: 2px; border-left-width: 2px; } .hud.h2 { top: -1px; right: -1px; border-top-width: 2px; border-right-width: 2px; }
 .hud.h3 { bottom: -1px; left: -1px; border-bottom-width: 2px; border-left-width: 2px; } .hud.h4 { bottom: -1px; right: -1px; border-bottom-width: 2px; border-right-width: 2px; }

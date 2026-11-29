@@ -104,6 +104,16 @@ export const ROUTE = [
     title: 'Who lives here?',
     why: 'Everything the app works out is per person, per day, so this comes first. Children under 10 are counted by age, because they need less water and food than an adult.' },
 
+  { id: 'care', kind: 'fact', q: 'dependence',
+    title: 'Does anyone at home depend on medicine or on powered equipment?', pick: 'Tick all that apply.',
+    why: 'This comes before supplies. Medicine that runs out, or a machine that stops with the power, becomes an emergency of its own.',
+    labels: { no: 'No one', meds: 'Yes, medicine taken every day', power: 'Yes, equipment that runs on power' },
+    means: {
+      no: 'Then there is nothing extra to plan for here.',
+      meds: 'Keep a spare supply at home and in a bag, and watch its dates. The app does not track medicine yet, so this one is yours to keep an eye on.',
+      power: 'Backup power for that equipment comes before everything else. In a power cut, the app puts it first on your list.',
+    } },
+
   { id: 'home', kind: 'fact', q: 'homeType',
     title: 'What kind of home is it?',
     why: 'A flat in a tall building and a house on the ground lose water and power in different ways. The next questions follow from this.',
@@ -239,5 +249,95 @@ export function answered(step, answers) {
 /** The screens that apply to this household, in order. c: { fresh, flame }. */
 export const route = c => ROUTE.filter(st => !st.show || st.show(c || {}));
 
-/** The id of the screen that asks a given question, counting follow-ups. '' when none does. */
-export const stepOf = q => { const st = ROUTE.find(x => x.q === q || (x.follow && x.follow.q === q)); return st ? st.id : ''; };
+// ---------- chapters ----------
+// A level past the first run opens a short chapter of its own: the questions that level turns on, asked the same way as the
+// first run, one to a screen, with why it matters and what each answer means. The answers are the questionnaire's own.
+// short is the screen's name in the chapter's summary. show(c) leaves a screen out: c is { pets: the household has animals }.
+export const CHAPTERS = {
+  40: { n: 40, title: 'Ready to leave', done: 'That is the chapter', doneWhy: 'This is what the app knows about leaving. Tap a line to change it.', screens: [
+    { id: 'c40-bags', kind: 'fact', q: 'bagEach', short: 'Bags',
+      title: 'Does each adult have a grab bag?',
+      why: 'A grab bag is the bag you take when there are minutes to leave: a fire in the building, a flood warning, an order to get out. With one for each adult, nobody has to carry everything, and nobody leaves with nothing.',
+      labels: { yes: 'Yes, one each', one: 'One bag, shared', no: 'None yet' },
+      means: {
+        yes: 'Good. The next steps are about what is in them.',
+        one: 'One bag is a start. A second one splits the weight, and still works if you get separated.',
+        no: 'Any backpack you already own will do to begin with. It does not need to be special.',
+      },
+      follow: { q: 'bagWhere', when: a => !!a.bagEach && a.bagEach !== 'no', title: 'Where are the bags kept?', pick: 'Tick all that apply.',
+        labels: { door: 'By the door', closet: 'Put away at home', car: 'In the car' },
+        means: {
+          door: 'The best place: you pass it on the way out.',
+          closet: 'Make sure everyone knows which cupboard, and that nothing is stacked on top.',
+          car: 'Good if you would leave by car. A parked car gets hot, which is hard on food and batteries, so check them more often.',
+        } } },
+    { id: 'c40-papers', kind: 'fact', q: 'docs', short: 'Documents and cash',
+      title: 'Do you have copies of your key documents?', pick: 'Tick all that apply.',
+      why: 'Identity cards, passports, insurance and property papers are slow to replace. After a fire or a flood you need them to show who you are and what you own.',
+      labels: { paper: 'Paper copies', digital: 'Copies on a phone or online', none: 'None yet' },
+      means: {
+        paper: 'Keep one set in a grab bag, in a plastic sleeve.',
+        digital: 'Good. Make sure they open with no connection, and that more than one of you can get to them.',
+        none: 'Photograph each document with your phone today. That is already a copy. Then print a set for a bag.',
+      },
+      follow: { q: 'cash', when: () => true, title: 'How long would the cash you keep at home last?',
+        why: 'When the power or the network is down, card machines and cash machines stop as well. Cash still works.',
+        labels: { none: 'No cash at home', days: 'A few days', weeks: 'About two weeks', month: 'A month or more' },
+        means: {
+          none: 'Start small: enough for a few days of food and transport, in small notes.',
+          days: 'Enough to leave with. Keep it in small notes, in a bag.',
+          weeks: 'Good. Keep part of it in a bag, in small notes.',
+          month: 'Good. Keep part of it in a bag, in small notes.',
+        } } },
+    { id: 'c40-place', kind: 'fact', q: 'elsewhere', short: 'A place to go',
+      title: 'If you had to leave home, where would you go?', pick: 'Tick all that apply.',
+      why: 'Leaving is only a plan if there is somewhere to arrive. Deciding it now, and telling the people there, costs nothing.',
+      labels: { family: 'Family or friends', second: 'A second home', land: 'Land we own', none: 'Nowhere decided yet' },
+      means: {
+        family: 'Agree it with them, both ways: one day they may need to come to you.',
+        second: 'Good. Keep a few supplies there, so you do not have to carry everything.',
+        land: 'Land needs water and shelter before it is a place to stay.',
+        none: 'Pick one household of family or friends outside your area and ask them. Offer the same in return.',
+      },
+      follow: { q: 'reach', when: a => [].concat(a.elsewhere || []).some(x => x !== 'none'), title: 'How would you get there?', pick: 'Tick all that apply.',
+        labels: { car: 'By car', foot: 'On foot', public: 'By public transport' },
+        means: {
+          car: 'Keep the tank above half. When many people leave at once the roads fill up, so leaving early matters.',
+          foot: 'Walk part of the way once with a loaded bag. Most first bags turn out too heavy.',
+          public: 'Trains and buses may not run in the event that makes you leave. Have a second way.',
+        } } },
+    { id: 'c40-plan', kind: 'fact', q: 'trigger', short: 'The plan',
+      title: 'Have you decided what would make you leave?',
+      why: 'In a real event, time is lost deciding. A trigger agreed in advance turns a debate into a signal: when water reaches the car park, or when the order comes, you go.',
+      labels: { yes: 'Yes, we have agreed it', rough: 'Roughly', no: 'Not yet' },
+      means: {
+        yes: 'Good. Say it out loud once a year, so everyone still remembers it.',
+        rough: 'Make it exact: what you would see or hear, and who decides if you are apart.',
+        no: 'Pick one for the event you think most likely where you live, and agree it tonight.',
+      },
+      follow: { q: 'rally', when: () => true, title: 'Is there an agreed place to meet if you are apart?',
+        why: 'Phones may not connect. A place that everyone knows works without them.',
+        labels: { yes: 'Yes', no: 'Not yet' },
+        means: {
+          yes: 'Good. One near home and one further away is the usual pair.',
+          no: 'Pick one near home, such as the lobby or a neighbour, and one further away.',
+        } } },
+    { id: 'c40-pets', kind: 'fact', q: 'carriers', short: 'Pets', show: c => !!c.pets,
+      title: 'Does each pet have a carrier or a lead?',
+      why: 'An animal you cannot carry or hold is an animal you cannot take. In a hurry, a frightened cat will not walk beside you.',
+      labels: { yes: 'Yes, each of them', some: 'Some of them', no: 'No' },
+      means: {
+        yes: 'Good. Keep them where the bags are, not in a storeroom.',
+        some: 'Count the animals, then the carriers and leads. Each animal needs its own.',
+        no: 'A carrier for each cat and a lead for each dog comes before pet food in a bag.',
+      } },
+  ] },
+};
+
+const asks = (x, q) => x.q === q || (x.follow && x.follow.q === q);
+/** The id of the screen that asks a given question, counting follow-ups and chapters. '' when none does. */
+export const stepOf = q => { const st = ROUTE.concat(Object.values(CHAPTERS).flatMap(c => c.screens)).find(x => asks(x, q)); return st ? st.id : ''; };
+/** The level whose chapter asks a given question, or 0 when it is asked in the first run or nowhere. */
+export const chapterOf = q => { const c = Object.values(CHAPTERS).find(ch => ch.screens.some(x => asks(x, q))); return c ? c.n : 0; };
+/** A chapter's screens that apply, with its summary at the end. */
+export const chapterRoute = (n, c) => CHAPTERS[n].screens.filter(st => !st.show || st.show(c || {})).concat([{ id: 'done', kind: 'result', title: CHAPTERS[n].done }]);
