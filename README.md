@@ -2,11 +2,12 @@
 
 An offline-first web app that takes a household from level 0 to level 100 of preparedness, and stays useful when water, power or the shops stop.
 
-- **Rank and mission.** The home screen shows the household's rank, how far it is to the next one, and the one next step, drawn rather than described: an icon, a meter, the amount to add. Why and how sit behind a tap. A mission can be skipped; answering questions never waits for something that has to be bought. The home, the bags and the operator each have a small level of their own, from the same checks.
+- **Rank and mission.** The home screen shows the household's rank, how far it is to the next one, and the one next step, drawn rather than described: an icon, a meter, the amount to add. Why and how sit behind a tap. A mission can be skipped; answering questions never waits for something that has to be bought.
+- **A level for every place.** The people, the home, the pets and each place the household lists have a level of their own, from the same checks. A place is a grab bag, a vehicle, a second place or part of the home, and what it is decides what it is measured against. Each bag is measured alone, for its share of the household.
 - **First run.** A guided start, one question a screen: who lives here, the home, the taps in a power cut, what you cook on, the fridge, light and phone power.
 - **Supplies** in four areas: water, food, power and cooking fuel, pets. Stoves and torches are listed as gear.
 - **Scenarios** (water cut, power cut, flood, leaving with the bags, shops closed, everything off). Each one counts only what is usable under its conditions and shows the need that runs out first.
-- **Gear.** What the household owns and uses again, by what it lets them do, each piece with its brand, model and place. Logged by tapping pictures in a sweep of ten steps.
+- **Gear**, on a tab of its own. What the household owns and uses again, by what it lets them do, each piece with its brand, model and place. Logged by tapping pictures in a sweep of ten steps.
 - **To do.** Every open mission in order, each with the level it belongs to, then gaps, open questions and dates.
 - **Live mode** for an event that is happening now: what to do first, how long each need lasts, and the day's water.
 - **Two looks.** Prep season is the full display. SHTF is black and still, to spare the battery.

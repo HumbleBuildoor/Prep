@@ -753,15 +753,18 @@ test('power is counted for each phone, and half as much at Bare minimum', () => 
 });
 
 test('a level for each thing: the same checks as the ladder, grouped by what they belong to, each climbing in order', () => {
-  const c = (id, t, ok, share) => ({ id, t, ok, share });
+  const c = (id, t, ok, share, opt) => ({ id, t, ok, share, opt });
   const checks = {
     10: [c('run', 'you', true)],
     20: [c('water', 'home', false, 0.5)],
     30: [c('food', 'home', true), c('light', 'home', true)],
-    40: [c('bags', 'bags', true), c('water', 'bags', false, 0.25), c('papers', 'you', true), c('plan', 'you', true)],
+    40: [c('bags', 'you', true), c('water@Bag 1', 'loc:Bag 1', false, 0.25), c('light@Bag 1', 'loc:Bag 1', true), c('water@Bag 2', 'loc:Bag 2', true), c('papers', 'you', true), c('plan', 'you', true),
+      c('fuel@Car', 'loc:Car', true, 0, true), c('carkit@Car', 'loc:Car', false, 0.5, true)],
   };
-  const th = LVL.things(checks), by = id => th.find(x => x.id === id);
-  assert.deepEqual(th.map(x => x.id), ['you', 'home', 'bags']);
+  // the household's own places are handed in: one thing for each, its kind deciding what its rung is called
+  const list = [...LVL.THINGS, { id: 'loc:Bag 1', kind: 'bag', name: 'Bag 1' }, { id: 'loc:Bag 2', kind: 'bag', name: 'Bag 2' }, { id: 'loc:Car', kind: 'vehicle', name: 'Car' }, { id: 'loc:Cabin', kind: 'safehouse', name: 'Cabin' }];
+  const th = LVL.things(checks, list), by = id => th.find(x => x.id === id);
+  assert.deepEqual(th.map(x => x.id), ['you', 'home', 'loc:Bag 1', 'loc:Bag 2', 'loc:Car']);      // the cabin has no checks yet, so it is left out
   // the operator has done everything asked of it, although the ladder itself stands at 10
   assert.equal(LVL.assess(checks).passed, 10);
   assert.equal(by('you').level, 2); assert.equal(by('you').next, null); assert.equal(by('you').share, 1);
@@ -769,15 +772,68 @@ test('a level for each thing: the same checks as the ladder, grouped by what the
   // the home climbs in order: its second rung is done, but the first is not, so it stands at 0
   assert.equal(by('home').level, 0); assert.equal(by('home').next.name, 'Water for 3 days'); assert.equal(by('home').share, 0.5);
   assert.equal(by('home').rungs[1].ok, true); assert.equal(by('home').rungs[1].done, 2);
-  // the bags have one rung, named for what it is rather than for the shared level
-  assert.equal(by('bags').level, 0); assert.equal(by('bags').next.name, 'Packed for 3 days'); assert.equal(by('bags').share, (1 + 0.25) / 2);
-  // every check of the ladder belongs to exactly one thing, and a shared level has a name for each thing it asks
+  // each bag has its own level: one is packed, the other is not, and neither waits for the other
+  assert.equal(by('loc:Bag 1').level, 0); assert.equal(by('loc:Bag 1').next.name, 'Packed for 3 days'); assert.equal(by('loc:Bag 1').share, (1 + 0.25) / 2);
+  assert.equal(by('loc:Bag 2').level, 1); assert.equal(by('loc:Bag 2').next, null);
+  // a vehicle has a level too, named for what a vehicle is asked, and it is marked as never holding the rank back
+  assert.equal(by('loc:Car').level, 0); assert.equal(by('loc:Car').next.name, 'Ready to drive out'); assert.equal(by('loc:Car').opt, true); assert.equal(by('loc:Bag 1').opt, false); assert.equal(by('you').opt, false);
+  // every check of the ladder belongs to exactly one thing, and a shared level has a name for each kind of thing it asks
   assert.equal(th.reduce((n, x) => n + x.rungs.reduce((m, r) => m + r.checks.length, 0), 0), Object.values(checks).flat().length);
-  for (const k of Object.keys(LVL.RUNGS)) { const [id, n] = k.split(':'); assert.ok(LVL.THINGS.some(x => x.id === id) && LVL.LEVELS.some(L => L.n === Number(n)), k); assert.ok(LVL.RUNGS[k].name && LVL.RUNGS[k].can.length > 20, k); }
+  for (const k of Object.keys(LVL.RUNGS)) { const [kind, n] = k.split(':'); assert.ok(['you', 'home', 'pets', 'bag', 'vehicle', 'safehouse'].includes(kind) && LVL.LEVELS.some(L => L.n === Number(n)), k); assert.ok(LVL.RUNGS[k].name && LVL.RUNGS[k].can.length > 20, k); }
+  for (const k of ['bag', 'vehicle', 'safehouse']) assert.ok(LVL.KIND_WHAT[k].length > 30 && LVL.RUNGS[k + ':40'], k);
+  // with no list, the things a household has without naming a place: the people, the home, and its animals when it has any
+  assert.deepEqual(LVL.things(checks).map(x => x.id), ['you', 'home']);
+  const withPets = LVL.things({ ...checks, 40: checks[40].concat(c('pets', 'pets', false, 0.5)) });
+  assert.deepEqual(withPets.map(x => x.id), ['you', 'home', 'pets']); assert.equal(withPets[2].next.name, 'Ready to travel'); assert.equal(withPets[2].opt, false);
   // nothing checked yet: no things, and nothing breaks
   assert.deepEqual(LVL.things({}), []); assert.deepEqual(LVL.things(null), []);
   // a thing the ladder asks nothing of yet is left out
   assert.deepEqual(LVL.things({ 10: [c('run', 'you', false)] }).map(x => x.id), ['you']);
+});
+
+test('a place that only some households have never holds the rank back', () => {
+  const c = (id, t, ok, opt) => ({ id, t, ok, opt, share: 0 });
+  const base = { 10: [c('run', 'you', true)], 20: [c('water', 'home', true)], 30: [c('food', 'home', true)] };
+  // level 40 with every bag packed and the car not ready: the rank is earned, the car keeps its own level
+  const withCar = { ...base, 40: [c('water@Bag 1', 'loc:Bag 1', true), c('fuel@Car', 'loc:Car', false, true), c('carkit@Car', 'loc:Car', false, true)] };
+  assert.equal(LVL.assess(withCar).passed, 40);
+  assert.equal(LVL.things(withCar, [{ id: 'loc:Car', kind: 'vehicle', name: 'Car' }])[0].level, 0);
+  // the share shown on the dial counts only what the rank waits for
+  const half = { ...base, 40: [c('water@Bag 1', 'loc:Bag 1', true), c('food@Bag 1', 'loc:Bag 1', false), c('fuel@Car', 'loc:Car', false, true)] };
+  const v = LVL.assess(half);
+  assert.equal(v.passed, 30); assert.equal(v.share, 0.5); assert.deepEqual(v.checks.map(x => x.id), ['water@Bag 1', 'food@Bag 1']);
+  // a level that holds nothing but such places is not a level the app can check
+  assert.equal(LVL.assess({ ...base, 40: [c('fuel@Car', 'loc:Car', true, true)] }).passed, 30);
+  // every mission topic of a place has a briefing
+  for (const k of ['40:water', '40:food', '40:light', '40:power', '40:nobag', '40:fuel', '40:carkit', '40:reach', '40:stock']) { const b = LVL.BRIEF[k]; assert.ok(b && b.title && b.go && b.why.length > 30 && b.how.includes('{step}') && b.proof, k); }
+});
+
+test('a bag is measured for its share of the household, and stock at a second place is not at home', () => {
+  const s = { ...DEFAULT_SETTINGS, adults: 2, dogs: 1, cats: 2, posture: 'bare' }, T = '2026-11-30';
+  const water = (loc, n) => ({ id: 'w' + loc + n, area: 'water', type: 'drinking', name: 'Water', location: loc, qty: n, cap: 1.5, confirmed: true });
+  const away = { id: 'x', place: 'away', days: 3, ration: 'household', tap: false, grid: false, shops: false, petsAlong: true };
+  const whole = C.evaluate({ ...away, locations: ['Bag 1'] }, [water('Bag 1', 2)], s, T), half = C.evaluate({ ...away, locations: ['Bag 1'], share: 0.5 }, [water('Bag 1', 2)], s, T);
+  const need = (r, id, key) => r.needs.find(n => n.id === id).lines.find(l => l.key === key);
+  // half the household: half the people's water and half the pets' water, half the food, half the phone power
+  assert.ok(Math.abs(need(half, 'water', 'water').perDay - need(whole, 'water', 'water').perDay / 2) < 1e-9);
+  assert.ok(Math.abs(need(half, 'food', 'kcal').perDay - need(whole, 'food', 'kcal').perDay / 2) < 1e-9);
+  assert.ok(Math.abs(need(half, 'power', 'power').perDay - need(whole, 'power', 'power').perDay / 2) < 1e-9);
+  // 3 L carried is short of a day for everyone, and what is short for half is less
+  assert.ok(need(whole, 'water', 'water').short > need(half, 'water', 'water').short);
+  assert.ok(Math.abs((need(whole, 'water', 'water').short + 3) - 2 * (need(half, 'water', 'water').short + 3)) < 1e-9);
+  // a share outside 0 to 1 is the whole household
+  for (const bad of [0, 1, 2, -1, 'x', null]) assert.equal(need(C.evaluate({ ...away, locations: ['Bag 1'], share: bad }, [], s, T), 'food', 'kcal').perDay, need(whole, 'food', 'kcal').perDay);
+  // water kept at a second place: a home scenario does not count it, a scenario that names the place does
+  const sit = { ...s, situation: { answers: {}, kinds: { Cabin: 'safehouse', 'Store room': 'storage' } } }, home = { id: 'h', place: 'home', days: 3, tap: false, grid: true, shops: true, ration: 'household' };
+  const days = (items, scn) => C.evaluate(scn, items, sit, T).needs.find(n => n.id === 'water').lines[0].have;
+  assert.equal(C.elsewhere(water('Cabin', 1), sit), true); assert.equal(C.elsewhere(water('Store room', 1), sit), false); assert.equal(C.elsewhere(water('Cabin', 1), s), false);
+  assert.ok(days([water('Home', 10), water('Store room', 10)], home) > days([water('Home', 10), water('Cabin', 10)], home));
+  assert.equal(days([water('Home', 10), water('Cabin', 10)], home), days([water('Home', 10)], home));
+  assert.ok(days([water('Cabin', 10)], { ...home, locations: ['Cabin'] }) > 0);
+  // the meal plan follows the same rule
+  const tin = loc => ({ id: 'f' + loc, area: 'food', name: 'Tuna', location: loc, qty: 10, kcal: 400, protein: 30, confirmed: true });
+  const fed = items => C.planMeals(items, sit, T, { kcalPerAdult: 1600 }).fullDays;
+  assert.equal(fed([tin('Home'), tin('Cabin')]), fed([tin('Home')]));
 });
 
 import * as GEAR from '../js/gear.js';

@@ -124,10 +124,17 @@ export function kcalFor(scn, s) {
   return (W.postureOf(s) === 'bare' ? num(s.kcalSurvival) : num(s.kcalStandard)) || 0;
 }
 
+/** Whether an item is kept away from home, at a place the household has marked as a second place or safehouse. It is not at hand at home. */
+export function elsewhere(item, s) {
+  const k = s && s.situation && s.situation.kinds;
+  return !!(k && item && item.location && k[item.location] === 'safehouse');
+}
+
 function usable(item, scn, s, today) {
   if (item.deleted) return false;
   if (!((num(item.qty) || 0) > 0)) return false;
-  if (Array.isArray(scn.locations) && scn.locations.length && !scn.locations.includes(item.location)) return false;
+  if (Array.isArray(scn.locations) && scn.locations.length) { if (!scn.locations.includes(item.location)) return false; }
+  else if (elsewhere(item, s)) return false;      // kept at a second place: only a scenario that names the place counts it
   const d = daysLeft(item.bestBefore, today);
   if (d !== null && d < 0) {
     if (item.area === 'medical') return false;       // medicine past its expiry never counts
@@ -177,14 +184,17 @@ const FRESH_DAYS = { none: 0, some: 1.5, more: 4, week: 7 };
 
 /**
  * Works out how many days one scenario is covered for, need by need.
- * scn: { days, place:'home'|'away', tap, tapState?:'unsafe', grid, shops, ration:'household'|'active', locations?, petsAlong?, real? }
+ * scn: { days, place:'home'|'away', tap, tapState?:'unsafe', grid, shops, ration:'household'|'active', locations?, petsAlong?, real?, share? }
+ *   share (0 to 1): the part of the household provided for, for a bag that carries its own share. Everything else assumes the whole household.
  * s.situation.answers (the questionnaire) feeds the water and cooking rules: see water.js and heatFor.
  * Each need carries its own target: food, fuel and pet food are only needed for the days the shops cannot be counted on.
  * labelOf(area, type) is optional and only used for display names of hygiene types.
  */
 export function evaluate(scn, items, s, today, labelOf) {
-  const pp = W.peopleOf(s), adults = pp.food;                     // food and protein by adult shares: children count by age
-  const dogs = Math.max(0, num(s.dogs) || 0), cats = Math.max(0, num(s.cats) || 0), pets = dogs + cats;
+  // share: the part of the household this scenario provides for. One bag of two carries half of everything: half the people, half the pets.
+  const share = num(scn.share) > 0 && num(scn.share) < 1 ? num(scn.share) : 1;
+  const pp = W.peopleOf(s), adults = pp.food * share;             // food and protein by adult shares: children count by age
+  const dogs = Math.max(0, num(s.dogs) || 0) * share, cats = Math.max(0, num(s.cats) || 0) * share, pets = dogs + cats;
   const away = scn.place === 'away';
   const target = num(scn.days) || 0;
   const a = (s.situation && s.situation.answers) || {};
@@ -206,7 +216,7 @@ export function evaluate(scn, items, s, today, labelOf) {
   // Fuel boils water before it cooks food, so the water plan is told how much the fuel in reach could boil.
   const w = by('water');
   const boil = heat.kitchen ? Infinity : heat.stove && !away && minPerL > 0 ? fuelHave / minPerL : 0;
-  const wo = { pets: petsIn ? pets : 0, target, boil };
+  const wo = { pets: petsIn ? pets : 0, target, boil, share };
   const wp = W.plan(scn, w, s, a, wo);
   if (wp.needed) {
     const wl = (key, label, days, perDay, extra) => Object.assign({ key, label, have: Number.isFinite(days) ? days * perDay : Infinity, unit: 'L', perDay, days }, extra || {});
@@ -265,7 +275,7 @@ export function evaluate(scn, items, s, today, labelOf) {
 
   if (!scn.grid || away) {
     const p = by('power').filter(it => !isGear(it));
-    needs.push(need('power', 'Power', [line('power', 'Stored power', stock(p), 'Wh', powerFor(s))], target, { logged: p.length > 0 }));
+    needs.push(need('power', 'Power', [line('power', 'Stored power', stock(p), 'Wh', powerFor(s) * share)], target, { logged: p.length > 0 }));
   }
 
   if (!scn.shops || away) {
@@ -440,7 +450,8 @@ export function planMeals(items, s, today, opts) {
     if (it.deleted || it.area !== 'food') continue;
     const q = num(it.qty) || 0, k = num(it.kcal) || 0;
     if (q <= 0 || k <= 0) continue;
-    if (Array.isArray(o.locations) && o.locations.length && !o.locations.includes(it.location)) continue;
+    if (Array.isArray(o.locations) && o.locations.length) { if (!o.locations.includes(it.location)) continue; }
+    else if (elsewhere(it, s)) continue;
     const d = daysLeft(it.bestBefore, today);
     if (d !== null && d < 0 && !s.countExpired) continue;
     if (it.needsCooking && !o.canCook) continue;

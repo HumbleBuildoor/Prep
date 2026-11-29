@@ -24,8 +24,10 @@ export const yardstick = L => { const d = (L && L.days) || 3; return { days: d, 
 export const horizon = v => yardstick((v && v.next) || LEVELS[LEVELS.length - 1]);
 
 /**
- * checks: { 10: [{ id, label, ok, share?, step?, act? }], 20: [...] } for every level the app can check so far.
+ * checks: { 10: [{ id, label, ok, share?, step?, act?, opt? }], 20: [...] } for every level the app can check so far.
  * Levels come in order: a level counts only when every level below it is passed. Work done early is kept and shows as done.
+ * A check marked opt belongs to a place only some households have (a vehicle, a second place). It gives that place its own level
+ * and never holds the rank back, so listing one more place cannot cost a household a rank.
  * Returns { passed, score, next, checks, built, share }:
  *   passed  the highest level passed (0 when none)
  *   score   passed, plus the share of the next level's checks that are met, out of 10: the number shown out of 100
@@ -33,9 +35,10 @@ export const horizon = v => yardstick((v && v.next) || LEVELS[LEVELS.length - 1]
  *   checks  that level's checks, or null when the app cannot check it yet (built: false)
  */
 export function assess(checks) {
+  const must = n => (checks[n] || []).filter(x => !x.opt);
   let passed = 0;
-  for (const L of LEVELS) { const c = checks[L.n]; if (!c || !c.length || !c.every(x => x.ok)) break; passed = L.n; }
-  const next = LEVELS.find(L => L.n === passed + 10) || null, mine = next ? checks[next.n] : null;
+  for (const L of LEVELS) { const c = must(L.n); if (!c.length || !c.every(x => x.ok)) break; passed = L.n; }
+  const next = LEVELS.find(L => L.n === passed + 10) || null, mine = next ? must(next.n) : null;
   const part = c => (c.ok ? 1 : Math.max(0, Math.min(0.99, Number(c.share) || 0)));
   const share = mine && mine.length ? mine.reduce((x, c) => x + part(c), 0) / mine.length : 0;
   return { passed, score: Math.min(100, Math.floor(passed + share * 10 + 1e-9)), next, checks: mine && mine.length ? mine : null, built: !!(mine && mine.length), share };
@@ -46,45 +49,59 @@ export function assess(checks) {
 // the place you stay, what you carry out of the door, the people. Each has a level of its own, built from the very same checks,
 // so work on one shows there at once, even while another holds the master level back.
 
-/** The things that have a level of their own, in the order they are shown. The app puts the household's own names on the places. */
+/**
+ * The things that have a level of their own in any household that has them: the people, the home, the animals. A thing the ladder
+ * asks nothing of (pets, in a household without any) is left out. The household's places are added by the app, one thing for each place it lists:
+ * { id, kind, name, what }, kind being what the place is. What a place is decides what it is measured against.
+ */
 export const THINGS = [
-  { id: 'you', name: 'Operator', what: 'The people: what you know about your home, and what you have agreed between you.' },
-  { id: 'home', name: 'Home', what: 'The place you stay: how long it can carry you with taps, power and shops off.' },
-  { id: 'bags', name: 'Bags', what: 'What you carry out of the door: enough to manage 3 days away.' },
+  { id: 'you', kind: 'you', name: 'Operator', what: 'The people: what you know about your home, and what you have agreed between you.' },
+  { id: 'home', kind: 'home', name: 'Home', what: 'The place you stay: how long it can carry you with taps, power and shops off.' },
+  { id: 'pets', kind: 'pets', name: 'Pets', what: 'Your animals: whether they can come with you, and what is packed for them.' },
 ];
+/** What each kind of place is measured against, in a line. */
+export const KIND_WHAT = {
+  bag: 'A bag you leave with. It carries its own share of 3 days away, so whoever has it can manage alone.',
+  vehicle: 'What you drive out in: fuel to get away, and what gets you moving again when it stops.',
+  safehouse: 'Where you go: a way to get there, and water waiting when you arrive.',
+};
 
 /**
- * What a rung of a thing is called: the checks that one level of the ladder asks of that thing. Keyed '<thing>:<level>'.
+ * What a rung of a thing is called: the checks that one level of the ladder asks of that kind of thing. Keyed '<kind>:<level>'.
  * A level that asks only one thing lends that thing its own name, so only the shared levels are listed here.
  */
 export const RUNGS = {
-  'bags:40': { name: 'Packed for 3 days', can: 'Leave in minutes with 3 days of water, food, light and phone power on your back.' },
+  'bag:40': { name: 'Packed for 3 days', can: 'Carry its share of 3 days away: water, food, a light and phone power.' },
   'you:40': { name: 'A plan to leave', can: 'Know when to go, where to go and where to meet, with papers and cash ready.' },
+  'pets:40': { name: 'Ready to travel', can: 'Carry or hold each pet, with 3 days of their food packed.' },
+  'vehicle:40': { name: 'Ready to drive out', can: 'Leave without stopping for fuel, and get moving again after a breakdown.' },
+  'safehouse:40': { name: 'A place to go', can: 'Get there, and find 3 days of drinking water waiting.' },
 };
 
 /**
  * Each thing's own level, from the same checks as the ladder. checks: { 10: [{ id, t, ok, share? }], ... }, t being the thing a check belongs to.
- * Returns [{ id, name, what, level, rungs, next, share }]:
+ * list: the things to measure, [{ id, kind, name, what }]. Left out, it is the two every household has.
+ * Returns [{ id, kind, name, what, level, rungs, next, share, opt }], opt marking a thing whose checks never hold the rank back:
  *   rungs  [{ n, from, name, can, checks, ok, done }], in the order of the ladder; from is the level of the ladder the rung belongs to
  *   level  the rungs passed, in order, so a thing climbs the way the ladder does
  *   next   the first rung not passed, or null when every rung the app can check is passed
  *   share  how far through that rung the thing is, 0 to 1
  * A thing the ladder asks nothing of yet has no rungs and is left out.
  */
-export function things(checks) {
+export function things(checks, list) {
   const part = c => (c.ok ? 1 : Math.max(0, Math.min(0.99, Number(c.share) || 0)));
-  return THINGS.map(T => {
+  return (list || THINGS).map(T => {
     const rungs = [];
     for (const L of LEVELS) {
       const cs = ((checks || {})[L.n] || []).filter(c => c.t === T.id);
       if (!cs.length) continue;
-      const r = RUNGS[T.id + ':' + L.n] || L;
+      const r = RUNGS[(T.kind || T.id) + ':' + L.n] || L;
       rungs.push({ n: rungs.length + 1, from: L.n, name: r.name, can: r.can, checks: cs, ok: cs.every(c => c.ok), done: cs.filter(c => c.ok).length });
     }
     let level = 0;
     for (const r of rungs) { if (!r.ok) break; level = r.n; }
     const next = rungs[level] || null;
-    return { ...T, level, rungs, next, share: next ? next.checks.reduce((x, c) => x + part(c), 0) / next.checks.length : 1 };
+    return { ...T, level, rungs, next, share: next ? next.checks.reduce((x, c) => x + part(c), 0) / next.checks.length : 1, opt: rungs.length > 0 && rungs.every(r => r.checks.every(c => c.opt)) };
   }).filter(T => T.rungs.length);
 }
 
@@ -121,22 +138,42 @@ export const BRIEF = {
     why: 'When there are minutes to leave, you take what is already packed. One bag for each adult splits the weight, and each of you still has the basics if you get separated.',
     how: ['{step}', 'Keep the bags where you pass them on the way out.', 'Use the bag as the location when you log what is in it, so the app knows what you would leave with.'],
     proof: 'You have told the app that each adult has a bag.' },
-  '40:water': { title: 'Water to carry', go: 'Add to a bag',
-    why: 'A litre of water weighs a kilogram, so nobody carries three days of it. The bags carry the first day. A filter or tablets turn water you find on the way into the rest.',
-    how: ['{step}', 'Bottles of 1.5 L or smaller are easier to pack and to share out.', 'Log it with a bag as its location.'],
-    proof: 'One day of water for everyone is in the bags, with a filter or tablets that can treat the other two days.' },
-  '40:food': { title: 'Food to carry', go: 'Add to a bag',
+  '40:water': { title: 'Water to carry', go: 'Add to this bag',
+    why: 'A litre of water weighs a kilogram, so nobody carries three days of it. Each bag carries the first day for its share of the household. A filter or tablets turn water you find on the way into the rest.',
+    how: ['{step}', 'Bottles of 1.5 L or smaller are easier to pack and to share out.', 'Log it with this bag as its location.'],
+    proof: 'This bag holds one day of water for its share of the household, with a filter or tablets that can treat the other two days.' },
+  '40:food': { title: 'Food to carry', go: 'Add to this bag',
     why: 'On the move there may be no way to cook. Food that is light for its calories, and can be eaten as it is, keeps you going.',
-    how: ['{step}', 'Look for many calories for the weight: nuts, biscuits, bars, dried fruit.', 'Log each pack with a bag as its location.'],
-    proof: 'Food in the bags covers 3 days at the Bare minimum.' },
-  '40:light': { title: 'A light to carry', go: 'Add to a bag',
-    why: 'You may leave at night, or arrive somewhere with no power.',
-    how: ['{step}', 'A headlamp leaves both hands free.', 'Log it with a bag as its location.'],
-    proof: 'A torch or lantern is logged in one of the bags.' },
-  '40:power': { title: 'Phone power to carry', go: 'Add to a bag',
+    how: ['{step}', 'Look for many calories for the weight: nuts, biscuits, bars, dried fruit.', 'Log each pack with this bag as its location.'],
+    proof: 'Food in this bag covers 3 days for its share of the household, at the Bare minimum.' },
+  '40:light': { title: 'A light to carry', go: 'Add to this bag',
+    why: 'You may leave at night, or arrive somewhere with no power. If you get separated, each of you still needs to see.',
+    how: ['{step}', 'A headlamp leaves both hands free.', 'Log it with this bag as its location.'],
+    proof: 'A torch, headlamp or lantern is logged in this bag.' },
+  '40:power': { title: 'Phone power to carry', go: 'Add to this bag',
     why: 'Away from home, your phone is your map, your news and your way to reach family.',
     how: ['{step}', 'Keep the cable with the power bank.', 'Check the charge when the app reminds you.'],
-    proof: 'Power banks in the bags cover the phones for 3 days.' },
+    proof: 'Power banks in this bag cover its share of the phones for 3 days.' },
+  '40:nobag': { title: 'List your grab bags', go: 'Open Places',
+    why: 'The app measures each bag on its own, so it has to know which of your places are bags.',
+    how: ['{step}', 'One place for each bag. Name it after whoever carries it.'],
+    proof: 'At least one place is set as a grab bag.' },
+  '40:fuel': { title: 'Half a tank, always', go: 'Answer',
+    why: 'In a power cut the pumps stop, and before a storm everyone queues at once. A tank kept above half is a way out that is already paid for.',
+    how: ['{step}', 'Refill at half, not at empty. It costs nothing extra.', 'For an electric car, keep the charge above half the same way.'],
+    proof: 'You keep this vehicle above half.' },
+  '40:carkit': { title: 'A kit in the car', go: 'Open the car',
+    why: 'A flat battery or a breakdown on the way out should cost you minutes, not the trip.',
+    how: ['{step}', 'Keep it all in one bag or box in the boot.', 'Tap each piece the car carries. A piece is logged as gear kept in the car.'],
+    proof: 'A phone charger, jumper cables or a jump starter, a warning triangle and a paper map are logged in this vehicle.' },
+  '40:reach': { title: 'A way to get there', go: 'Answer',
+    why: 'A place to go only helps if you know how you would reach it when roads are blocked or fuel is short.',
+    how: ['{step}', 'Pick every way that would work, not only the usual one.'],
+    proof: 'You have said how you would get to this place.' },
+  '40:stock': { title: 'Water waiting there', go: 'Log water kept there',
+    why: 'You may arrive with only what is in your bags. Sealed water kept at the place means the first days there are covered.',
+    how: ['{step}', 'Keep it sealed, in a cool place out of direct sun.', 'Log it with this place as its location.'],
+    proof: 'The app counts 3 days of drinking water for everyone at this place.' },
   '40:papers': { title: 'Documents and cash', go: 'Answer',
     why: 'After a fire or a flood, papers are slow to replace and cards may not work. Copies and a little cash cost almost nothing to prepare.',
     how: ['{step}', 'A photo of each document on your phone is already a copy.', 'Keep a printed set and some small notes in a bag.'],
@@ -151,7 +188,7 @@ export const BRIEF = {
     proof: 'You have agreed what makes you leave, and where you meet.' },
   '40:pets': { title: 'Pets come too', go: 'Do it',
     why: 'An animal you cannot carry or hold is an animal you cannot take.',
-    how: ['{step}', 'Keep carriers and leads with the bags.', 'Pack their food in a bag, and log it there.'],
+    how: ['{step}', 'Keep carriers and leads with the bags.', 'Pack their food in a bag, and log it there. Any bag will do.'],
     proof: 'Each pet has a carrier or lead, and 3 days of their food is in the bags.' },
   '30:power': { title: 'Phone power for 3 days', go: 'List a power bank',
     why: 'Your phone is your news, your backup torch and your way to reach family. It has to last the whole cut.',

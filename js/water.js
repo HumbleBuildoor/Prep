@@ -65,7 +65,8 @@ export function washLitres(s, posture) {
  */
 export function plan(scn, items, s, a, o) {
   a = a || {}; o = o || {};
-  const away = scn.place === 'away', pp = peopleOf(s), people = pp.water, target = num(o.target) || 0;     // drinking by adult shares, washing by head
+  const part = num(o.share) > 0 && num(o.share) < 1 ? num(o.share) : 1;                                    // a bag that carries its own share of the household
+  const away = scn.place === 'away', pp = peopleOf(s), people = pp.water * part, target = num(o.target) || 0;     // drinking by adult shares, washing by head
   const posture = o.posture || postureOf(s), hot = away || !scn.grid;
   const drink = num(s.drinkL) ?? 3, drinkHot = num(s.drinkHotL) ?? 4;
   const D = people * (hot ? drinkHot : drink) + (num(o.pets) || 0) * (num(s.petWaterEach) || 0);

@@ -14,7 +14,7 @@ import * as JN from './journey.js';
 import * as LVL from './levels.js';
 import * as GEAR from './gear.js';
 
-const APP_VERSION = '1.29.0';
+const APP_VERSION = '1.30.0';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -333,10 +333,16 @@ const ICON = {
   place: '<path d="M12 21s6-5.600 6-10.500a6 6 0 0 0-12 0C6 15.400 12 21 12 21z"/><circle cx="12" cy="10.500" r="2.200"/>',
   plan: '<path d="M6 21V4M6 5h11l-2.500 3.500L17 12H6"/>',
   run: '<path d="M10 6h10M10 12h10M10 18h10"/><path d="M4 6l1.200 1.200L7 5M4 12l1.200 1.200L7 11M4 18l1.200 1.200L7 17"/>',
+  car: '<path d="M4 16v-3.500l2-5.500h12l2 5.500V16z"/><path d="M4 12.500h16"/><circle cx="7.500" cy="16.500" r="1.800"/><circle cx="16.500" cy="16.500" r="1.800"/>',
+  second: '<path d="M3 20V10l5-4 5 4v10z"/><path d="M13 20v-7h8v7M6.500 20v-4h3v4M16 16h2"/>',
+  store: '<path d="M4 8.500 12 5l8 3.500V19H4z"/><path d="M4 12.500h16M4 16h16M9.500 19v-6.500M14.500 19v-6.500"/>',
+  fuel: '<path d="M5 20V6a2 2 0 0 1 2-2h5a2 2 0 0 1 2 2v14M4 20h11M7.500 8h4v3.500h-4z"/><path d="M14 10h2a2 2 0 0 1 2 2v4.500a1.500 1.500 0 0 0 3 0V9l-2.500-2.500"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
 };
+ICON.bag = ICON.bags; ICON.vehicle = ICON.carkit = ICON.car; ICON.safehouse = ICON.second; ICON.storage = ICON.other = ICON.store; ICON.reach = ICON.place; ICON.nobag = ICON.bags;
 /** The picture for a mission: what it is about, at a glance. */
-const missionIcon = c => svg(ICON[c.id] || AREA_ICON[c.id] || AREA_ICON.kit);
-const thingIcon = t => svg(ICON[t] || AREA_ICON.kit);
+const missionIcon = c => { const k = c.topic || c.id; return svg(ICON[k] || AREA_ICON[k === 'stock' ? 'water' : k] || AREA_ICON.kit); };
+const thingIcon = t => { const k = thingKind(t); return svg(ICON[k] || AREA_ICON[k] || AREA_ICON.kit); };
 /** The picture for a piece of gear: the tile it was added from, or what it lets the household do. */
 const gearIcon = it => { const t = GEAR.tileOf(it); return svg((t && t.icon) || GEAR.CAP_ICON[GEAR.capOf(it)] || GEAR.CAP_ICON.other); };
 const CAMERA = '<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/>';
@@ -517,6 +523,7 @@ function viewReady() {
 function filtered() {
   const f = S.f, q = f.q.trim().toLowerCase();
   const list = live().filter(it => {
+    if (it.area === 'kit') return false;                         // gear is on its own tab
     if (f.area && uiArea(it.area) !== f.area) return false;
     if (f.loc && it.location !== f.loc) return false;
     if (q && ![it.name, it.brand, it.model, it.notes, it.barcode, it.category].join(' ').toLowerCase().includes(q)) return false;
@@ -544,9 +551,15 @@ function filtered() {
 function viewGear() {
   const f = S.f, s = S.settings, loc = s.locations.includes(f.gloc) ? f.gloc : '', b = GEAR.board(live(), loc), locs = s.locations.filter(l => b.byLoc[l]);
   const count = cap => (b.groups.find(g => g.cap === cap) || { items: [] }).items.length;
-  return `<div class="capgrid" role="group" aria-label="Gear by what it is for">${GEAR.CAPS.map(c => { const n = count(c.id);
+  const covered = GEAR.CAPS.filter(c => count(c.id) > 0).length, pc = n => (b.total ? Math.round(n / b.total * 100) : 0);
+  // The head of the tab is the tally: how much there is, how many of the ten jobs it covers, how much of it is known exactly and tried.
+  return `<div class="ghero" role="img" aria-label="${plural(b.total, 'piece')} of gear${loc ? ` in ${esc(loc)}` : ''}. ${covered} of ${GEAR.CAPS.length} areas covered. ${b.exact} known exactly. ${b.tried} tried.">
+      <div class="gh-n"><b>${b.total}</b><span class="mono">${b.total === 1 ? 'piece' : 'pieces'}${loc ? ` · ${esc(loc)}` : ''}</span></div>
+      <div class="gh-m"><div class="gm"><span class="mono">Areas</span><span class="segs">${GEAR.CAPS.map(c => `<i style="--f:${count(c.id) ? 1 : 0}"></i>`).join('')}</span><b>${covered}/${GEAR.CAPS.length}</b></div>
+        <div class="gm"><span class="mono">Exact</span><span class="bar"><i style="width:${pc(b.exact)}%"></i></span><b>${b.exact}</b></div>
+        <div class="gm"><span class="mono">Tried</span><span class="bar"><i style="width:${pc(b.tried)}%"></i></span><b>${b.tried}</b></div></div></div>
+    <div class="capgrid" role="group" aria-label="Gear by what it is for">${GEAR.CAPS.map(c => { const n = count(c.id);
       return `<button class="capsq${n ? ' on' : ''}" data-act="gearstep" data-v="${c.id}" aria-label="${esc(c.label)}: ${plural(n, 'piece')}. Open this step of the gear sweep.">${svg(GEAR.CAP_ICON[c.id])}<span>${esc(c.label)}</span><b>${n}</b></button>`; }).join('')}</div>
-    <div class="gearstat"><span><b>${b.total}</b> ${b.total === 1 ? 'piece' : 'pieces'}${loc ? ` in ${esc(loc)}` : ''}</span><span><b>${b.exact}</b> known exactly</span><span><b>${b.tried}</b> tried</span></div>
     ${locs.length > 1 ? `<span class="locbar" aria-hidden="true">${locs.map((l, i) => `<i class="lb${i % 4}${loc && loc !== l ? ' dim' : ''}" style="flex:${b.byLoc[l]}"></i>`).join('')}</span>` : ''}
     ${b.all ? `<div class="chiprow" role="group" aria-label="Where it is kept"><button class="chip" data-act="gloc" data-v="" aria-pressed="${!loc}">All<b>${b.all}</b></button>${locs.map(l => `<button class="chip" data-act="gloc" data-v="${esc(l)}" aria-pressed="${loc === l}">${esc(l)}<b>${b.byLoc[l]}</b></button>`).join('')}</div>` : ''}
     <div class="actions start"><button class="btn primary small" data-act="chapter" data-v="45">${b.all ? 'Gear sweep' : 'Start the gear sweep'}</button></div>
@@ -555,14 +568,14 @@ function viewGear() {
 }
 
 function viewSupplies() {
-  const f = S.f, s = S.settings, list = filtered(), total = live().length;
+  // Gear has a tab of its own: what matters there is what the household can do and where each piece is, not dates and amounts.
+  if (S.f.area === 'kit') S.f.area = '';
+  const f = S.f, s = S.settings, list = filtered(), total = live().filter(it => it.area !== 'kit').length;
   const chip = (id, label) => `<button class="chip" data-act="area" data-v="${id}" aria-pressed="${f.area === id}">${id ? areaIcon(id) : ''}${esc(label)}</button>`;
-  // Gear has a board of its own: what matters there is what the household can do and where each piece is, not dates and amounts.
-  if (f.area === 'kit') return `<div class="chiprow" role="group" aria-label="Area">${chip('', 'All')}${UI_AREAS.map(a => chip(a.id, a.short)).join('')}</div>` + viewGear();
   const active = (f.loc ? 1 : 0) + (f.st ? 1 : 0) + (f.sort && f.sort !== 'due' ? 1 : 0), open = f.open || active > 0;
   return `<div class="searchrow"><input type="search" id="f-q" data-f="q" placeholder="Search ${total} items" value="${esc(f.q)}" aria-label="Search">
       <button class="btn icon${active ? ' on' : ''}" data-act="filters" aria-expanded="${open}" aria-label="Filters and sorting">${svg(FILTER)}${active ? `<b>${active}</b>` : ''}</button></div>
-    <div class="chiprow" role="group" aria-label="Area">${chip('', 'All')}${UI_AREAS.map(a => chip(a.id, a.short)).join('')}</div>
+    <div class="chiprow" role="group" aria-label="Area">${chip('', 'All')}${UI_AREAS.filter(a => a.id !== 'kit').map(a => chip(a.id, a.short)).join('')}</div>
     <div class="filters"${open ? '' : ' hidden'}>
       <select id="f-loc" data-f="loc" aria-label="Location">${opt('', 'All locations', f.loc)}${s.locations.map(l => opt(l, l, f.loc)).join('')}</select>
       <select id="f-st" data-f="st" aria-label="Status">${opt('', 'Any status', f.st)}${opt('expired', 'Past date or check overdue', f.st)}${opt('eatfirst', 'Use first', f.st)}${opt('soon', 'Soon', f.st)}${opt('nodate', 'No date', f.st)}${opt('low', 'Low or out', f.st)}${opt('draft', 'Needs details', f.st)}${opt('uncounted', 'Quantity not counted', f.st)}${opt('estimate', 'Nutrition is an estimate', f.st)}${opt('notlabel', 'Nutrition not from the label', f.st)}</select>
@@ -617,7 +630,9 @@ function todoModel() {
   // To do plans for the level being worked on: 3 days first, then a week, two weeks, a month. The scenarios on Ready keep their full lengths.
   const hz = LVL.horizon(levelNow()).days, scns = S.scenarios.map(x => ({ ...x, days: Math.min(C.num(x.days) || 0, hz) }));
   // A need that an open mission already asks for is not asked for a second time, in a second amount: at home, or in the bags.
-  const openM = missionsAll().filter(x => !x.c.ok), homeM = openM.filter(x => x.c.t === 'home').map(x => x.c.id), bagM = openM.filter(x => x.c.t === 'bags').map(x => x.c.id);
+  const openM = missionsAll().filter(x => !x.c.ok), topics = f => [...new Set(openM.filter(f).map(x => x.c.topic || x.c.id))];
+  // With no bag listed as a place yet, that one mission stands for everything the bags lack.
+  const homeM = topics(x => x.c.t === 'home'), bagM = openM.some(x => x.c.id === 'nobag') ? ['water', 'food', 'power', 'pets'] : topics(x => thingKind(x.c.t) === 'bag' || x.c.id === 'pets');
   const covered = g => { const m = g.where === 'away' ? bagM : homeM; return (g.line === 'water:water' && m.includes('water')) || (g.need === 'food' && m.includes('food')) || (g.need === 'power' && m.includes('power')) || (g.need === 'pets' && g.where === 'away' && m.includes('pets')); };
   const all = [
     ...waterRoutes(C.gaps(scns, items, s, t, typeLabel), items, s, sit.answers || {}).filter(x => !(x.kind === 'gap' && covered(x.g)) && !(x.kind === 'find' && x.f.bag && bagM.includes('water'))),
@@ -680,7 +695,7 @@ function viewTodo() {
   const any = m.now.length + m.gaps.length + m.bags.length + m.finds.length + m.flags.length + d.d30.length + d.first.length + d.soon.length + d.later.length + m.off.length + (af ? 1 : 0);
   const allM = missionsAll(), openL = openMissions(), doneL = allM.filter(x => x.c.ok), lv = levelNow();
   const msnRow = x => `<li class="row msnrow ${x.c.ok ? 's-ok' : 's-plain'}"><button class="row-main" data-act="mission" data-k="${esc(x.key)}"><span class="thumb sm t-msn">${x.c.ok ? '<b>✓</b>' : missionIcon(x.c)}</span>
-      <span class="row-text"><span class="nm">${esc(x.b.title)}</span><span class="mt">${esc(x.c.ok ? 'Done' : (x.off ? `Skipped until ${fdate(x.off)} · ` : '') + x.c.step)}</span></span></button>
+      <span class="row-text"><span class="nm">${esc(x.b.title)}${locOfThing(x.c.t) ? `<small class="mono mtag">${esc(thingName(x.c.t))}${x.c.opt ? ' · side' : ''}</small>` : ''}</span><span class="mt">${esc(x.c.ok ? 'Done' : (x.off ? `Skipped until ${fdate(x.off)} · ` : '') + x.c.step)}</span></span></button>
       ${x.off && !x.c.ok ? `<button class="qty" data-act="todo-back" data-k="mission:${esc(x.key)}"><b>↩</b><small>bring back</small></button>` : ''}</li>`;
   // One list, in the order to do them. The number on each row is the level it belongs to: a later level's mission can be done now, and counts when that level is reached.
   const mine = lv.next ? openL.filter(x => x.n === lv.next.n).map(x => x.b.title) : [];
@@ -810,7 +825,7 @@ async function addLitres(type, name, litres, location) {
     kcal: null, protein: null, source: '', basis: 'Counted by the litre.', needsCooking: false, cap: 1, perDay: null, checkEveryMonths: type === 'filled' ? 6 : null, lastChecked: type === 'filled' ? tdy : '',
     minQty: null, barcode: '', notes: '', thumb: '', createdAt: now }, 'ADD', litres);
 }
-const homeLoc = () => { const k = (S.settings.situation || {}).kinds || {}; return S.settings.locations.find(l => k[l] === 'home') || S.settings.locations[0] || ''; };
+const homeLoc = () => { const s = S.settings, k = (s.situation || {}).kinds || {}; return s.locations.find(l => k[l] === 'home') || atHomeLocs()[0] || s.locations[0] || ''; };
 async function tickStep(key, on) { S.live.done = { ...S.live.done, [key]: { at: nowISO(), on, by: S.deviceId } }; await saveLive(); }
 
 async function startLive(scn) {
@@ -914,8 +929,9 @@ const ACT = { ADD: 'Added', USE: 'Used', RESTOCK: 'Restocked', MOVE: 'Moved', ED
 function viewLog() {
   const f = S.f;
   const rows = S.events.filter(e => !f.act || e.type === f.act).slice(0, 400);
-  if (!rows.length && !f.act) return '<p class="empty">No entries yet. Adding, using, restocking, editing and checking items are recorded here.</p>';
-  let h = `<div class="filters"><select id="f-act" data-f="act" aria-label="Action">${opt('', 'All actions', f.act)}${Object.keys(ACT).map(t => opt(t, ACT[t], f.act)).join('')}</select></div>`, day = '';
+  const back = isLive() ? '' : '<a class="backlink mono" href="#more">‹ More</a>';
+  if (!rows.length && !f.act) return back + '<p class="empty">No entries yet. Adding, using, restocking, editing and checking items are recorded here.</p>';
+  let h = `${back}<div class="filters"><select id="f-act" data-f="act" aria-label="Action">${opt('', 'All actions', f.act)}${Object.keys(ACT).map(t => opt(t, ACT[t], f.act)).join('')}</select></div>`, day = '';
   if (!rows.length) return h + '<p class="empty">Nothing of that kind yet.</p>';
   for (const e of rows) {
     const d = new Date(e.at), ok = !isNaN(d);
@@ -951,7 +967,9 @@ function viewMore() {
   const hh = whoText(s);
   const backupState = S.lastBackupAt ? esc(fdate(S.lastBackupAt.slice(0, 10))) : '<span class="d-eatfirst">None yet</span>';
   const persisted = S.persisted === null ? 'not known on this browser' : S.persisted ? 'yes' : 'not yet';
-  return fold('backup', 'Backup', backupState, `
+  return `<div class="mlinks"><a class="mlink" href="#log">${svg(NAV_ICON.log)}<b>Log</b><small>${S.events.length} ${S.events.length === 1 ? 'entry' : 'entries'}</small></a>
+      <button class="mlink" type="button" data-act="places">${svg(ICON.place)}<b>Places</b><small>${s.locations.length}</small></button></div>` +
+    fold('backup', 'Backup', backupState, `
       <p class="note">${S.sync.code ? 'Your data lives on the devices that sync with this one. A backup file is still your own copy if they are lost or a mistake spreads to all of them.' : 'Your data lives only on this phone. A backup file is your copy if the phone is lost, and how you move to another device.'}</p>
       <label class="c"><input id="b-photos" type="checkbox"><span>Include photos (a much larger file)</span></label>
       <div class="actions start"><button class="btn primary" data-act="backup">Save a backup file</button>
@@ -1024,18 +1042,21 @@ function viewMore() {
       <div class="actions">${S.installEvt ? '<button class="btn primary small" data-act="install">Install</button>' : ''}<button class="btn small" data-act="update">Check for update</button></div></div></div>`;
 }
 
-const VIEWS = { ready: viewReady, supplies: viewSupplies, todo: viewTodo, log: viewLog, more: viewMore, now: viewNow, state: viewState };
+const VIEWS = { ready: viewReady, supplies: viewSupplies, gear: viewGear, todo: viewTodo, log: viewLog, more: viewMore, now: viewNow, state: viewState };
 const NAV_ICON = {
   ready: '<path d="M12 3 5 6v6c0 4.4 3 7.6 7 9 4-1.4 7-4.6 7-9V6z"/><path d="m9 12 2 2 4-4"/>',
   supplies: '<path d="M3.5 8 12 3.5 20.5 8v8L12 20.5 3.5 16z"/><path d="M3.5 8 12 12.5 20.5 8M12 12.5v8"/>',
   todo: '<path d="m4 6.500 1.500 1.500L8 5.500M4 12.500l1.500 1.500L8 11.500M4 18.500l1.500 1.500L8 17.500M11.500 7H20M11.500 13H20M11.500 19H20"/>',
   log: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>',
+  gear: '<rect x="3.500" y="8" width="17" height="11.500" rx="2"/><path d="M9 8V5.500h6V8M3.500 13h17M10.500 13v2h3v-2"/>',
   more: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
   now: '<circle cx="12" cy="12" r="8.500"/><path d="M12 7.500V12l3 2"/>',
   state: '<path d="M5 6h8M17 6h2M5 12h2M11 12h8M5 18h10M19 18h0"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>',
 };
-// The tabs of each mode. Live mode has no Ready or To do: its home is Now.
-const TABS = { prep: [['ready', 'Ready'], ['supplies', 'Supplies'], ['todo', 'To do'], ['log', 'Log'], ['more', 'More']], live: [['now', 'Now'], ['state', 'State'], ['supplies', 'Supplies'], ['log', 'Log']] };
+// The tabs of each mode: five at most, which is what a phone's bar holds. Live mode has no Ready or To do: its home is Now.
+// In Prep the log is opened from More, and its tab is More's.
+const TABS = { prep: [['ready', 'Ready'], ['supplies', 'Supplies'], ['gear', 'Gear'], ['todo', 'To do'], ['more', 'More']], live: [['now', 'Now'], ['state', 'State'], ['supplies', 'Supplies'], ['gear', 'Gear'], ['log', 'Log']] };
+const tabOf = (view, mode) => (TABS[mode].some(t => t[0] === view) ? view : view === 'log' ? 'more' : view);
 const PREP_ONLY = ['ready', 'todo'], LIVE_ONLY = ['now', 'state'];
 
 function render() {
@@ -1050,7 +1071,7 @@ function render() {
   try { pos = a.selectionStart; } catch (e) { /* not a text field */ }
   main.innerHTML = '<div class="wrap">' + (S.error ? `<div class="card"><h2>Something went wrong</h2><p class="note">${esc(S.error)}</p></div>` : VIEWS[S.view]()) + '</div>';
   document.querySelectorAll('#nav a').forEach(l => {
-    if (l.getAttribute('href') === '#' + S.view) l.setAttribute('aria-current', 'page'); else l.removeAttribute('aria-current');
+    if (l.getAttribute('href') === '#' + tabOf(S.view, mode)) l.setAttribute('aria-current', 'page'); else l.removeAttribute('aria-current');
   });
   const dueSoon = live().filter(it => { const di = dueInfo(it); return di.days !== null && di.days < (di.kind === 'check' ? CHECK_DAYS + 1 : 30) && ((C.num(it.qty) || 0) > 0 || it.area === 'kit'); }).length;
   const dn = document.querySelector('#nav a[href="#todo"]');
@@ -1270,7 +1291,7 @@ function openItem(id, preset, startArea, opts) {
   const orig = id ? S.items.find(x => x.id === id) : null;
   const isNew = !orig;
   const v = Object.assign({
-    area: startArea || (S.view === 'supplies' && S.f.area ? S.f.area : 'food'), type: '', category: s.foodCategories[0] || '', name: '', brand: '', model: '',
+    area: startArea || (S.view === 'gear' ? 'kit' : S.view === 'supplies' && S.f.area ? S.f.area : 'food'), type: '', category: s.foodCategories[0] || '', name: '', brand: '', model: '',
     location: s.locations.includes(S.lastLoc) ? S.lastLoc : s.locations[0] || '', qty: 1, confirmed: true, unitSize: '', unit: 'g', bestBefore: '', kcal: '', protein: '', source: '',
     basis: '', needsCooking: false, cap: '', perDay: '', checkEveryMonths: '', lastChecked: '', minQty: '', barcode: '', notes: '', thumb: '',
   }, orig ? JSON.parse(JSON.stringify(orig)) : {}, preset || {});
@@ -1942,7 +1963,7 @@ function openSituation(startAt) {
       dlg.innerHTML = `<div class="dlg">${head('Your places')}
         <p class="note">A few minutes of tapping. Skip anything; you can come back. No addresses are asked for. First, what is each of your locations?</p>
         ${s.locations.map((l, i) => `<label class="f">${esc(l)}<select data-kind="${i}">${opt('', 'Choose…', sit.kinds[l] || '')}${SIT.KINDS.map(k => opt(k[0], k[1], sit.kinds[l] || '')).join('')}</select></label>`).join('')}
-        <p class="note">Add or rename locations under More → Locations and categories.</p>${foot('Next')}</div>`;
+        <p class="note">Add a place from Places, on Ready. Rename one under More → Locations and categories.</p>${foot('Next')}</div>`;
     } else if (step < last) {
       const sec = SIT.SECTIONS[step - 1];
       const count = (id, label, v) => `<label class="f">${label}<input id="${id}" type="number" inputmode="numeric" min="0" step="1" value="${esc(val(v))}"></label>`;
@@ -1979,8 +2000,7 @@ function openSituation(startAt) {
       const k = e.target.dataset.kind;
       if (k === undefined) return;
       const loc = s.locations[Number(k)];
-      if (e.target.value) sit.kinds[loc] = e.target.value; else delete sit.kinds[loc];
-      dirty = true;
+      guard(() => setKind(loc, e.target.value));
     };
     dlg.oninput = e => {
       const nq = e.target.dataset.num;
@@ -2058,11 +2078,51 @@ function journeyCtx() {
     fresh: !items.length && !Object.keys(a).length && !S.sync.code && !s.journey };
 }
 
-/** The locations that are grab bags: those the leaving scenarios count, or failing that the ones named as a bag in the questionnaire. */
-function bagLocs() {
-  const s = S.settings, k = (s.situation || {}).kinds || {};
-  const scn = [...new Set(S.scenarios.filter(x => x.place === 'away').flatMap(x => (Array.isArray(x.locations) ? x.locations : [])))].filter(l => s.locations.includes(l));
-  return scn.length ? scn : s.locations.filter(l => k[l] === 'bag');
+// ---------- places ----------
+// A location is a place the household keeps things. What a place is, its kind, decides what it is measured against: a grab bag against
+// its share of 3 days away, a vehicle against being ready to drive out, a second place against being ready to arrive at. Any other
+// location is part of the home. A place may later be given a purpose of its own within its kind; the kind is what is asked today.
+const DEFAULT_KIND = { Home: 'home', 'Bag 1': 'bag', 'Bag 2': 'bag', Car: 'vehicle' };      // the app's own starting names say what they are
+
+/**
+ * What a location is: what the household said; else, for the app's own starting names, what the name says; else a bag if a leaving
+ * scenario counts it; else '' (part of the home). The leaving scenarios were how the bags were named before places had kinds.
+ */
+function kindOf(loc) {
+  const sit = S.settings.situation || {}, k = (sit.kinds || {})[loc];
+  if (k) return k;
+  const d = DEFAULT_KIND[loc] || '', lists = S.scenarios.filter(x => x.place === 'away' && Array.isArray(x.locations) && x.locations.length);
+  if (d === 'home') return d;
+  if (d === 'vehicle') return (sit.answers || {}).hasCar === 'no' ? '' : d;      // a car stays a car, even where a leaving scenario counts what is in it
+  if (lists.some(x => x.locations.includes(loc))) return 'bag';
+  return d === 'bag' && !lists.length ? d : '';      // a starting bag the household has taken out of its leaving scenarios is no longer a bag
+}
+const locsOf = kind => S.settings.locations.filter(l => kindOf(l) === kind);
+/** The locations that are part of the home: every one that is not a bag, a vehicle or a second place. */
+const atHomeLocs = () => S.settings.locations.filter(l => !PLACE_KINDS.includes(kindOf(l)));
+/** The locations that are grab bags. */
+const bagLocs = () => locsOf('bag');
+/** The kinds of place that have a level of their own, in the order they are shown. */
+const PLACE_KINDS = ['bag', 'vehicle', 'safehouse'];
+const KIND_NAME = { home: 'Home', bag: 'Grab bag', vehicle: 'Vehicle', safehouse: 'Second place', storage: 'Storage', other: 'Other' };
+/** What a place has been told about itself: how full the tank is kept, how the household would get there. */
+const placeFacts = loc => (((S.settings.situation || {}).at || {})[loc]) || {};
+
+/**
+ * Says what a place is. A grab bag is what the leaving scenarios count, so they follow: a place that becomes a bag joins them,
+ * one that stops being a bag leaves them. That keeps one answer to "what is in the bags" across Ready, To do and the levels.
+ */
+async function setKind(loc, kind) {
+  const s = S.settings, sit = s.situation = Object.assign({ answers: {}, notes: {}, kinds: {}, other: {} }, s.situation || {});
+  const was = kindOf(loc);
+  if (kind) sit.kinds[loc] = kind; else delete sit.kinds[loc];
+  const now = kind || DEFAULT_KIND[loc] || '';         // with nothing said, a place is a bag only if the app's own starting name says so
+  if ((was === 'bag') !== (now === 'bag')) {
+    S.scenarios = S.scenarios.map(x => (x.place === 'away' && Array.isArray(x.locations)
+      ? { ...x, locations: now === 'bag' ? (x.locations.includes(loc) ? x.locations : x.locations.concat(loc)) : x.locations.filter(l => l !== loc) } : x));
+    await saveScenarios();
+  }
+  await saveSettings();
 }
 
 /**
@@ -2116,7 +2176,7 @@ function levelChecks() {
   const bare = { ...s, posture: 'bare', ...Object.fromEntries(['kcalSurvival', 'proteinPerDay', 'drinkL', 'drinkHotL', 'washBareL', 'petWaterEach', 'flameMinPerDay', 'boilMinPerL', 'phoneWh', 'otherWh'].map(k => [k, Math.max(C.num(s[k]) ?? 0, DEFAULT_SETTINGS[k])])) };
   const pets = (C.num(s.dogs) || 0) + (C.num(s.cats) || 0);
   // Level 20: dry taps for 3 days, power on. Only water that is in the home counts: no empty containers, no river or pool.
-  const wp = WT.plan({ id: 'level-20', place: 'home', grid: true, tap: false, shops: true, days: 3 }, items.filter(i => i.area === 'water'), bare, { ...a, containersL: 0, tubL: 0, source: [] }, { pets, target: 3 });
+  const wp = WT.plan({ id: 'level-20', place: 'home', grid: true, tap: false, shops: true, days: 3 }, items.filter(i => i.area === 'water' && !C.elsewhere(i, s)), bare, { ...a, containersL: 0, tubL: 0, source: [] }, { pets, target: 3 });
   const hold = Math.max(0, C.num(s.reserveDays) ?? 1) * C.peopleOf(s).water * bare.drinkL, gap = Math.max(0, 3 * wp.D + hold - wp.stock.sealed - wp.stock.filled);
   const wdays = Number.isFinite(wp.drinkDays) ? wp.drinkDays : 3;
   // Level 30: a 3-day power cut at home, with the taps doing whatever this home's taps do in a power cut. Shops are not counted on at all,
@@ -2129,39 +2189,73 @@ function levelChecks() {
   const short = l => (l && Number.isFinite(l.have) ? Math.max(0, 3 * l.perDay - l.have) : 0);
   const wl = line(water, 'water'), wL = short(wl), kl = line(food, 'kcal'), kK = short(kl), pw = line(power, 'power'), pWh = short(pw);
   const taps = water && water.info ? water.info.tap : null;
-  // Level 40: 3 days away from home with only what is in the bags. The bags carry a day of water; a filter or tablets cover the rest.
-  const bags = bagLocs(), noBag = 'Name a location for each bag first, under More, in Locations and categories.';
-  const r4 = C.evaluate({ id: 'level-40', name: '', place: 'away', days: 3, ration: 'household', tap: false, grid: false, shops: false, locations: bags.length ? bags : ['\u0000'], petsAlong: true }, items, bare, today(), typeLabel);
-  const n4 = id => r4.needs.find(n => n.id === id), w4 = n4('water'), f4 = n4('food'), p4 = n4('power'), a4 = n4('pets');
-  const carryL = Math.max(0, C.num((line(w4, 'water') || {}).short) || 0), kl4 = line(f4, 'kcal'), kK4 = short(kl4), pWh4 = short(line(p4, 'power'));
-  const light4 = items.some(i => i.area === 'power' && i.type === 'light' && bags.includes(i.location));
+  // Level 40: 3 days away from home. Each bag is measured on its own, against its share of the household, so whoever carries it can
+  // manage alone if the household is split up. A bag carries a day of water; a filter or tablets cover the rest.
+  const bags = bagLocs(), part = bags.length ? 1 / bags.length : 1;
+  const whose = bags.length < 2 ? 'everyone' : bags.length === 2 ? 'half of the household' : bags.length === 3 ? 'a third of the household' : `1 of ${bags.length} shares of the household`;
+  const away = { id: 'level-40', name: '', place: 'away', days: 3, ration: 'household', tap: false, grid: false, shops: false, petsAlong: true };
+  // The pets' food may be in any bag, so it is counted across all of them.
+  const r4 = C.evaluate({ ...away, locations: bags.length ? bags : ['\u0000'] }, items, bare, today(), typeLabel), a4 = r4.needs.find(n => n.id === 'pets');
+  const bagChecks = bags.flatMap(loc => {
+    const rb = C.evaluate({ ...away, locations: [loc], share: part }, items, bare, today(), typeLabel), nb = id => rb.needs.find(n => n.id === id), w4 = nb('water'), f4 = nb('food'), p4 = nb('power');
+    const carryL = Math.max(0, C.num((line(w4, 'water') || {}).short) || 0), kl4 = line(f4, 'kcal'), kK4 = short(kl4), pWh4 = short(line(p4, 'power'));
+    const light4 = items.some(i => i.area === 'power' && i.type === 'light' && i.location === loc), t = 'loc:' + loc, k = '@' + loc;
+    return [
+      { id: 'water' + k, topic: 'water', short: 'Water', t, loc, have: days(w4), of: 3, unit: 'days', add: carryL > 0.05 ? `+ ${n1(carryL)} L` : '+ a filter or tablets', hint: carryL > 0.05 ? `${Math.ceil(carryL / 1.5)} × 1.5 L bottles` : '',
+        label: `${loc}: one day of water, and a filter or tablets`, ok: days(w4) >= 3, share: days(w4) / 3, act: carryL > 0.05 ? 'bag:water' : 'bag:treatment',
+        step: carryL > 0.05 ? `Put ${n1(carryL)} L of drinking water in ${loc}, one day for ${whose}${pets ? ', pets included' : ''}: about ${Math.ceil(carryL / 1.5)} bottles of 1.5 L.`
+          : `Put a water filter or water tablets in ${loc}. They make water found on the way safe for the days after the first.` },
+      { id: 'food' + k, topic: 'food', short: 'Food', t, loc, have: days(f4), of: 3, unit: 'days', add: kl4 && kl4.days < 3 ? `+ ${n0(kK4)} kcal` : '+ protein', hint: kl4 && kl4.days < 3 ? 'ready to eat, light to carry' : 'canned fish, meat or beans',
+        label: `${loc}: food for 3 days`, ok: days(f4) >= 3, share: days(f4) / 3, act: 'bag:food',
+        step: kl4 && kl4.days < 3 ? `Food in ${loc} covers ${d(f4)} for ${whose}. Add ${n0(kK4)} kcal, ${fmtDays(kK4 / kl4.perDay)} more ${fmtDays(kK4 / kl4.perDay) === '1' ? 'day' : 'days'}, of food that can be eaten as it is and is light to carry.` : `${loc} holds enough calories, but not enough protein. Add canned fish, meat or beans.` },
+      { id: 'light' + k, topic: 'light', short: 'A light', t, loc, have: light4 ? 1 : 0, of: 1, add: '+ a torch or headlamp', label: `${loc}: a light`, ok: light4, share: 0, act: 'bag:light', step: `Put a torch or headlamp in ${loc}, with spare batteries if it takes them.` },
+      { id: 'power' + k, topic: 'power', short: 'Phone power', t, loc, have: days(p4), of: 3, unit: 'days', add: `+ ${n0(pWh4)} Wh`, hint: `${plural(Math.ceil(pWh4 / 31), 'power bank')} of 10,000 mAh`,
+        label: `${loc}: phone power for 3 days`, ok: days(p4) >= 3, share: days(p4) / 3, act: 'bag:power',
+        step: `Power in ${loc} covers ${d(p4)} for ${whose}. Add ${n0(pWh4)} Wh: about ${plural(Math.ceil(pWh4 / 31), 'power bank')} of 10,000 mAh.` },
+    ];
+  });
+  // A vehicle and a second place have a level of their own, and never hold the rank back: a household is not marked down for owning a car.
+  const facts = (s.situation || {}).at || {}, cars = locsOf('vehicle'), seconds = locsOf('safehouse'), kitTiles = GEAR.carKit();
+  const carChecks = cars.flatMap(loc => {
+    // What the household said about its vehicle counts for the vehicle when there is only one, until the vehicle is told otherwise.
+    const own = (facts[loc] || {}).tank, tank = own !== undefined ? (own === 'none' ? '' : own) : (cars.length === 1 && a.tank) || '', t = 'loc:' + loc, k = '@' + loc;
+    const there = items.filter(i => i.location === loc), lack = kitTiles.filter(x => !there.some(i => GEAR.ofTile(i, x))), got = kitTiles.length - lack.length;
+    const ev = cars.length === 1 && a.fuelType === 'ev';      // the household's one vehicle is electric: it is charge that is kept above half
+    return [
+      { id: 'fuel' + k, topic: 'fuel', short: ev ? 'Charge kept above half' : 'Fuel kept above half', t, loc, opt: true, have: tank === 'half' ? 1 : 0, of: 1, add: tank === 'half' ? '' : ev ? 'Recharge at half' : 'Refill at half', label: ev ? `${loc}: kept above half a charge` : `${loc}: kept above half a tank`, ok: tank === 'half', share: tank === 'varies' ? 0.5 : 0, act: 'thing',
+        ask: 'tank', value: tank ? [tank] : [], step: tank ? 'Refill at half, not at empty, and say so here once it is a habit.' : 'Say how full you usually keep it.' },
+      { id: 'carkit' + k, topic: 'carkit', short: 'Kit in the car', t, loc, opt: true, have: got, of: kitTiles.length, add: lack.length ? `+ ${lack[0].label.toLowerCase()}` : '', hint: lack.length > 1 ? `and ${lack.length - 1} more` : '',
+        label: `${loc}: a kit in the car`, ok: !lack.length, share: got / kitTiles.length, act: 'thing', tiles: 'carkit', step: `Still to add: ${lack.map(x => x.label.toLowerCase()).join(', ')}.` },
+    ];
+  });
+  const secondChecks = seconds.flatMap(loc => {
+    const mine = (facts[loc] || {}).reach, reach = [].concat(mine !== undefined ? mine : (seconds.length === 1 && a.reach) || []), t = 'loc:' + loc, k = '@' + loc;
+    // The same yardstick as water at home: 3 days of drinking for everyone, counted from what is logged at the place.
+    const litres = C.totals(items.filter(i => i.location === loc)).water, wd = wp.D > 0 ? Math.min(3, litres / wp.D) : 3, gapL = Math.max(0, 3 * wp.D - litres);
+    return [
+      { id: 'reach' + k, topic: 'reach', short: 'A way to get there', t, loc, opt: true, have: reach.length ? 1 : 0, of: 1, label: `${loc}: a way to get there`, ok: reach.length > 0, share: 0, act: 'thing', ask: 'reach', value: reach, step: 'Say how you would get there.' },
+      { id: 'stock' + k, topic: 'stock', short: 'Water kept there', t, loc, opt: true, have: wd, of: 3, unit: 'days', add: `+ ${n1(gapL)} L`, hint: `${Math.ceil(gapL / 1.5)} × 1.5 L bottles, sealed`, label: `${loc}: drinking water for 3 days`, ok: wd >= 3, share: wd / 3, act: 'bag:water',
+        step: `Keep ${n1(gapL)} L of sealed drinking water at ${loc}: about ${Math.ceil(gapL / 1.5)} bottles of 1.5 L. Log it with ${loc} as its location.` },
+    ];
+  });
   const docs = [].concat(a.docs || []), docsOk = docs.some(x => x === 'paper' || x === 'digital'), cashOk = !!a.cash && a.cash !== 'none';
   const own = (s.situation || {}).other || {};      // a place to go, or a way to get there, given in the household's own words counts
-  const placeOk = [].concat(a.elsewhere || []).some(x => x !== 'none') || !!own.elsewhere, reachOk = [].concat(a.reach || []).length > 0 || !!own.reach;
+  const placeOk = [].concat(a.elsewhere || []).some(x => x !== 'none') || !!own.elsewhere || seconds.length > 0, reachOk = [].concat(a.reach || []).length > 0 || !!own.reach;
   const trigOk = a.trigger === 'yes' || a.trigger === 'rough', rallyOk = a.rally === 'yes';
   return {
     40: [
-      { id: 'bags', t: 'bags', have: a.bagEach === 'yes' ? 1 : a.bagEach === 'one' ? 0.5 : 0, of: 1, label: 'A grab bag for each adult', ok: a.bagEach === 'yes', share: a.bagEach === 'one' ? 0.5 : 0, act: 'chapter:40:c40-bags',
+      { id: 'bags', t: 'you', have: a.bagEach === 'yes' ? 1 : a.bagEach === 'one' ? 0.5 : 0, of: 1, label: 'A grab bag for each adult', ok: a.bagEach === 'yes', share: a.bagEach === 'one' ? 0.5 : 0, act: 'chapter:40:c40-bags',
         step: a.bagEach === 'one' ? 'You share one bag. Set up a second, so each adult carries their own.' : a.bagEach === 'no' ? 'Set up a bag for each adult. A backpack you already own will do.' : 'Say whether each adult has a grab bag.' },
-      { id: 'water', t: 'bags', have: days(w4), of: 3, unit: 'days', add: !bags.length ? '' : carryL > 0.05 ? `+ ${n1(carryL)} L` : '+ a filter or tablets', hint: bags.length && carryL > 0.05 ? `${Math.ceil(carryL / 1.5)} × 1.5 L bottles` : '',
-        label: 'Water in the bags: one day carried, and a filter or tablets', ok: days(w4) >= 3, share: days(w4) / 3, act: carryL > 0.05 ? 'bag:water' : 'bag:treatment',
-        step: !bags.length ? noBag : carryL > 0.05 ? `Put ${n1(carryL)} L of drinking water in the bags, one day for everyone${pets ? ', pets included' : ''}: about ${Math.ceil(carryL / 1.5)} bottles of 1.5 L.`
-          : 'Put a water filter or water tablets in the bags. They make water found on the way safe for the days after the first.' },
-      { id: 'food', t: 'bags', have: days(f4), of: 3, unit: 'days', add: !bags.length ? '' : kl4 && kl4.days < 3 ? `+ ${n0(kK4)} kcal` : '+ protein', hint: !bags.length ? '' : kl4 && kl4.days < 3 ? 'ready to eat, light to carry' : 'canned fish, meat or beans',
-        label: 'Food in the bags for 3 days', ok: days(f4) >= 3, share: days(f4) / 3, act: 'bag:food',
-        step: !bags.length ? noBag : kl4 && kl4.days < 3 ? `Food in the bags covers ${d(f4)}. Add ${n0(kK4)} kcal, ${fmtDays(kK4 / kl4.perDay)} more ${fmtDays(kK4 / kl4.perDay) === '1' ? 'day' : 'days'}, of food that can be eaten as it is and is light to carry.` : 'The bags hold enough calories, but not enough protein. Add canned fish, meat or beans.' },
-      { id: 'light', t: 'bags', have: light4 ? 1 : 0, of: 1, add: bags.length ? '+ a torch or headlamp' : '', label: 'A light in the bags', ok: light4, share: 0, act: 'bag:light', step: !bags.length ? noBag : 'Put a torch or headlamp in a bag, with spare batteries if it takes them.' },
-      { id: 'power', t: 'bags', have: days(p4), of: 3, unit: 'days', add: bags.length ? `+ ${n0(pWh4)} Wh` : '', hint: bags.length ? `${plural(Math.ceil(pWh4 / 31), 'power bank')} of 10,000 mAh` : '',
-        label: 'Phone power in the bags for 3 days', ok: days(p4) >= 3, share: days(p4) / 3, act: 'bag:power',
-        step: !bags.length ? noBag : `Power in the bags covers ${d(p4)}. Add ${n0(pWh4)} Wh: about ${plural(Math.ceil(pWh4 / 31), 'power bank')} of 10,000 mAh.` },
+      ...(bags.length ? bagChecks : [{ id: 'nobag', t: 'you', have: 0, of: 1, label: 'Your grab bags are listed as places', ok: false, share: 0, act: 'places', step: 'Add each grab bag as a place, so the app can measure what is in it.' }]),
       { id: 'papers', t: 'you', have: (docsOk ? 1 : 0) + (cashOk ? 1 : 0), of: 2, label: 'Copies of your documents, and some cash', ok: docsOk && cashOk, share: ((docsOk ? 1 : 0) + (cashOk ? 1 : 0)) / 2, act: 'chapter:40:c40-papers',
         step: !docs.length ? 'Say whether you have copies of your key documents.' : !docsOk ? 'Photograph your key documents, and print a set for a bag.' : !a.cash ? 'Say how much cash you keep at home.' : 'Keep some cash at home in small notes: enough for a few days.' },
       { id: 'place', t: 'you', have: (placeOk ? 1 : 0) + (reachOk ? 1 : 0), of: 2, label: 'A place to go, and a way to get there', ok: placeOk && reachOk, share: placeOk ? 0.5 : 0, act: 'chapter:40:c40-place',
         step: !placeOk ? 'Agree a place to go with family or friends outside your area.' : 'Say how you would get there.' },
       { id: 'plan', t: 'you', have: (trigOk ? 1 : 0) + (rallyOk ? 1 : 0), of: 2, label: 'A trigger for leaving, and a place to meet', ok: trigOk && rallyOk, share: ((trigOk ? 1 : 0) + (rallyOk ? 1 : 0)) / 2, act: 'chapter:40:c40-plan',
         step: !trigOk ? 'Agree what would make you leave.' : 'Agree a place to meet if you are apart.' },
-      ...(pets ? [{ id: 'pets', t: 'bags', have: (a.carriers === 'yes' ? 1 : 0) + days(a4) / 3, of: 2, label: 'Your pets can come too', ok: a.carriers === 'yes' && days(a4) >= 3, share: ((a.carriers === 'yes' ? 1 : 0) + days(a4) / 3) / 2, act: a.carriers === 'yes' ? 'bag:pets' : 'chapter:40:c40-pets',
-        step: a.carriers !== 'yes' ? (a.carriers ? 'Get a carrier or a lead for each pet.' : 'Say whether each pet has a carrier or a lead.') : !bags.length ? noBag : `Pet food in the bags covers ${d(a4)}. Add the rest, and log it there.` }] : []),
+      ...(pets ? [{ id: 'pets', t: 'pets', loc: bags[0] || '', have: (a.carriers === 'yes' ? 1 : 0) + days(a4) / 3, of: 2, label: 'Your pets can come too', ok: a.carriers === 'yes' && days(a4) >= 3, share: ((a.carriers === 'yes' ? 1 : 0) + days(a4) / 3) / 2, act: a.carriers === 'yes' ? 'bag:pets' : 'chapter:40:c40-pets',
+        step: a.carriers !== 'yes' ? (a.carriers ? 'Get a carrier or a lead for each pet.' : 'Say whether each pet has a carrier or a lead.') : !bags.length ? 'Add a grab bag as a place first.' : `Pet food in the bags covers ${d(a4)}. Add the rest to any bag, and log it there.` }] : []),
+      ...carChecks, ...secondChecks,
     ],
     10: [{ id: 'run', t: 'you', have: js.done, of: js.steps.length, unit: 'steps', add: `${plural(js.steps.length - js.done, 'step')} left`, hint: js.done ? '' : 'about 5 minutes', label: 'The first run is finished', ok: js.finished, share: js.steps.length ? js.done / js.steps.length : 0, act: 'journey',
       step: js.done ? `Finish setting up your household: ${js.done} of ${js.steps.length} steps done.` : 'Set up your household. It takes about 5 minutes.' }],
@@ -2186,7 +2280,9 @@ function levelChecks() {
 const levelNow = () => LVL.assess(levelChecks());
 
 /** A mission for one check of a level: its key, the level, the check, and the briefing that goes with it. */
-const missionOf = (n, c) => { const key = n + ':' + c.id; return { key, n, c, b: LVL.BRIEF[key] || { title: c.label, go: 'Do it', why: '', how: ['{step}'], proof: c.label } }; };
+const missionOf = (n, c) => { const key = n + ':' + c.id; return { key, n, c, b: LVL.BRIEF[n + ':' + (c.topic || c.id)] || { title: c.label, go: 'Do it', why: '', how: ['{step}'], proof: c.label } }; };
+/** The check a mission key stands for, at whatever level it sits. */
+const checkOf = key => { const k = String(key || ''), i = k.indexOf(':'); return i < 0 ? null : (levelChecks()[Number(k.slice(0, i))] || []).find(c => c.id === k.slice(i + 1)) || null; };
 /** The missions of the level being worked on: one for each of its checks, open ones first. */
 function missions() {
   const v = levelNow();
@@ -2198,9 +2294,11 @@ function missions() {
  * while a job it cannot do today (buying water, say) waits. off: skipped by the household, until that date.
  */
 function missionsAll() {
-  const v = levelNow(), all = levelChecks(), off = (S.settings.todo && S.settings.todo.off) || {}, t = today(), out = [];
-  if (!v.next) return out;
-  for (let n = v.next.n; all[n] && all[n].length; n += 10) for (const c of all[n]) { const m = missionOf(n, c), k = 'mission:' + m.key; m.off = TD.isOn(off, k, t) ? '' : off[k]; out.push(m); }
+  const v = levelNow(), all = levelChecks(), off = (S.settings.todo && S.settings.todo.off) || {}, t = today(), out = [], from = v.next ? v.next.n : 110;
+  const push = (n, c) => { const m = missionOf(n, c), k = 'mission:' + m.key; m.off = TD.isOn(off, k, t) ? '' : off[k]; out.push(m); };
+  for (let n = from; all[n] && all[n].length; n += 10) for (const c of all[n]) push(n, c);
+  // A place that never holds the rank back keeps its missions whatever the rank: a level already passed may still have a car to get ready.
+  for (const L of LVL.LEVELS) if (L.n < from) for (const c of all[L.n] || []) if (c.opt && !c.ok) push(L.n, c);
   return out;
 }
 /** The open missions, in order. A need is asked for once, by the earliest level that needs it: the home's water at level 30 waits behind the same water at level 20. */
@@ -2212,17 +2310,25 @@ function openMissions() {
 function activeMission() { const open = openMissions(); return open.find(x => !x.off) || open[0] || null; }
 
 /**
- * What the household calls its home: the name of the one location it has marked as Home under Your places, and plainly Home otherwise.
+ * What the household calls its home: the name of its one location that is at home, and plainly Home otherwise.
  * The home's level counts everything kept at home, so a home with several storage places is not named after one of them.
  */
 function homeName() {
-  const s = S.settings, k = (s.situation || {}).kinds || {}, homes = s.locations.filter(l => k[l] === 'home');
+  const homes = atHomeLocs();
   return homes.length === 1 ? homes[0] : 'Home';
 }
+/** A thing is the people, the home, or one of the household's places: 'loc:' and the name of the location. */
+const locOfThing = t => (String(t || '').startsWith('loc:') ? String(t).slice(4) : '');
+const thingKind = t => (locOfThing(t) ? kindOf(locOfThing(t)) || 'other' : t);
 /** The name of the thing a check belongs to, as the household calls it. */
-const thingName = t => (t === 'home' ? homeName() : (LVL.THINGS.find(x => x.id === t) || { name: '' }).name);
-/** Each thing's own level, with this household's name on its home. */
-const thingsNow = () => LVL.things(levelChecks()).map(T => ({ ...T, name: thingName(T.id) }));
+const thingName = t => locOfThing(t) || (t === 'home' ? homeName() : (LVL.THINGS.find(x => x.id === t) || { name: '' }).name);
+/** The things this household has: the people, the home, then each bag, each vehicle and each second place it has listed. */
+function thingList() {
+  return [...LVL.THINGS.map(T => ({ ...T, name: thingName(T.id) })),
+    ...PLACE_KINDS.flatMap(kind => locsOf(kind).map(l => ({ id: 'loc:' + l, kind, name: l, what: LVL.KIND_WHAT[kind] })))];
+}
+/** Each thing's own level. */
+const thingsNow = () => LVL.things(levelChecks(), thingList());
 
 /** How long water, food and power would last at home if taps, power and shops all stopped today, at the Bare minimum. */
 function stopDays() {
@@ -2293,9 +2399,9 @@ function levelCard() {
       <b>${esc(cl.title)}</b><span class="dots">${Array.from({ length: cl.total }, (_, i) => `<i class="${i < cl.total - cl.left ? 'on' : ''}"></i>`).join('')}</span></span><i aria-hidden="true">›</i></button>`;
   if (m) {
     const first = v.next ? ms.filter(x => !x.c.ok).map(x => x.b.title).join(', ') : '';
-    const note = m.off ? 'All skipped for now. This is still first.' : v.next && m.n > v.next.n ? `Counts toward ${LVL.rankOf(m.n).name}. First: ${first}.` : '';
-    h += `<div class="mission"><i class="hud h1"></i><i class="hud h2"></i><i class="hud h3"></i><i class="hud h4"></i>
-      <div class="mi-top"><span class="mono sig"><i class="pulse"></i>Active mission</span><span class="mono">${esc(missionFor(m))}</span></div>
+    const note = m.off ? 'All skipped for now. This is still first.' : m.c.opt ? 'A side mission. Your rank does not wait for it.' : v.next && m.n > v.next.n ? `Counts toward ${LVL.rankOf(m.n).name}. First: ${first}.` : '';
+    h += `<div class="mission${m.c.opt ? ' side' : ''}"><i class="hud h1"></i><i class="hud h2"></i><i class="hud h3"></i><i class="hud h4"></i>
+      <div class="mi-top"><span class="mono sig"><i class="pulse"></i>${m.c.opt ? 'Side mission' : 'Active mission'}</span><span class="mono">${esc(missionFor(m))}</span></div>
       <div class="mi-head"><span class="mi-ico">${missionIcon(m.c)}</span><h2>${esc(m.b.title)}</h2></div>
       ${meter(m.c)}
       ${m.c.add ? `<p class="mi-add"><b>${esc(m.c.add)}</b>${m.c.hint ? `<span>${esc(m.c.hint)}</span>` : ''}</p>` : `<p class="mi-step">${esc(m.c.step)}</p>`}
@@ -2310,7 +2416,8 @@ function levelCard() {
   const th = thingsNow();
   if (th.length) h += `<div class="things"><div class="reads-top mono">Your levels</div><div class="thing-row">${th.map((T, i) => `<button class="thing${T.next ? '' : ' full'}" data-act="thing" data-v="${T.id}" aria-label="${esc(T.name)}: level ${T.level}. ${T.next ? `Next: ${esc(T.next.name)}, ${T.next.done} of ${T.next.checks.length} done.` : 'Everything the app can check here is done.'}">
       <span class="th-top"><span class="th-ico">${thingIcon(T.id)}</span><b>${T.level}</b></span><span class="th-name">${esc(T.name)}</span>
-      <span class="bar"><i style="width:${Math.round(T.share * 100)}%;animation-delay:${1 + i * 0.12}s"></i></span></button>`).join('')}</div></div>`;
+      <span class="bar"><i style="width:${Math.round(T.share * 100)}%;animation-delay:${1 + i * 0.12}s"></i></span></button>`).join('')}
+      <button class="thing add" data-act="places" aria-label="Places: add a bag, a vehicle or a second place, or say what each location is."><span class="th-top"><span class="th-ico">${svg(ICON.plus)}</span></span><span class="th-name">Places</span></button></div></div>`;
   h += `<button class="rungs" data-act="ladder" aria-label="Open the ladder of ranks"><span class="rungs-top"><span class="mono">Ranks</span></span>
       <span class="rung-row">${LVL.LEVELS.map(L => `<span class="rung${L.n <= v.passed ? ' done' : v.next && L.n === v.next.n ? ' now' : ''}"><i></i><small>${L.n / 10}</small></span>`).join('')}</span></button>`;
   return h + '</section>';
@@ -2318,14 +2425,16 @@ function levelCard() {
 
 /** Does what a level check asks for: opens the right screen. */
 function goAct(go, key) {
-  const [act, arg, extra] = String(go || '').split(':');
-  if (act === 'journey') openJourney(arg || undefined, { mission: key });
+  const [act, arg, extra] = String(go || '').split(':'), c = checkOf(key);
+  if (act === 'thing') openThing(c ? c.t : arg);
+  else if (act === 'places') openPlaces();
+  else if (act === 'journey') openJourney(arg || undefined, { mission: key });
   else if (act === 'add-water') openJourney('water', { mission: key });
   else if (act === 'add-food') openSweep();
   else if (act === 'chapter') openJourney(extra || undefined, { chapter: Number(arg), mission: key });
   else if (act === 'bag') {
-    // Something for the bags: the form keeps a bag as the location, whatever the app would otherwise suggest for the item.
-    const at = { loc: bagLocs()[0] || '' };
+    // Something for one place, a bag or a second place: the form keeps that place as the location, whatever the app would otherwise suggest.
+    const at = { loc: (c && c.loc) || bagLocs()[0] || '' };
     if (arg === 'treatment') openItem(null, { area: 'water', type: 'treatment' }, undefined, at);
     else if (arg === 'light') openItem(null, { area: 'power', type: 'light', name: 'Torch' }, undefined, at);
     else openItem(null, null, arg, at);
@@ -2368,7 +2477,7 @@ function openMission(key) {
       <h2 class="msn-title">${esc(b.title)}</h2>${b.why ? `<p class="msn-why">${esc(b.why)}</p>` : ''}
       <span class="mono">Steps</span><ol class="msn-steps">${b.how.map((s, i) => `<li><b>${String(i + 1).padStart(2, '0')}</b><span>${esc(s === '{step}' ? m.c.step : s)}</span></li>`).join('')}</ol>
       <div class="msn-row"><span class="mono">Proof</span><span>${esc(b.proof)}</span></div>
-      <div class="msn-row"><span class="mono">Earns</span><span>${m.c.ok ? 'Done.' : `One step closer to rank ${up.tag}, ${esc(up.name)}${rung ? `, and to level ${rung.n} for ${esc(thingName(m.c.t))}` : ''}.`}</span></div>
+      <div class="msn-row"><span class="mono">Earns</span><span>${m.c.ok ? 'Done.' : m.c.opt ? `One step closer to level ${rung ? rung.n : 1} for ${esc(thingName(m.c.t))}. Your rank does not wait for it.` : `One step closer to rank ${up.tag}, ${esc(up.name)}${rung ? `, and to level ${rung.n} for ${esc(thingName(m.c.t))}` : ''}.`}</span></div>
       ${m.off && !m.c.ok ? `<div class="msn-row"><span class="mono">Skipped</span><span>Until ${fdate(m.off)}. Your rank still waits for it.</span></div>` : ''}
       ${m.c.ok ? '' : `<div class="dlg-foot">${canSkip(m.key) ? '<button class="btn small" type="button" data-x="skip">Skip<br>for now</button>' : ''}<button class="btn primary grow" type="button" data-x="go">${esc(b.go)}</button></div>`}</div>`;
     dlg.onclick = async e => {
@@ -2379,31 +2488,117 @@ function openMission(key) {
   });
 }
 
-/** The whole ladder, with the checks of the level being worked on. */
-/** One thing's own ladder: its rungs in order, each with the checks the master ladder asks of it, and for the bags what is in each. */
+/** What a place can be asked about itself. The words are the questionnaire's own. */
+const FACT_OPTS = { tank: { multi: false, opts: [['half', 'Above half'], ['varies', 'It varies'], ['low', 'Often low']] }, reach: { multi: true, opts: [['car', 'Car'], ['foot', 'On foot'], ['public', 'Public transport']] } };
+async function setFact(loc, key, v, shown) {
+  const s = S.settings, sit = s.situation = Object.assign({ answers: {}, notes: {}, kinds: {}, other: {} }, s.situation || {});
+  const at = sit.at = Object.assign({}, sit.at), mine = at[loc] = Object.assign({}, at[loc]), f = FACT_OPTS[key];
+  if (!f || !f.opts.some(o => o[0] === v)) return false;
+  // shown: what the sheet showed as chosen. It may be the household's one answer carried over to its only vehicle or second place.
+  const cur = (shown || []).filter(x => f.opts.some(o => o[0] === x));
+  if (f.multi) mine[key] = cur.includes(v) ? cur.filter(x => x !== v) : cur.concat(v);
+  else mine[key] = cur[0] === v ? 'none' : v;       // 'none': asked and taken back, so the carried-over answer does not return
+  return guard(saveSettings);
+}
+/** What is kept at a place, as numbers with a picture each. */
+function placeReads(loc) {
+  const its = live().filter(i => i.location === loc), t = C.totals(its), lights = its.filter(i => i.area === 'power' && i.type === 'light').length, gear = its.filter(GEAR.isGear).length;
+  const cell = (icon, n, unit, said) => `<span class="pr${n ? '' : ' none'}" role="img" aria-label="${said}">${icon}<b>${n ? esc(n) : '–'}</b><small>${unit}</small></span>`;
+  return `<div class="preads">${cell(areaIcon('water'), t.water > 0 ? n1(t.water) : '', 'L', `${n1(t.water)} litres of water`)}${cell(areaIcon('food'), t.kcal > 0 ? n0(t.kcal) : '', 'kcal', `${n0(t.kcal)} kcal of food`)}${cell(svg(ICON.light), lights ? String(lights) : '', lights === 1 ? 'light' : 'lights', plural(lights, 'light'))}${cell(areaIcon('power'), t.power > 0 ? n0(t.power) : '', 'Wh', `${n0(t.power)} Wh of stored power`)}${cell(areaIcon('kit'), gear ? String(gear) : '', 'gear', `${plural(gear, 'piece')} of gear`)}</div>`;
+}
+/** One thing's own ladder: its rungs in order, each with the checks the master ladder asks of it. A place also shows what is kept in it. */
 function openThing(id) {
-  const T = thingsNow().find(x => x.id === id);
-  if (!T) return;
+  if (!thingsNow().some(x => x.id === id)) return;
   openDlg(() => {
-    const bagRow = loc => { const its = live().filter(i => i.location === loc), t = C.totals(its), lights = its.filter(i => i.area === 'power' && i.type === 'light').length;
-      const parts = [t.water > 0 ? `${n1(t.water)} L of water` : '', t.treat > 0 ? `a filter or tablets for ${n0(t.treat)} L` : '', t.kcal > 0 ? `${n0(t.kcal)} kcal` : '', lights ? plural(lights, 'light') : '', t.power > 0 ? `${n0(t.power)} Wh` : ''].filter(Boolean);
-      return `<div class="bagrow"><span class="mono">${esc(loc)}</span><span>${parts.length ? esc(parts.join(' · ')) : 'Nothing logged in it yet.'}</span></div>`; };
-    const bags = T.id === 'bags' ? bagLocs() : [];
-    dlg.innerHTML = `<div class="dlg"><div class="dlg-head"><h2>${esc(T.name)}: level ${T.level}</h2><button class="btn small" type="button" data-x="close">Close</button></div>
-      <p class="note">${esc(T.what)} Its level climbs in order, from the same checks as your rank, so nothing is counted twice.</p>
-      ${T.id === 'bags' ? (bags.length ? `<span class="mono">What is in each bag</span>${bags.map(bagRow).join('')}<p class="note">The bags are measured together. Only what is logged in them counts.</p>`
-        : '<p class="note">No location is set as a bag yet. Add one under More, in Locations and categories.</p>') : ''}
-      <ol class="ladder">${T.rungs.map(r => { const st = r.n <= T.level ? 'done' : T.next && r.n === T.next.n ? 'now' : 'later';
-        return `<li class="lv-${st}"><span class="lv-n">${r.n}</span><div><b>${esc(r.name)}</b><span class="note">${esc(r.can)}</span>
-          <span class="mono lv-count">${r.done} of ${r.checks.length} done · counts for ${esc(LVL.rankOf(r.from).name)}</span>
-          <ul class="checks">${r.checks.map(c => `<li class="${c.ok ? 'ok' : 'no'}"><b>${c.ok ? '✓' : '○'}</b><span>${esc(c.label)}${c.ok ? '' : `<small>${esc(c.step)}</small>`}</span>${c.ok || !c.act ? '' : `<button class="btn small" type="button" data-go="${esc(c.act)}" data-k="${r.from}:${esc(c.id)}">Do it</button>`}</li>`).join('')}</ul></div></li>`; }).join('')}</ol>
-      <div class="dlg-foot"><button class="btn grow" type="button" data-x="ladder">The whole ladder</button></div></div>`;
-    dlg.onclick = e => {
-      const go = e.target.closest('[data-go]');
+    let busy = false;
+    const paint = () => {
+      const T = thingsNow().find(x => x.id === id);
+      if (!T) return dlg.close();
+      const loc = locOfThing(T.id), bags = bagLocs(), kit = GEAR.carKit(), there = loc ? live().filter(i => i.location === loc) : [];
+      const short = (c, from) => c.short || (LVL.BRIEF[from + ':' + (c.topic || c.id)] || {}).title || c.label;
+      const asked = (c, from) => { const f = FACT_OPTS[c.ask], cur = [].concat(c.value || []);
+        return `<div class="chipwrap" role="group" aria-label="${esc(short(c, from))}">${f.opts.map(o => `<button class="chip" type="button" data-fact="${c.ask}" data-v="${o[0]}" data-cur="${esc(cur.join(','))}" aria-pressed="${cur.includes(o[0])}">${esc(o[1])}</button>`).join('')}</div>`; };
+      const tiles = () => `<div class="jtiles kt" role="group" aria-label="What the car carries">${kit.map(t => { const it = there.find(i => GEAR.ofTile(i, t));
+        return `<button class="jtile" type="button" data-kit="${t.key}"${it ? ` data-id="${it.id}"` : ''} aria-pressed="${!!it}" aria-label="${esc(t.label)}: ${it ? 'in the car. Open it.' : 'not listed. Tap to add it.'}">${svg(t.icon)}<span>${esc(t.label)}</span></button>`; }).join('')}</div>`;
+      // A check is a picture, a name and how far along it is. What to do about it is one tap away, and the reasons are in the mission.
+      const row = (c, from) => `<li class="tc ${c.ok ? 'ok' : 'no'}"><span class="tc-ico">${missionIcon(c)}</span><div class="tc-main"><span class="tc-h"><b>${esc(short(c, from))}</b>${c.unit ? `<span class="mono">${fmtDays(Math.min(c.of, c.have))} / ${c.of} ${c.unit}</span>` : ''}</span>
+          ${c.unit ? `<span class="segs" aria-hidden="true">${Array.from({ length: c.of }, (_, n) => `<i style="--f:${Math.max(0, Math.min(1, c.have - n)).toFixed(2)}"></i>`).join('')}</span>` : ''}
+          ${c.ask ? asked(c, from) : c.tiles ? tiles() : c.ok ? '' : c.add ? `<span class="tc-add"><b>${esc(c.add)}</b>${c.hint ? ` ${esc(c.hint)}` : ''}</span>` : `<small>${esc(c.step)}</small>`}</div>
+          ${c.ok ? '<span class="tc-done" role="img" aria-label="Done">✓</span>' : c.ask || c.tiles || !c.act ? '' : `<button class="btn small" type="button" data-go="${esc(c.act)}" data-k="${from}:${esc(c.id)}" aria-label="${esc(short(c, from))}: do it">Do it</button>`}</li>`;
+      const share = T.kind === 'bag' && bags.length > 1 ? `<div class="pshare" role="img" aria-label="Carries for 1 of ${bags.length} shares of the household"><span class="mono">Carries for</span><span class="pips">${bags.map(b => `<i class="${b === loc ? 'on' : ''}"></i>`).join('')}</span><span class="mono">1 of ${bags.length}</span></div>` : '';
+      dlg.innerHTML = `<div class="dlg thg"><div class="dlg-head"><span class="thg-h"><span class="th-ico">${thingIcon(T.id)}</span><h2>${esc(T.name)}</h2></span><button class="btn small" type="button" data-x="close">Close</button></div>
+        <div class="thg-lv" role="img" aria-label="Level ${T.level}${T.opt ? ', a side level: it never holds your rank back' : ''}"><b>${T.level}</b><span class="mono">Level${T.opt ? ' · side' : ''}</span><span class="bar"><i style="width:${Math.round(T.share * 100)}%"></i></span></div>
+        ${loc ? placeReads(loc) : ''}${share}
+        <ol class="trungs">${T.rungs.map(r => { const st = r.n <= T.level ? 'done' : T.next && r.n === T.next.n ? 'now' : 'later';
+          return `<li class="trung lv-${st}"><div class="tr-h"><span class="lv-n">${r.n}</span><b>${esc(r.name)}</b><span class="mono lv-count">${r.done} of ${r.checks.length} done${r.checks.every(c => c.opt) ? '' : ` · counts for ${esc(LVL.rankOf(r.from).name)}`}</span></div>
+            <ul class="tchecks">${r.checks.map(c => row(c, r.from)).join('')}</ul></li>`; }).join('')}</ol>
+        ${loc && there.length ? `<details class="why"><summary class="mono">What is in it · ${there.length}</summary><ul class="rows">${there.map(rowHTML).join('')}</ul></details>` : ''}
+        <details class="why"><summary class="mono">What this level means</summary><p class="note">${esc(T.what)} Its level climbs in order, from the same checks as your rank, so nothing is counted twice.${T.opt ? ' It never holds your rank back.' : ''}${T.kind === 'bag' && bags.length > 1 ? ` Each bag is measured on its own, for 1 of ${bags.length} shares of the household, so whoever carries it can manage alone.` : ''}${T.kind === 'vehicle' ? ' The kit is from Ready.gov’s list for the car, without the pieces for snow and ice.' : ''}</p></details>
+        <div class="dlg-foot"><button class="btn grow" type="button" data-x="ladder">Ranks</button></div></div>`;
+    };
+    paint();
+    dlg.onclick = async e => {
+      const go = e.target.closest('[data-go]'), fact = e.target.closest('[data-fact]'), kt = e.target.closest('[data-kit]'), loc = locOfThing(id);
       if (e.target.closest('[data-x="close"]')) return dlg.close();
       if (e.target.closest('[data-x="ladder"]')) { dlg.close(); return openLevels(); }
+      const it = e.target.closest('.rows [data-act]');      // an item in the list of what is kept there
+      if (it) { dlg.close(); return it.dataset.act === 'use' ? openUse(it.dataset.id) : openItem(it.dataset.id); }
+      if (busy) return;
+      if (fact) { busy = true; await setFact(loc, fact.dataset.fact, fact.dataset.v, fact.dataset.cur ? fact.dataset.cur.split(',') : []); busy = false; refresh(); return paint(); }
+      if (kt) {
+        if (kt.dataset.id) { dlg.close(); return openItem(kt.dataset.id); }
+        const t = GEAR.carKit().find(x => x.key === kt.dataset.kit);
+        if (!t) return;
+        busy = true; await guard(() => commit(blankItem(Object.assign({ model: '', tested: null, location: loc }, t.set)), 'ADD', 1)); busy = false;
+        refresh(); return paint();
+      }
       if (!go) return;
       dlg.close(); goAct(go.dataset.go, go.dataset.k);
+    };
+  });
+}
+
+/** The kinds a place can be given here. Storage away from home is a second place; a cupboard or a store room is part of the home. */
+const PLACE_TILES = [['home', 'At home'], ['bag', 'Grab bag'], ['vehicle', 'Vehicle'], ['safehouse', 'Second place']];
+const tileKind = loc => { const k = kindOf(loc); return PLACE_TILES.some(t => t[0] === k) ? k : 'home'; };
+/** Your places: what each location is, and a way to add one. What a place is decides what it is measured against. */
+function openPlaces() {
+  openDlg(() => {
+    let open = '', kind = '', busy = false;
+    const tiles = (cur, attr) => `<div class="ktiles" role="group" aria-label="What it is">${PLACE_TILES.map(([k, label]) => `<button class="ktile" type="button" ${attr}="${k}" aria-pressed="${cur === k}">${svg(ICON[k])}<span>${label}</span></button>`).join('')}</div>`;
+    const paint = keep => {
+      const s = S.settings, th = thingsNow(), all = live(), name = keep !== undefined ? keep : '';
+      dlg.innerHTML = `<div class="dlg plc"><div class="dlg-head"><h2>Places</h2><button class="btn small" type="button" data-x="close">Close</button></div>
+        <p class="note">Tap a place to say what it is. Each bag, vehicle and second place gets its own level.</p>
+        <ul class="places">${s.locations.map((l, i) => { const k = tileKind(l), T = th.find(x => x.id === 'loc:' + l), n = all.filter(it => it.location === l).length;
+          return `<li class="place${open === l ? ' open' : ''}"><button class="pl-row" type="button" data-loc="${i}" aria-expanded="${open === l}" aria-label="${esc(l)}: ${esc(KIND_NAME[k])}, ${plural(n, 'item')}${T ? `, level ${T.level}` : ''}. Change what it is.">
+              <span class="th-ico">${svg(ICON[k])}</span><span class="pl-name"><b>${esc(l)}</b><small class="mono">${esc(PLACE_TILES.find(t => t[0] === k)[1])}</small></span>
+              <span class="pl-n"><b>${n}</b><small class="mono">${n === 1 ? 'item' : 'items'}</small></span>${T ? `<span class="pl-lv"><b>${T.level}</b><small class="mono">level</small></span>` : '<span class="pl-lv"></span>'}</button>
+            ${open === l ? `<div class="pl-edit">${tiles(k, 'data-kind')}${T ? `<button class="btn small" type="button" data-thing="${esc(T.id)}">Open its level</button>` : ''}</div>` : ''}</li>`; }).join('')}</ul>
+        <div class="pl-add"><span class="mono">Add a place</span>${tiles(kind, 'data-new')}
+          <div class="jadd"><input id="pl-name" maxlength="40" placeholder="Its name, for example Bag 3" aria-label="Name of the new place" value="${esc(name)}"><button class="btn primary" type="button" data-x="add">Add</button></div></div>
+        <p class="note">Rename or remove a place under More, in Locations and categories.</p></div>`;
+    };
+    paint();
+    dlg.onclick = async e => {
+      const row = e.target.closest('[data-loc]'), kd = e.target.closest('[data-kind]'), nw = e.target.closest('[data-new]'), th = e.target.closest('[data-thing]'), s = S.settings;
+      const typed = () => ($('#pl-name', dlg) || { value: '' }).value;
+      if (e.target.closest('[data-x="close"]')) return dlg.close();
+      if (th) { dlg.close(); return openThing(th.dataset.thing); }
+      if (busy) return;
+      if (row) { const l = s.locations[Number(row.dataset.loc)]; open = open === l ? '' : l; return paint(typed()); }
+      if (kd && open) { busy = true; await guard(() => setKind(open, kd.dataset.kind)); busy = false; refresh(); return paint(typed()); }
+      if (nw) { kind = kind === nw.dataset.new ? '' : nw.dataset.new; return paint(typed()); }
+      if (e.target.closest('[data-x="add"]')) {
+        const name = typed().trim().replace(/\s+/g, ' ').slice(0, 40);
+        if (!name) { toast('Type its name first.'); return; }
+        if (s.locations.some(l => l.toLowerCase() === name.toLowerCase())) { toast('You already have a place with that name.'); return; }
+        if (!kind) { toast('Tap what it is first.'); return; }
+        busy = true; s.locations = s.locations.concat(name);
+        const ok = await guard(() => setKind(name, kind)); busy = false;
+        if (!ok) return;
+        open = ''; kind = ''; refresh(); paint(''); toast(`${name} added.`);
+      }
     };
   });
 }
@@ -2416,7 +2611,7 @@ function openLevels() {
       <p class="note">A rank is something your household can get through, checked from what you have told the app and logged. Ranks are earned in order, but a later rank's steps can be done now: they count when you get there. The 3-day ranks are measured at the Bare minimum, the longer ones at Basic.</p>
       <ol class="ladder">${LVL.LEVELS.slice().reverse().map(L => { const st = L.n <= v.passed ? 'done' : v.next && L.n === v.next.n ? 'now' : 'later', rk = LVL.rankOf(L.n);
         return `<li class="lv-${st}"><span class="lv-n">${rk.tag}</span><div><b>${esc(rk.name)}</b><span class="note"><b>${esc(L.name)}.</b> ${esc(L.can)}</span>
-          ${(() => { const cs = st === 'done' ? null : allC[L.n]; return cs && cs.length ? `<span class="mono lv-count">${cs.filter(c => c.ok).length} of ${cs.length} done · ${esc([...new Set(cs.map(c => thingName(c.t)))].join(', '))}</span>
+          ${(() => { const cs = st === 'done' ? null : (allC[L.n] || []).filter(c => !c.opt); return cs && cs.length ? `<span class="mono lv-count">${cs.filter(c => c.ok).length} of ${cs.length} done · ${esc([...new Set(cs.map(c => thingName(c.t)))].join(', '))}</span>
             <ul class="checks">${cs.map(c => `<li class="${c.ok ? 'ok' : 'no'}"><b>${c.ok ? '✓' : '○'}</b><span>${esc(c.label)}${c.ok ? '' : `<small>${esc(c.step)}</small>`}</span>${c.ok || !c.act ? '' : `<button class="btn small" type="button" data-go="${esc(c.act)}" data-k="${L.n}:${esc(c.id)}">Do it</button>`}</li>`).join('')}</ul>` : ''; })()}
           ${st === 'now' && !v.checks ? '<span class="note">Not checked by the app yet.</span>' : ''}</div></li>`; }).join('')}</ol></div>`;
     setTimeout(() => { const now = dlg.querySelector('.lv-now'); if (now && now.scrollIntoView) now.scrollIntoView({ block: 'center' }); }, 60);      // the ladder is read from the bottom up: open on the rank being worked toward
@@ -2439,6 +2634,10 @@ function openJourney(at, opts) {
   const mkey = (opts && opts.mission) || '';             // the mission this was opened from, if any
   const otherQ = new Set();                              // questions whose own-words box has been opened
   let idFor = '';                                        // the piece of gear whose label is being photographed
+  // Edits to a piece of gear are saved one after another, each from the piece as the last one left it. A save is not instant, and two
+  // fields left in quick succession would otherwise both start from the same older copy, the second undoing the first.
+  let edits = Promise.resolve();
+  const editGear = (id, patch) => { edits = edits.then(async () => { const cur = live().find(x => x.id === id); if (cur) await guard(() => commit({ ...cur, ...patch }, 'EDIT', 0)); }); return edits; };
   let kitLoc = homeLoc();                                // the place the gear sweep is looking at: what is tapped is logged there
   /**
    * A photo of a piece of gear's label: kept as its picture, and with an API key read for its brand and model.
@@ -2542,7 +2741,7 @@ function openJourney(at, opts) {
       const stv = st.id === 'flame' ? live().filter(it => it.area === 'fuel' && it.type === 'stove') : [];
       const bl = st.id === 'c40-bags' ? bagLocs() : [];
       const sx = st.id === 'flame' ? { ...st, means: JN.flameMeans(!stv.length || stv.some(x => C.COUNTED_STOVES.includes(x.kind)), stv.some(x => !C.COUNTED_STOVES.includes(x.kind))) }
-        : st.id === 'c40-bags' ? { ...st, how: bl.length ? `The app counts what is kept in ${bl.join(' and ')} as being in your bags. Rename them under More, in Locations and categories.` : 'No location is set as a bag yet. Add one under More, in Locations and categories.' } : st;
+        : st.id === 'c40-bags' ? { ...st, how: bl.length ? `Your bags are ${bl.join(' and ')}. Each is measured on its own, so log what is in each one there. Add a bag under Places, on Ready.` : 'No place is set as a bag yet. Add one under Places, on Ready.' } : st;
       return (st.art && (!st.artWhen || st.artWhen(sit.answers)) ? `<div class="jartbox">${JN.ART[st.art]}</div>` : '') + JN.parts(sx, answersPlus(sit)).map(factPart).join('') + effect(true);
     },
 
@@ -2612,11 +2811,13 @@ function openJourney(at, opts) {
         const ans = p => [].concat(sit.answers[p.q] ?? []).map(v => (p.labels || {})[v] || '').concat(sit.other[p.q] || '').filter(Boolean).join(', ');
         const gearOf = x => { const g = live().filter(it => GEAR.capOf(it) === x.cap); return g.length ? g.map(it => GEAR.title(it)).slice(0, 3).join(', ') + (g.length > 3 ? ` and ${g.length - 3} more` : '') : jr().seen[x.id] ? 'None' : ''; };
         const rows = route().filter(x => x.kind !== 'result').map(x => [x.short || x.title, x.kind === 'kit' ? gearOf(x) : JN.parts(x, answersPlus(sit)).map(ans).filter(Boolean).join(' · '), x.id]);
-        const checks = levelChecks()[chap.n] || [], open = checks.filter(c => !c.ok);
+        // What the rank waits for: the household's own checks line by line, then one line for each place, which has a sheet of its own.
+        const checks = (levelChecks()[chap.n] || []).filter(c => !c.opt), open = checks.filter(c => !c.ok), mine = checks.filter(c => !locOfThing(c.t)), spots = [...new Set(checks.filter(c => locOfThing(c.t)).map(c => c.t))];
         return `<section class="jq"><h2>${esc(chap.done)}</h2><p class="jwhy">${esc(chap.doneWhy)}</p>
           <div class="jsum">${rows.map(r => `<button type="button" data-goto="${r[2]}" aria-label="${esc(r[0])}: change"><span class="k">${esc(r[0])}</span><span class="v">${r[1] ? esc(r[1]) : '<span class="note">not answered</span>'}</span><i aria-hidden="true">›</i></button>`).join('')}</div></section>
-          ${!checks.length ? (() => { const b = GEAR.board(live(), ''); return `<section class="jq"><p class="note">${plural(b.all, 'piece')} of gear, ${b.exact} known by brand or model. The full list is under Supplies, in Gear.</p></section>`; })() : `<section class="jq"><h3>${esc(chap.title)}: what it takes</h3><p class="note">${!open.length ? 'Every check is met.' : `${checks.length - open.length} of ${checks.length} done. ${open.every(c => c.t === 'bags') ? 'The rest is about what is in the bags: the missions take you through it.' : 'Each open line says what is left to do.'}`}</p>
-          <ul class="checks">${checks.map(c => `<li class="${c.ok ? 'ok' : 'no'}"><b>${c.ok ? '✓' : '○'}</b><span>${esc(c.label)}${c.ok ? '' : `<small>${esc(c.step)}</small>`}</span></li>`).join('')}</ul></section>`}`;
+          ${!checks.length ? (() => { const b = GEAR.board(live(), ''); return `<section class="jq"><p class="note">${plural(b.all, 'piece')} of gear, ${b.exact} known by brand or model. The full list is on the Gear tab.</p></section>`; })() : `<section class="jq"><h3>${esc(chap.title)}: what it takes</h3><p class="note">${!open.length ? 'Every check is met.' : `${checks.length - open.length} of ${checks.length} done. ${open.every(c => locOfThing(c.t) || c.id === 'pets') ? 'The rest is about what is in the bags: the missions take you through it.' : 'Each open line says what is left to do.'}`}</p>
+          <ul class="checks">${mine.map(c => `<li class="${c.ok ? 'ok' : 'no'}"><b>${c.ok ? '✓' : '○'}</b><span>${esc(c.label)}${c.ok ? '' : `<small>${esc(c.step)}</small>`}</span></li>`).join('')}${spots.map(t => { const cs = checks.filter(c => c.t === t), n = cs.filter(c => c.ok).length, full = n === cs.length;
+            return `<li class="${full ? 'ok' : 'no'}"><b>${full ? '✓' : '○'}</b><span>${esc(thingName(t))}: packed for 3 days${full ? '' : `<small>${n} of ${cs.length} done. Its tile on Ready shows what to add.</small>`}</span></li>`; }).join('')}</ul></section>`}`;
       }
       const a = sit.answers, unsure = todoModel().finds.filter(x => x.f.unknown).length;
       const items = live(), stoves = items.filter(it => it.area === 'fuel' && it.type === 'stove'), lights = items.filter(it => it.area === 'power' && it.type === 'light'), banks = items.filter(it => it.area === 'power' && it.type !== 'light');
@@ -2684,11 +2885,11 @@ function openJourney(at, opts) {
       if (!row) return;
       const it = live().find(x => x.id === row.dataset.id), c = e.target.classList;
       if (!it) return;
-      if (c.contains('jname')) { const name = e.target.value.trim(); if (name && name !== it.name) await guard(() => commit({ ...it, name }, 'EDIT', 0)); return; }
+      if (c.contains('jname')) { const name = e.target.value.trim(); if (name && name !== it.name) await editGear(it.id, { name }); return; }
       // A gear row saves each field as it is left: brand, model, where it is kept, and for a filter the litres it makes safe.
       const patch = c.contains('jbrand') ? { brand: e.target.value.trim() } : c.contains('jmodel') ? { model: e.target.value.trim() } : c.contains('jloc') ? { location: e.target.value }
         : c.contains('jcap') ? { cap: C.num(e.target.value) !== null && C.num(e.target.value) >= 0 ? C.num(e.target.value) : null } : null;
-      if (patch) { await guard(() => commit({ ...it, ...patch }, 'EDIT', 0)); touched = true; }
+      if (patch) { await editGear(it.id, patch); touched = true; }
     };
     dlg.onclick = async e => {
       if (busy) return;
@@ -2745,6 +2946,7 @@ function openJourney(at, opts) {
         if (d.kind === 'other') other = '';
         touched = true; return paint(true);
       }
+      busy = true; await edits; busy = false;                         // a field still being saved is in the piece before a button acts on it
       const row = el.closest('.jgear'), it = row && live().find(x => x.id === row.dataset.id);
       if (d.used !== undefined && it) {                               // used it, or not yet
         const tested = d.used === '1';
@@ -2860,7 +3062,9 @@ function openAdvisor(kind) {
     // Claude is told what the app's own coach already knows, so the two never pull in different directions:
     // the rank and the step being worked on, and the most water the home can hold.
     const R = rankNow(), lv = R.v, step = activeMission();
-    const plan = { rank: `${R.cur.tag} ${R.cur.name}`, nextRank: R.nxt ? `${R.nxt.tag} ${R.nxt.name}` : '', pct: R.pct, nextName: lv.next ? lv.next.name + '. ' + lv.next.can : '', mission: step ? step.c.step : '', store: storeLimit() };
+    const plan = { rank: `${R.cur.tag} ${R.cur.name}`, nextRank: R.nxt ? `${R.nxt.tag} ${R.nxt.name}` : '', pct: R.pct, nextName: lv.next ? lv.next.name + '. ' + lv.next.can : '', mission: step ? step.c.step : '', store: storeLimit(),
+      // Each thing's level, with what its open checks still ask: the advisor then knows which bag or vehicle a gap belongs to.
+      places: thingsNow().map(T => `${T.name}${locOfThing(T.id) ? ` (${KIND_NAME[T.kind].toLowerCase()})` : ''} level ${T.level}${T.next ? `, working on ${T.next.name}: ${T.next.checks.filter(c => !c.ok).map(c => c.step).join(' ')}` : ''}`).join('; ') };
     const prompt = ADV.context({ settings: s, locations: s.locations, scenarioLines, note, today: today(), plan }) +
       (sitText ? '\n\nTheir answers to a questionnaire about their situation (anything not listed was left unanswered, so do not assume it):\n' + sitText : '') + '\n\nItems:\n' +
       ADV.itemLines(items.map(it => ({ ...it, capUnit: areaOf(it.area).capUnit })), kindOf);
@@ -2995,6 +3199,7 @@ document.addEventListener('click', async e => {
     case 'levels': if (journeyState().finished) openLevels(); else openJourney(); break;
     case 'ladder': openLevels(); break;
     case 'thing': openThing(b.dataset.v); break;
+    case 'places': openPlaces(); break;
     case 'gloc': S.f.gloc = b.dataset.v; render(); break;
     case 'gearstep': openJourney('g-' + b.dataset.v, { chapter: 45 }); break;
     case 'chapter': openJourney(undefined, { chapter: Number(b.dataset.v) }); break;

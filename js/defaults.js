@@ -185,6 +185,15 @@ export const SOURCES = [
   { what: 'Scenario lengths',
     why: 'Three days for a grab bag and two weeks at home follow common public-health advice. The other lengths are planning choices. Change them freely.',
     url: 'https://www.cdc.gov/water-emergency/about/how-to-create-and-store-an-emergency-water-supply.html', from: 'CDC' },
+  { what: 'A vehicle: fuel kept above half, and a kit in the car',
+    why: 'Ready.gov says to keep at least half a tank at all times, because pumps stop in a power cut and stations may be shut. Its kit for the car lists jumper cables, a reflective triangle, a car phone charger and a map. The pieces it lists for snow and ice are left out.',
+    url: 'https://www.ready.gov/car', from: 'Ready.gov (FEMA)' },
+  { what: 'Each grab bag is measured on its own, for an equal share of the household',
+    why: 'A bag only helps whoever is carrying it, and a household can be split up. So each bag is asked for its share of the 3 days away: with two bags, half each. This is the app’s own rule.',
+    from: 'The app’s own rule' },
+  { what: 'A vehicle and a second place never hold the rank back',
+    why: 'Not every household has one, and a household is not marked down for owning a car. Each has a level of its own instead. Stock kept at a second place is not counted at home.',
+    from: 'The app’s own rule' },
 ];
 
 // The household's relay (a Cloudflare Worker). It only ever receives encrypted data. It can be changed when starting sync.

@@ -655,3 +655,54 @@ body.tac .lvl-n { gap: 12px; align-items: center; } body.tac .lvl-n b { font-siz
 .locbar { display: flex; gap: 2px; height: 6px; } .locbar i { min-width: 4px; background: var(--accent); } .locbar .lb1 { opacity: .68; } .locbar .lb2 { opacity: .44; } .locbar .lb3 { opacity: .26; } .locbar i.dim { background: var(--line); opacity: 1; }
 .chip > b { font: 600 12px var(--mono); opacity: .75; }
 .sect.gcap { display: flex; align-items: center; gap: 8px; } .sect.gcap svg { flex: none; width: 18px; height: 18px; color: var(--accent); } .sect.gcap span { margin-left: auto; font: 500 12px var(--mono); color: var(--muted); }
+
+/* ---------- 1.30: a level for every place, and Gear as a tab ---------- */
+/* The tiles under the mission: one for each thing, wrapping, then the way to add a place. */
+.thing.add { border-style: dashed; color: var(--muted); justify-content: center; } .thing.add .th-ico { color: var(--accent); } .thing.add .th-name { color: var(--muted); }
+.mission.side { border-style: dashed; } .mission.side .sig { color: var(--muted); } .mission.side .pulse { background: var(--muted); animation: none; }
+/* A thing's own sheet: the level, what is kept there, then its checks as rows with a picture each. */
+.thg .dlg-head { align-items: center; } .thg-h { display: flex; align-items: center; gap: 10px; min-width: 0; } .thg-h h2 { margin: 0; overflow-wrap: anywhere; } .thg-h .th-ico { color: var(--accent); }
+.thg-lv { display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 2px 12px; } .thg-lv b { font: 500 44px/1 var(--mono); letter-spacing: -.04em; } .thg-lv .bar { grid-column: 1 / -1; height: 3px; border-radius: 0; margin-top: 6px; } .thg-lv .bar i { border-radius: 0; background: var(--accent); }
+.preads { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.pr { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 9px 2px 8px; border: 1px solid var(--line); background: var(--surface); } .pr svg { width: 18px; height: 18px; color: var(--accent); }
+.pr b { font: 500 15px/1.1 var(--mono); letter-spacing: -.02em; } .pr small { font: 500 9.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.pr.none svg, .pr.none b { color: var(--muted); opacity: .55; }
+.pshare { display: flex; align-items: center; gap: 10px; color: var(--muted); } .pips { display: flex; gap: 5px; } .pips i { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--line); } .pips i.on { background: var(--accent); border-color: var(--accent); }
+.trungs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.trung { display: flex; flex-direction: column; gap: 8px; } .trung.lv-later { opacity: .7; }
+.tr-h { display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 2px 10px; } .tr-h .lv-n { font: 500 15px var(--mono); color: var(--accent); } .tr-h b { font-weight: 500; font-size: 16px; } .tr-h .lv-count { grid-column: 2; color: var(--muted); }
+.trung.lv-done .tr-h .lv-n { color: var(--ok); }
+.tchecks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.tc { display: flex; align-items: flex-start; gap: 10px; padding: 11px 12px; border: 1px solid var(--line); background: var(--surface); }
+.tc-ico { flex: none; display: grid; place-items: center; width: 26px; height: 26px; color: var(--accent); } .tc-ico svg { width: 22px; height: 22px; } .tc.ok .tc-ico { color: var(--ok); }
+.tc-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; } .tc-main small { font-size: 13.5px; color: var(--muted); line-height: 1.35; }
+.tc-h { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; } .tc-h b { font-weight: 500; font-size: 15.5px; line-height: 1.25; } .tc-h .mono { flex: none; color: var(--muted); }
+.tc .segs i { height: 6px; } .tc.ok .segs i { background: var(--ok); }
+.tc-add { font-size: 13.5px; color: var(--muted); } .tc-add b { font: 500 14px var(--mono); color: var(--accent); margin-right: 4px; }
+.tc-done { flex: none; font-weight: 600; color: var(--ok); padding: 2px 4px; } .tc .btn { flex: none; align-self: center; }
+.jtiles.kt { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; } .jtiles.kt .jtile { min-height: 84px; padding: 9px 3px 7px; font-size: 11px; gap: 6px; overflow-wrap: anywhere; } .jtiles.kt .jtile svg { width: 24px; height: 24px; }
+.thg .rows { margin-top: 10px; }
+details.why { border-top: 1px solid var(--line); padding-top: 10px; } details.why summary { cursor: pointer; color: var(--muted); list-style: none; } details.why summary::-webkit-details-marker { display: none; } details.why summary::after { content: ' ›'; } details.why[open] summary::after { content: ' ⌄'; } details.why p { margin: 8px 0 0; }
+/* Places: one row a place, its kind as a picture, the kinds as tiles. */
+.places { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.place { border: 1px solid var(--line); background: var(--surface); } .place.open { border-color: var(--accent); }
+.pl-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 11px 12px; background: none; border: 0; color: var(--ink); text-align: left; }
+.pl-row .th-ico { color: var(--accent); flex: none; } .pl-name { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; } .pl-name b { font-weight: 500; overflow-wrap: anywhere; } .pl-name small, .pl-n small, .pl-lv small { color: var(--muted); font-size: 9.5px; }
+.pl-n, .pl-lv { flex: none; display: flex; flex-direction: column; align-items: flex-end; min-width: 34px; } .pl-n b, .pl-lv b { font: 500 17px/1.1 var(--mono); } .pl-lv b { color: var(--accent); }
+.pl-edit { display: flex; flex-direction: column; gap: 8px; padding: 0 12px 12px; } .pl-edit .btn { align-self: flex-start; }
+.ktiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.ktile { display: flex; flex-direction: column; align-items: center; gap: 6px; min-height: 68px; padding: 9px 2px 7px; border: 1px solid var(--line); background: var(--bg); color: var(--muted); font-size: 11px; line-height: 1.15; text-align: center; } .ktile svg { width: 24px; height: 24px; }
+.ktile[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--ink); } .ktile[aria-pressed="true"] svg { color: var(--accent); }
+.pl-add { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); } .pl-add .jadd { display: flex; gap: 8px; } .pl-add .jadd input { flex: 1; min-width: 0; }
+/* Gear, as a tab: the tally first. */
+.ghero { display: flex; align-items: stretch; gap: 16px; padding: 16px; border: 1px solid var(--line); background: var(--surface); }
+.gh-n { flex: none; display: flex; flex-direction: column; justify-content: center; gap: 4px; min-width: 84px; } .gh-n b { font: 500 56px/0.9 var(--mono); letter-spacing: -.05em; color: var(--accent); } .gh-n .mono { color: var(--muted); }
+.gh-m { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 9px; }
+.gm { display: grid; grid-template-columns: 52px 1fr 34px; align-items: center; gap: 8px; } .gm .mono { color: var(--muted); font-size: 9.5px; } .gm b { font: 500 13px var(--mono); text-align: right; }
+.gm .bar { height: 6px; border-radius: 0; } .gm .bar i { border-radius: 0; background: var(--accent); } .gm .segs i { height: 6px; }
+/* More: the log and the places, as two doors at the top. */
+.mlinks { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.mlink { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; padding: 14px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); text-decoration: none; text-align: left; font: inherit; }
+.mlink svg { width: 22px; height: 22px; color: var(--accent); } .mlink b { font-weight: 500; } .mlink small { font: 500 12px var(--mono); color: var(--muted); }
+.backlink { display: inline-block; padding: 4px 0 2px; color: var(--muted); text-decoration: none; }
+.mtag { margin-left: 8px; color: var(--accent); font-size: 10px; white-space: nowrap; }

@@ -81,6 +81,7 @@ export const CATALOG = {
     kit('comms', 'whistle', 'Whistle', '<circle cx="9" cy="14" r="5"/><path d="M13 10h8v4h-7"/><path d="M9 14v.5"/>'),
     kit('comms', 'phone', 'Spare phone', '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>'),
     kit('comms', 'contacts', 'Written contacts', '<path d="M6 3h12v18H6z"/><path d="M9 8h6M9 12h6M9 16h4"/>'),
+    kit('comms', 'map', 'Paper map', '<path d="M3.500 6.500 9 4l6 2.500L20.500 4v13.500L15 20l-6-2.500-5.500 2.500z"/><path d="M9 4v13.500M15 6.500V20"/>'),
   ],
   aid: [
     kit('aid', 'firstaid', 'First aid kit', CAP_ICON.aid),
@@ -104,6 +105,8 @@ export const CATALOG = {
     kit('tools', 'wrench', 'Wrench or pliers', CAP_ICON.tools),
     kit('tools', 'extinguisher', 'Fire extinguisher', '<rect x="8" y="9" width="8" height="12" rx="2"/><path d="M10 9V6h4v3M14 6h4l-1 3M12 6V3"/>'),
     kit('tools', 'alarm', 'Smoke or CO alarm', '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 4v1.500M12 18.500V20M4 12h1.500M18.500 12H20"/>'),
+    kit('tools', 'jumper', 'Jump starter or cables', '<path d="M4 20V9l2-5 2 5v11M16 20V9l2-5 2 5v11"/><path d="M6 13c4-4 8 4 12 0"/>'),
+    kit('tools', 'triangle', 'Warning triangle', '<path d="M12 4 21 20H3z"/><path d="M12 10v4.500M12 17.200v.100"/>'),
   ],
   hygiene: [
     kit('hygiene', 'toilet', 'Bucket toilet', '<path d="M6 10h12l-1.500 10h-9z"/><ellipse cx="12" cy="10" rx="7" ry="2.5"/>'),
@@ -143,6 +146,13 @@ export function tileOf(it) {
   const cap = capOf(it);
   return cap && CATALOG[cap] ? CATALOG[cap].find(t => t.set.area === it.area && t.set.type === it.type && t.key === it.kind) || null : null;
 }
+/**
+ * What a vehicle is asked to carry, as tiles of the catalogue. From Ready.gov's emergency kit for the car (ready.gov/car), leaving out
+ * the pieces for snow and ice: jumper cables, a reflective triangle, a car phone charger and a map.
+ */
+export const CAR_KIT = [['power', 'carcharger'], ['tools', 'jumper'], ['tools', 'triangle'], ['comms', 'map']];
+export const carKit = () => CAR_KIT.map(([cap, key]) => CATALOG[cap].find(t => t.key === key)).filter(Boolean);
+
 /** Whether an item belongs to a tile: the same area and type, and the tile's own kind. */
 export const ofTile = (it, t) => it.area === t.set.area && it.type === t.set.type && it.kind === t.key;
 
