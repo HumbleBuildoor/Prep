@@ -684,3 +684,15 @@ test('gear: a listed stove is a stove, is never counted as fuel, and never asks 
   assert.equal(C.evaluate(power, [{ ...cassette, location: 'Home' }], s, TODAY).needs.find(n => n.id === 'fuel').logged, false);   // a stove with no fuel logged
   const pw = C.evaluate(power, [{ ...torch, location: 'Home' }], s, TODAY).needs.find(n => n.id === 'power'); assert.equal(pw.logged, false);   // a torch is not stored power
 });
+
+test('water routes: containers count when there is time to fill them, and only then', () => {
+  const cut = scn('water-cut'), s = { ...S, adults: 2, dogs: 0, cats: 0 }, days = (a, sc = cut) => WT.plan(sc, [], s, a, { target: 7 }).drinkDays;
+  assert.equal(days({ containersL: 60 }), 0);                                  // no word on warning: filling is a first move, not days
+  assert.equal(days({ containersL: 60, warning: 'never' }), 0);
+  assert.ok(days({ containersL: 60, warning: 'usually' }) >= 7);               // 60 L at 6 L a day covers the 7 days; the spare goes to washing
+  assert.equal(WT.plan(cut, [], s, { containersL: 60, warning: 'usually' }, { target: 7 }).fill.counted, true);
+  assert.equal(days({ containersL: 60, warning: 'usually' }, { ...cut, real: true }), 0);   // live: only what has really been filled counts
+  const power = scn('power-cut');
+  assert.equal(days({ containersL: 60, tapInCut: 'no' }, power), 0);           // taps stop at once: no time to fill
+  assert.ok(days({ containersL: 60, tapInCut: 'while', tapRun: 'hours' }, power) > 7);     // taps run for a while: time to fill
+});

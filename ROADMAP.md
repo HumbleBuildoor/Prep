@@ -13,6 +13,7 @@ The app has two modes. **Prep mode** is for getting and staying ready. **Live mo
 4. **Power cut, both modes.** Cooking by how the household cooks; a stove only with somewhere ventilated; fuel shared between boiling and cooking; the fridge and freezer clock; no counting on shops for the first days.
 5. **The first run.** Ten screens, one question each: who lives here (children under 10 counted by age), the home, taps in a power cut, drinking water counted in, what you cook on, where a flame can be used, fridge and freezer, light and phone power, then the result. Facts are asked; what you own is listed as gear, by name, with whether it has been used.
 6. **The level, 10 to 30.** A number out of 100 on Ready: Know your home, Water for 3 days, Three days with the power off. Measured at the Bare minimum, in order, with the one next step.
+7. **Water by routes.** The app never asks for more stored water than the home can hold (3 days and the reserve unless set). Past that, To do offers the next route the household has not opened: containers to fill, a way to make water safe, a source nearby. Containers count when there is time to fill them.
 
 ## Next, in order
 7. **Pets.** Dogs by weight.
@@ -22,6 +23,7 @@ The app has two modes. **Prep mode** is for getting and staying ready. **Live mo
 
 ## Also wanted
 - **The level ladder, levels 40 to 100.** Each level opens its own short chapter of questions and lists: Ready to leave (bags, documents, a place to go), Cook and make water safe (fuel for each stove, treating water, a first test of each stove), A week at home, Informed and in touch, Two weeks, Proven (a drill), A month.
+- **Adaptive plans for food, cooking fuel and power**, the same way as water: routes by the household's state, real limits, and clever moves first (what the home already has, things that do two jobs, things that store flat).
 - To do ranked by level, so its first row is always the step to the next level.
 - Decided: a stove beside a wide-open window counts, with a warning (the CDC and Health Canada say never indoors; Singapore's product-safety office asks only for a well-ventilated place).
 - Live mode: daily use for food, fuel and power as well as water; Supplies tuned for using.

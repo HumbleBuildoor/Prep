@@ -13,7 +13,7 @@ import * as LV from './live.js';
 import * as JN from './journey.js';
 import * as LVL from './levels.js';
 
-const APP_VERSION = '1.21.0';
+const APP_VERSION = '1.22.0';
 const MAX_PHOTOS = 3;
 
 // ---------- small helpers ----------
@@ -529,10 +529,41 @@ function viewSupplies() {
 // ---------- view: To do ----------
 // Everything worth acting on, in one list: gaps in the scenarios, dates on items, and what the questionnaire leaves open.
 
+/** The most drinking water this home can hold, in litres. Unless the household sets it: 3 days of drinking and the day held back. */
+function storeLimit() {
+  const s = S.settings, set = C.num(s.storeL);
+  if (set !== null && set >= 0) return set;
+  const pp = C.peopleOf(s), drink = C.num(s.drinkL) ?? 3, pets = (C.num(s.dogs) || 0) + (C.num(s.cats) || 0);
+  return Math.ceil(3 * (pp.water * drink + pets * (C.num(s.petWaterEach) || 0)) + Math.max(0, C.num(s.reserveDays) ?? 1) * pp.water * drink);
+}
+
+/**
+ * Water is planned by routes, not only by litres: stored up to what the home can hold, then containers to fill, a way to make
+ * outside water safe, and a source. A gap that storing cannot close is turned into the next route this household has not opened.
+ */
+function waterRoutes(gaps, items, s, a) {
+  const room = Math.max(0, storeLimit() - C.totals(items).water), out = [], step = SIT.SECTIONS.findIndex(x => x.id === 'water') + 1;
+  let beyond = 0;
+  for (const g of gaps) {
+    if (g.need !== 'water') { out.push({ kind: 'gap', key: 'gap:' + g.key, g }); continue; }
+    if (g.key === 'water:water' && room >= 1) out.push({ kind: 'gap', key: 'gap:' + g.key, g: g.short > room ? { ...g, short: room, capped: true } : g });
+    beyond = Math.max(beyond, g.key === 'water:water' ? g.short - room : g.short);
+  }
+  if (!(beyond > 0.05)) return out;
+  const find = (key, text, extra) => ({ kind: 'find', key: 'find:' + key, f: Object.assign({ key: 'find:' + key, text, section: 'Water', route: true, step }, extra) });
+  const cont = C.num(a.containersL) || 0, src = [].concat(a.source || []).filter(x => x !== 'none' && x !== 'dk');
+  const canTreat = items.some(i => i.area === 'water' && i.type === 'treatment') || C.heatFor({ place: 'home', grid: false }, a, items.filter(C.isGear)).stove;
+  if (!cont) out.push(find('route-containers', `Get containers you can fill when a cut is announced. Folding ones store flat. About ${n0(beyond)} L would cover what storing cannot.`, { qid: 'containersL' }));
+  else if (a.warning !== 'usually') out.push(find('route-keepfull', a.warning ? 'You may get no warning of a water cut, so keep some of your containers filled at all times.' : 'Say whether water cuts usually come with warning. If they do, your empty containers count.', { qid: 'warning' }));
+  if (!canTreat) out.push(find('route-treat', 'Get a filter or water tablets, so that water from outside can be made safe to drink.', { item: { area: 'water', type: 'treatment' }, step: undefined }));
+  if (!src.length) out.push(find('route-source', 'Find the nearest water you could carry home if the taps stay off: a pool, rain, a river.', { qid: 'source' }));
+  return out;
+}
+
 function todoModel() {
   const s = S.settings, sit = s.situation || {}, off = (s.todo && s.todo.off) || {}, t = today(), items = live();
   const all = [
-    ...C.gaps(S.scenarios, items, s, t, typeLabel).map(g => ({ kind: 'gap', key: 'gap:' + g.key, g })),
+    ...waterRoutes(C.gaps(S.scenarios, items, s, t, typeLabel), items, s, sit.answers || {}),
     ...SIT.findOuts(sit.answers, sit.other).filter(f => !(f.qid === 'stove' && ((s.journey || {}).seen || {}).cook)).map(f => ({ kind: 'find', key: f.key, f })),
     // A filter or tablets named in the answers only count once they are logged with the litres they treat.
     ...([].concat((sit.answers || {}).treat || []).some(x => x === 'filter' || x === 'tablets') && !items.some(i => i.area === 'water' && i.type === 'treatment')
@@ -564,7 +595,7 @@ function todoRow(x, back) {
     // The amount stays on one line: "124.6 L" must not break between the number and its unit.
     const amt = gapAmount(g), cut = amt.indexOf(',') < 0 ? amt.length : amt.indexOf(',');
     nm = `${esc(g.key === 'food:kcal' ? 'Food' : ['food', 'pets', 'water'].includes(g.need) ? g.label : g.needName)}: add <span class="nb">${esc(amt.slice(0, cut))}</span>${esc(amt.slice(cut))}`;
-    mt = (g.key === 'water:wash' ? 'Fill clean containers from the tap' : `${g.soonestIn} lasts ${fmtDays(g.soonest)} of ${plural(g.soonestTarget, 'day')}`) + (g.scenarios.length > 1 ? ` · short in ${g.scenarios.length} scenarios` : '');
+    mt = (g.key === 'water:wash' ? 'Fill clean containers from the tap' : `${g.soonestIn} lasts ${fmtDays(g.soonest)} of ${plural(g.soonestTarget, 'day')}`) + (g.capped ? ' · up to what your home can hold' : g.scenarios.length > 1 ? ` · short in ${g.scenarios.length} scenarios` : '');
   } else {
     icon = `<span class="thumb sm t-${x.kind}">${svg(x.kind === 'find' ? HELP : FLAG)}</span>`;
     cls = 'plain'; nm = esc(x.f.text); mt = x.f.section;
@@ -1924,7 +1955,7 @@ function levelChecks() {
   const s = S.settings, a = (s.situation || {}).answers || {}, items = live(), js = journeyState(), bare = { ...s, posture: 'bare' };
   const pets = (C.num(s.dogs) || 0) + (C.num(s.cats) || 0);
   // Level 20: dry taps for 3 days, power on.
-  const wp = WT.plan({ id: 'level-20', place: 'home', grid: true, tap: false, shops: true, days: 3 }, items.filter(i => i.area === 'water'), bare, a, { pets, target: 3 });
+  const wp = WT.plan({ id: 'level-20', place: 'home', grid: true, tap: false, shops: true, days: 3 }, items.filter(i => i.area === 'water'), bare, { ...a, containersL: 0, tubL: 0 }, { pets, target: 3 });
   const hold = Math.max(0, C.num(s.reserveDays) ?? 1) * C.peopleOf(s).water * (C.num(s.drinkL) ?? 3), gap = Math.max(0, 3 * wp.D + hold - wp.stock.sealed - wp.stock.filled);
   const wdays = Number.isFinite(wp.drinkDays) ? wp.drinkDays : 3;
   // Level 30: a 3-day power cut at home, with the taps doing whatever this home's taps do in a power cut.
@@ -2052,7 +2083,7 @@ function openJourney(at) {
 
     stock: st => {
       const tpl = TEMPLATES.water.filter(t => t.set.type === 'drinking'), scn = { id: 'first-run', place: 'home', grid: true, tap: false, shops: true, days: 3 };
-      const water = live().filter(it => it.area === 'water'), plan = list => WT.plan(scn, list, s, sit.answers, { pets: pets(), target: 3 });
+      const water = live().filter(it => it.area === 'water'), plan = list => WT.plan(scn, list, s, { ...sit.answers, containersL: 0, tubL: 0 }, { pets: pets(), target: 3 });
       const adding = tpl.map((t, i) => ({ area: 'water', type: 'drinking', qty: pend[i] || 0, cap: t.set.cap })).filter(x => x.qty > 0), addL = adding.reduce((x, y) => x + y.qty * y.cap, 0);
       const p = plan(water.concat(adding)), have = p.stock.sealed + p.stock.filled;
       const hold = Math.max(0, C.num(s.reserveDays) ?? 1) * C.peopleOf(s).water * (C.num(s.drinkL) ?? 3), gap = Math.max(0, 3 * p.D + hold - have);
@@ -2063,6 +2094,8 @@ function openJourney(at) {
           ${have > 0 ? ` That counts as <b>${fmtDays(days)} ${days === 1 ? 'day' : 'days'}</b>.` : ''}</p>
         <p class="jmeans ${gap > 0 ? 'warn' : 'good'}">${gap > 0 ? `For 3 days you need <b>${n1(gap)} L more</b>: about ${Math.ceil(gap / 1.5)} bottles of 1.5 L.` : 'That covers 3 days.'}</p>
         <p class="note">The app keeps ${plural(C.num(s.reserveDays) ?? 1, 'day')} of sealed water back as a reserve and does not count it. Water you logged before is included.</p>
+        <label class="f">The most drinking water your home can hold, in litres<input id="j-store" type="number" inputmode="decimal" min="0" step="1" value="${esc(storeLimit())}"></label>
+        <p class="note">The app never asks you to store more than this. Past it, it looks for other ways: containers to fill, a way to make water safe, a source nearby.</p>
         <button class="btn small" type="button" data-x="photo">Add with a photo instead</button></section>`; },
 
     gear: st => (st.gear === 'cook' ? screens.cook(st) : screens.light(st)),
@@ -2144,6 +2177,7 @@ function openJourney(at) {
     dlg.onchange = async e => {
       const row = e.target.closest('.jgear');
       if (e.target.id === 'j-other') { other = e.target.value; return; }
+      if (e.target.id === 'j-store') { const n = C.num(e.target.value); if (n === null || n < 0) delete s.storeL; else s.storeL = Math.round(n); dirty = true; return; }
       if (!row || !e.target.classList.contains('jname')) return;
       const it = live().find(x => x.id === row.dataset.id), name = e.target.value.trim();
       if (it && name && name !== it.name) await guard(() => commit({ ...it, name }, 'EDIT', 0));

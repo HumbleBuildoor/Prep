@@ -103,7 +103,14 @@ export function plan(scn, items, s, a, o) {
   const hob = boilLeft === Infinity;
   let boiled = 0;
 
-  let sealed = stock.sealed - stock.reserve, filled = stock.filled + stock.heater, wash = stock.wash, treat = stock.treat;
+  // Containers the household can fill: counted when there is time to fill them (taps that keep running for a while in a power cut,
+  // or cuts that usually come with warning). Without that, filling stays a first move that the days do not rely on.
+  const cont = Math.max(0, num(a.containersL) || 0), tub = Math.max(0, num(a.tubL) || 0);
+  const way = away || state === 'unsafe' || cont + tub <= 0 ? null
+    : tap.byPower ? (tap.assumed ? 'maybe' : a.tapInCut === 'no' || a.tapRun === 'once' ? 'no' : 'running')
+    : a.warning === 'never' ? 'no' : a.warning === 'usually' ? 'warning' : 'maybe';
+  const fillCounts = !scn.real && (way === 'running' || way === 'warning');
+  let sealed = stock.sealed - stock.reserve, filled = stock.filled + stock.heater + (fillCounts ? cont : 0), wash = stock.wash + (fillCounts ? tub : 0), treat = stock.treat;
   let dDays = D > 0 ? null : Infinity, wDays = W > 0 ? null : Infinity;
   for (let t = 0; t < HORIZON && (dDays === null || wDays === null); t++) {
     const now = tapOn(t);
@@ -159,12 +166,8 @@ export function plan(scn, items, s, a, o) {
   out.washCounted = W > 0 && !(state === 'unsafe' && tap.stopsAfter === null);
 
   // The first move: fill what can be filled before the taps stop. Not counted above, because it may not be possible.
-  const cont = Math.max(0, num(a.containersL) || 0), tub = Math.max(0, num(a.tubL) || 0);
-  if (!away && state !== 'unsafe' && cont + tub > 0) {
-    // Whether there is time to fill: 'running' while the taps still run, 'warning' when cuts are announced, 'maybe' when unknown.
-    const way = tap.byPower ? (tap.assumed ? 'maybe' : a.tapInCut === 'no' || a.tapRun === 'once' ? 'no' : 'running')
-      : a.warning === 'never' ? 'no' : a.warning === 'usually' ? 'warning' : 'maybe';
-    out.fill = { drink: cont, wash: tub, way, drinkDays: D > 0 ? cont / D : 0, washDays: W > 0 ? tub / W : 0 };
+  if (way) {
+    out.fill = { drink: cont, wash: tub, way, counted: fillCounts, drinkDays: D > 0 ? cont / D : 0, washDays: W > 0 ? tub / W : 0 };
   }
   return out;
 }
