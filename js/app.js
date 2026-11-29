@@ -13,7 +13,7 @@ import * as LV from './live.js';
 import * as JN from './journey.js';
 import * as LVL from './levels.js';
 
-const APP_VERSION = '1.22.0';
+const APP_VERSION = '1.23.0';
 const MAX_PHOTOS = 3;
 
 // ---------- small helpers ----------
@@ -618,7 +618,12 @@ function viewTodo() {
       ${af.note ? `<h3>For next time</h3><p>${esc(af.note)}</p>` : ''}
       <div class="actions start"><button class="btn small" data-act="after-clear">Done, clear this</button></div></div>` : '';
   const any = m.now.length + m.gaps.length + m.finds.length + m.flags.length + d.d30.length + d.first.length + d.soon.length + d.later.length + m.off.length + (af ? 1 : 0);
-  return after + list('Now', m.now, '', 99) +
+  const ms = missions(), lv = levelNow();
+  const msn = ms.length ? `<div class="card msncard"><div class="askrow"><h2>Level ${ms[0].n} missions</h2><span class="state">${ms.filter(x => x.c.ok).length} of ${ms.length} done</span></div>
+      <p class="note">${esc(lv.next.name)}: ${esc(lv.next.can)} Finish these to reach level ${ms[0].n}.</p>
+      <ul class="rows">${ms.map(x => `<li class="row msnrow ${x.c.ok ? 's-ok' : 's-plain'}"><button class="row-main" data-act="mission" data-k="${esc(x.key)}"><span class="thumb sm t-msn"><b>${x.c.ok ? '✓' : x.n}</b></span>
+        <span class="row-text"><span class="nm">${esc(x.b.title)}</span><span class="mt">${esc(x.c.ok ? 'Done' : x.c.step)}</span></span></button></li>`).join('')}</ul></div>` : '';
+  return after + msn + list('Now', m.now, '', 99) +
     list('Stock up', m.gaps, 'What to add so every scenario is covered. Drinking water first, then whatever runs out soonest.') +
     list('Find out', m.finds, 'Until these are known, the app cannot count them.') +
     list('Worth fixing', m.flags, 'From your answers about your household and situation.') +
@@ -949,7 +954,7 @@ function render() {
   // A view that belongs to the other mode gives way to this mode's home, for example when another device starts or ends Live mode.
   const mode = isLive() ? 'live' : 'prep';
   if ((mode === 'live' ? PREP_ONLY : LIVE_ONLY).includes(S.view)) S.view = mode === 'live' ? 'now' : 'ready';
-  document.body.classList.toggle('live', mode === 'live');
+  document.body.classList.toggle('live', mode === 'live'); applySkin();
   const nav = $('#nav');
   if (nav.dataset.mode !== mode) { nav.dataset.mode = mode; nav.innerHTML = TABS[mode].map(([k, label]) => `<a href="#${k}">${svg(NAV_ICON[k])}<span>${label}</span></a>`).join(''); }
   const a = document.activeElement, id = a && main.contains(a) ? a.id : '';
@@ -985,6 +990,7 @@ function renderBanner() {
 
 function route() {
   const h = (location.hash || '').slice(1);
+  S.intro = true;
   S.view = VIEWS[h] ? h : h === 'due' ? 'todo' : isLive() ? 'now' : 'ready';      // #due is the old name of the To do tab
   render();
   main.scrollTop = 0;
@@ -1981,15 +1987,101 @@ function levelChecks() {
 }
 const levelNow = () => LVL.assess(levelChecks());
 
-/** The level on Ready: the number out of 100, the level being worked on, and the one next step. */
+/** The missions of the level being worked on: one for each of its checks, open ones first. */
+function missions() {
+  const v = levelNow();
+  if (!v.next || !v.checks) return [];
+  return v.checks.map(c => { const key = v.next.n + ':' + c.id, b = LVL.BRIEF[key] || { title: c.label, go: 'Do it', why: '', how: ['{step}'], proof: c.label }; return { key, n: v.next.n, c, b }; })
+    .sort((x, y) => Number(x.c.ok) - Number(y.c.ok));
+}
+
+/** How long water, food and power would last at home if taps, power and shops all stopped today, at the Bare minimum. */
+function stopDays() {
+  const r = C.evaluate({ id: 'all-off', name: '', place: 'home', grid: false, tap: false, shops: false, days: 30, ration: 'household' }, live(), { ...S.settings, posture: 'bare' }, today(), typeLabel);
+  return [['water', 'Water'], ['food', 'Food'], ['power', 'Power']].map(([id, label]) => { const n = r.needs.find(x => x.id === id); return { id, label, days: !n || !n.logged ? null : Math.min(30, C.cover(n, 30)) }; });
+}
+
+/** The gauge: a 270 degree dial with a tick every 2.5 points, on a radar that sweeps while the look is Prep season. */
+function gauge(score) {
+  const R = 104, X = 150, Y = 128, L = 2 * Math.PI * R, arc = L * 0.75, on = arc * Math.max(0, Math.min(100, score)) / 100, P = Math.PI / 180;
+  let ticks = '';
+  for (let i = 0; i <= 40; i++) {
+    const t = (135 + 6.75 * i) * P, big = i % 4 === 0, r1 = R + 10, r2 = R + (big ? 19 : 14);
+    ticks += `<line class="${i * 2.5 <= score && score > 0 ? 'lit' : ''}${big ? ' big' : ''}" x1="${(X + r1 * Math.cos(t)).toFixed(1)}" y1="${(Y + r1 * Math.sin(t)).toFixed(1)}" x2="${(X + r2 * Math.cos(t)).toFixed(1)}" y2="${(Y + r2 * Math.sin(t)).toFixed(1)}"/>`;
+  }
+  const wx = (X + 82 * Math.cos(-38 * P)).toFixed(1), wy = (Y + 82 * Math.sin(-38 * P)).toFixed(1);
+  return `<svg class="gauge" viewBox="0 0 300 236" aria-hidden="true">
+    <g class="radar"><circle cx="${X}" cy="${Y}" r="34" stroke-dasharray="1 5"/><circle cx="${X}" cy="${Y}" r="58"/><circle cx="${X}" cy="${Y}" r="82" stroke-dasharray="1 5"/><path d="M${X - 82} ${Y}H${X + 82}M${X} ${Y - 82}V${Y + 82}"/>
+      <g class="sweep"><path class="wedge" d="M${X} ${Y}L${X + 82} ${Y}A82 82 0 0 0 ${wx} ${wy}Z"/><line x1="${X}" y1="${Y}" x2="${X + 82}" y2="${Y}"/></g></g>
+    <circle class="g-track" cx="${X}" cy="${Y}" r="${R}" stroke-dasharray="${arc.toFixed(1)} ${L.toFixed(1)}" transform="rotate(135 ${X} ${Y})"/>
+    ${on > 0.5 ? `<circle class="g-arc" cx="${X}" cy="${Y}" r="${R}" stroke-dasharray="${on.toFixed(1)} ${L.toFixed(1)}" style="--full:${L.toFixed(1)}" transform="rotate(135 ${X} ${Y})"/>` : ''}
+    <g class="g-ticks">${ticks}</g></svg>`;
+}
+
+const CHEVRONS = n => `<svg class="chev" viewBox="0 0 16 24" aria-hidden="true">${[0, 1, 2].map(i => `<path class="${n > 2 - i || (n > 0 && i === 2) ? 'on' : ''}" d="M1 ${8 + i * 7}l7-7 7 7"/>`).join('')}</svg>`;
+const tacManual = () => { try { return localStorage.getItem('prep.skin') === 'tac'; } catch (e) { return false; } };
+/** The look. Prep season is the full display. SHTF is black and still, to spare the battery: it is used in Live mode, on a low battery, or when chosen. */
+function applySkin() { document.body.classList.toggle('tac', isLive() || !!S.lowBattery || tacManual()); }
+
+/** The head of the home screen: the level and rank, how long the household would last today, the one mission, and the ladder. */
 function levelCard() {
-  const v = levelNow(), todo = v.checks ? v.checks.filter(c => !c.ok) : [];
+  const v = levelNow(), rank = LVL.rankOf(v.passed), ms = missions(), m = ms.find(x => !x.c.ok);
   const done = v.passed ? LVL.LEVELS.find(L => L.n === v.passed).name : '';
-  return `<button class="lvl" data-act="levels"><span class="lvl-n"><b>${v.score}</b><small>of 100</small></span>
-      <span class="lvl-t"><span class="eyebrow">Your level</span><span class="lvl-name">${v.next ? `Next: <b>${esc(v.next.name)}</b>` : '<b>Top of the ladder</b>'}</span>
-        <span class="lvl-sub">${done ? `${esc(done)} is done` : 'Nothing passed yet'}</span></span>
-      <span class="bar"><i style="width:${v.score}%"></i></span>
-      <span class="lvl-step">${todo.length ? esc(todo[0].step) : v.next && !v.built ? `The app cannot check “${esc(v.next.name)}” yet. It is being built.` : 'Every check so far is met.'}</span></button>`;
+  const intro = S.intro ? ' intro' : ''; S.intro = false;
+  const tac = document.body.classList.contains('tac');
+  let h = `<section class="coach${intro}"><div class="coach-top"><span class="mono">${tac ? 'SHTF look' : 'Prep season'}</span>
+      <div class="seg skin" role="group" aria-label="Look"><button data-act="skin" data-v="" aria-pressed="${!tac}">Prep season</button><button data-act="skin" data-v="tac" aria-pressed="${tac}">SHTF</button></div></div>`;
+  if (S.lowBattery && !tacManual()) h += '<p class="note">Battery is low, so the app is on the SHTF look: black and still.</p>';
+  h += `<button class="lvl" data-act="levels" aria-label="Your level: ${v.score} of 100. Rank ${rank.n}, ${esc(rank.name)}. Open the ladder."><span class="dial">${gauge(v.score)}
+      <span class="lvl-n"><b>${v.score}</b><small>Level · of 100</small></span>
+      <span class="lvl-rank">${CHEVRONS(rank.n)}<span class="mono">Rank ${rank.tag} · ${esc(rank.name)}</span></span></span>
+      <span class="lvl-name">${v.next ? `Next: <b>${esc(v.next.name)}</b>` : '<b>Top of the ladder</b>'}</span>
+      <span class="lvl-sub">${done ? `${esc(done)} is done` : 'Nothing passed yet'}</span></button>`;
+  h += `<div class="reads">${stopDays().map((r, i) => { const d = r.days, cls = d === null ? 'none' : d < 1 ? 'bad' : d < 3 ? 'low' : 'ok';
+      return `<div class="read r-${cls}"><span class="mono">${r.label}</span><span class="read-n"><b>${d === null ? '–' : d >= 30 ? '30+' : fmtDays(d)}</b><small>${d === null ? 'not logged' : 'days'}</small></span><span class="bar"><i style="width:${d === null ? 0 : Math.round(Math.min(1, d / 14) * 100)}%;animation-delay:${0.4 + i * 0.15}s"></i></span></div>`; }).join('')}</div>
+    <p class="reads-note">If water, power and shops all stopped today, at the Bare minimum.</p>`;
+  if (m) {
+    const up = LVL.rankOf(m.n);
+    h += `<div class="mission"><i class="hud h1"></i><i class="hud h2"></i><i class="hud h3"></i><i class="hud h4"></i>
+      <div class="mi-top"><span class="mono sig"><i class="pulse"></i>Active mission</span><span class="mono">Level ${m.n} · Rank ${up.tag} ${esc(up.name)}</span></div>
+      <h2>${esc(m.b.title)}</h2><p class="mi-step">${esc(m.c.step)}</p>
+      <span class="bar"><i style="width:${Math.round(Math.max(0, Math.min(1, Number(m.c.share) || 0)) * 100)}%;animation-delay:.8s"></i></span>
+      <div class="mi-act"><button class="btn primary" data-act="mission-go" data-k="${esc(m.key)}">${esc(m.b.go)}</button><button class="btn" data-act="mission" data-k="${esc(m.key)}">Briefing</button></div>
+      ${ms.length > 1 ? `<a class="mi-more mono" href="#todo">${ms.filter(x => x.c.ok).length} of ${ms.length} missions done at this level</a>` : ''}</div>`;
+  } else if (v.next) {
+    h += `<div class="mission"><div class="mi-top"><span class="mono sig">Next level</span><span class="mono">Level ${v.next.n}</span></div><h2>${esc(v.next.name)}</h2>
+      <p class="mi-step">${esc(v.next.can)} The app cannot check this level yet. It is being built. Your open jobs are in To do.</p></div>`;
+  }
+  h += `<button class="rungs" data-act="ladder" aria-label="Open the ladder"><span class="rungs-top"><span class="mono">The ladder</span><span class="mono">${v.next ? `Next · ${v.next.n} ${esc(v.next.name)}` : 'Complete'}</span></span>
+      <span class="rung-row">${LVL.LEVELS.map(L => `<span class="rung${L.n <= v.passed ? ' done' : v.next && L.n === v.next.n ? ' now' : ''}"><i></i><small>${L.n}</small></span>`).join('')}</span></button>`;
+  return h + '</section>';
+}
+
+/** Does what a level check asks for: opens the right screen. */
+function goAct(go) {
+  const [act, arg] = String(go || '').split(':');
+  if (act === 'journey') openJourney(arg || undefined);
+  else if (act === 'add-water') openJourney('water');
+  else if (act === 'add-food') openItem(null, null, 'food');
+}
+
+/** A mission's briefing: why it matters, how to do it, what proves it, and what it earns. */
+function openMission(key) {
+  const m = missions().find(x => x.key === key);
+  if (!m) return;
+  openDlg(() => {
+    const up = LVL.rankOf(m.n), b = m.b;
+    dlg.innerHTML = `<div class="dlg msn"><div class="dlg-head"><span class="mono">Mission · Level ${m.n}</span><button class="btn small" type="button" data-x="close">Close</button></div>
+      <h2 class="msn-title">${esc(b.title)}</h2>${b.why ? `<p class="msn-why">${esc(b.why)}</p>` : ''}
+      <span class="mono">Steps</span><ol class="msn-steps">${b.how.map((s, i) => `<li><b>${String(i + 1).padStart(2, '0')}</b><span>${esc(s === '{step}' ? m.c.step : s)}</span></li>`).join('')}</ol>
+      <div class="msn-row"><span class="mono">Proof</span><span>${esc(b.proof)}</span></div>
+      <div class="msn-row"><span class="mono">Earns</span><span>${m.c.ok ? 'Done.' : `One step closer to level ${m.n} and rank ${up.tag}, ${esc(up.name)}.`}</span></div>
+      ${m.c.ok ? '' : `<div class="dlg-foot"><button class="btn primary grow" type="button" data-x="go">${esc(b.go)}</button></div>`}</div>`;
+    dlg.onclick = e => {
+      if (e.target.closest('[data-x="close"]')) return dlg.close();
+      if (e.target.closest('[data-x="go"]')) { dlg.close(); goAct(m.c.act); }
+    };
+  });
 }
 
 /** The whole ladder, with the checks of the level being worked on. */
@@ -2007,11 +2099,7 @@ function openLevels() {
       const go = e.target.closest('[data-go]');
       if (e.target.closest('[data-x="close"]')) return dlg.close();
       if (!go) return;
-      const [act, arg] = go.dataset.go.split(':');
-      dlg.close();
-      if (act === 'journey') openJourney(arg || undefined);
-      else if (act === 'add-water') openJourney('water');
-      else if (act === 'add-food') openItem(null, null, 'food');
+      dlg.close(); goAct(go.dataset.go);
     };
   });
 }
@@ -2460,6 +2548,15 @@ document.addEventListener('click', async e => {
     case 'todo-back': await todoOff(b.dataset.k, ''); break;
     case 'journey': openJourney(b.dataset.v || undefined); break;
     case 'levels': if (journeyState().finished) openLevels(); else openJourney(); break;
+    case 'ladder': openLevels(); break;
+    case 'mission': openMission(b.dataset.k); break;
+    case 'mission-go': { const m = missions().find(x => x.key === b.dataset.k); if (m) goAct(m.c.act); break; }
+    case 'skin': {
+      try { if (b.dataset.v) localStorage.setItem('prep.skin', 'tac'); else localStorage.removeItem('prep.skin'); } catch (e) { /* storage blocked: the look lasts until the app is closed */ }
+      applySkin(); render();
+      toast(b.dataset.v ? 'SHTF look: black and still, to spare the battery. It comes on by itself in Live mode.' : isLive() || S.lowBattery ? 'The SHTF look stays on while Live mode is on or the battery is low.' : 'Prep season look.');
+      break;
+    }
     case 'live-go': {
       const home = S.scenarios.filter(x => x.place !== 'away');
       const v = await choose('What is happening? Pick the closest. You can change what is working once it has started.', home.map(x => [x.id, x.name]).concat([['other', 'Something else']]));
@@ -2745,6 +2842,12 @@ async function start() {
   route(); renderBanner();
   try { if (!S.error && S.view === 'ready' && journeyCtx().fresh && !sessionStorage.getItem('prep.noauto')) openJourney(); } catch (e) { /* the card on Ready still offers it */ }
   try { const from = sessionStorage.getItem('prep.updatedFrom'); if (from) { sessionStorage.removeItem('prep.updatedFrom'); if (from !== APP_VERSION) toast(`Updated to version ${APP_VERSION}.`); } } catch (e) { /* ignore */ }
+  try {
+    if (navigator.getBattery) navigator.getBattery().then(bt => {
+      const chk = () => { const low = !bt.charging && bt.level <= 0.2; if (low !== !!S.lowBattery) { S.lowBattery = low; render(); } };
+      bt.addEventListener('levelchange', chk); bt.addEventListener('chargingchange', chk); chk();
+    }).catch(() => {});
+  } catch (e) { /* no battery report on this browser */ }
   registerSW().then(() => setTimeout(() => checkUpdate(false), 4000));
   scheduleSync(800);
 }

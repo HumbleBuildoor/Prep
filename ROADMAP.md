@@ -14,6 +14,7 @@ The app has two modes. **Prep mode** is for getting and staying ready. **Live mo
 5. **The first run.** Ten screens, one question each: who lives here (children under 10 counted by age), the home, taps in a power cut, drinking water counted in, what you cook on, where a flame can be used, fridge and freezer, light and phone power, then the result. Facts are asked; what you own is listed as gear, by name, with whether it has been used.
 6. **The level, 10 to 30.** A number out of 100 on Ready: Know your home, Water for 3 days, Three days with the power off. Measured at the Bare minimum, in order, with the one next step.
 7. **Water by routes.** The app never asks for more stored water than the home can hold (3 days and the reserve unless set). Past that, To do offers the next route the household has not opened: containers to fill, a way to make water safe, a source nearby. Containers count when there is time to fill them.
+8. **The home screen is the level and one mission.** A dial shows the level out of 100 and the rank, three readouts show how long water, food and power would last if everything stopped today, and one mission card gives the next step with a briefing (why, steps, proof). To do leads with the missions of the level being worked on. Two looks: Prep season (full display) and SHTF (black and still, to spare the battery), which comes on by itself in Live mode and on a low battery where the browser reports it.
 
 ## Next, in order
 7. **Pets.** Dogs by weight.

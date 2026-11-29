@@ -32,3 +32,38 @@ export function assess(checks) {
   const share = mine && mine.length ? mine.reduce((x, c) => x + part(c), 0) / mine.length : 0;
   return { passed, score: Math.min(100, Math.floor(passed + share * 10 + 1e-9)), next, checks: mine && mine.length ? mine : null, built: !!(mine && mine.length), share };
 }
+
+// Ranks: one for every level passed. The names are labels only, nothing is checked against them.
+export const RANKS = ['Recruit', 'Scout', 'Keeper', 'Holder', 'Ranger', 'Provider', 'Warden', 'Signaller', 'Guardian', 'Veteran', 'Sentinel'];
+export const rankOf = passed => { const n = Math.max(0, Math.min(10, Math.round((Number(passed) || 0) / 10))); return { n, name: RANKS[n], tag: String(n).padStart(2, '0') }; };
+
+/**
+ * The briefing behind each check of a level: why it matters, how to do it, what proves it, and the word on its button.
+ * '{step}' is replaced by the check's own next step, which carries this household's numbers.
+ */
+export const BRIEF = {
+  '10:run': { title: 'Know your home', go: 'Start',
+    why: 'Every plan in this app is worked out for your home: who lives in it, what stops when the water or power stops, and what you already own. Without that, the numbers would be guesses.',
+    how: ['Answer one or two questions a screen. It takes about 5 minutes.', 'List the stoves, lights and power banks you own, by name.', 'Finish, and your level is worked out.'],
+    proof: 'The first run is finished.' },
+  '20:water': { title: 'Water for 3 days', go: 'Log water',
+    why: 'When the taps stop, drinking water is the first thing you run short of. Sealed bottles need no treatment and no power, so they are the simplest place to start.',
+    how: ['{step}', 'Keep the bottles sealed, in a cool place out of direct sun.', 'Log them under Water. A count is enough.'],
+    proof: 'The app counts sealed drinking water for 3 days for everyone, pets included, plus your reserve.' },
+  '30:food': { title: 'Food without power', go: 'Add food',
+    why: 'In a power cut the kitchen may not work and the fridge warms up. Food you can eat as it is keeps you going without fuel.',
+    how: ['{step}', 'Pick food your household already eats, so it gets used and replaced.', 'Log each pack with a photo. The app reads the label.'],
+    proof: 'Food that needs no cooking covers 3 days at the Bare minimum.' },
+  '30:water': { title: 'Water in a power cut', go: 'Log water',
+    why: 'In your home the taps stop when the power does, and people drink more without fans or air-con.',
+    how: ['{step}', 'Keep the bottles sealed, in a cool place out of direct sun.'],
+    proof: 'Water covers 3 days of a power cut.' },
+  '30:light': { title: 'A light without mains', go: 'List a light',
+    why: 'When the power goes at night you need to see to move safely, cook and find things. A phone torch drains the phone you need for news and calls.',
+    how: ['{step}', 'Keep it where you can find it in the dark.', 'Try it, then tick that it works on the item.'],
+    proof: 'At least one light that works without mains is listed.' },
+  '30:power': { title: 'Phone power for 3 days', go: 'List a power bank',
+    why: 'Your phone is your news, your backup torch and your way to reach family. It has to last the whole cut.',
+    how: ['{step}', 'Keep it charged, and check it when the app reminds you.'],
+    proof: 'Stored power covers the phones for 3 days.' },
+};
