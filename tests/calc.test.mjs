@@ -751,3 +751,31 @@ test('power is counted for each phone, and half as much at Bare minimum', () => 
   near(C.powerFor({ ...S, posture: 'bare', phones: null, adults: 3 }), 3 * 9 + 10);     // no count given: one phone for each adult
   near(C.powerFor({ ...S, posture: 'bare', phones: 0 }), 10);
 });
+
+test('a level for each thing: the same checks as the ladder, grouped by what they belong to, each climbing in order', () => {
+  const c = (id, t, ok, share) => ({ id, t, ok, share });
+  const checks = {
+    10: [c('run', 'you', true)],
+    20: [c('water', 'home', false, 0.5)],
+    30: [c('food', 'home', true), c('light', 'home', true)],
+    40: [c('bags', 'bags', true), c('water', 'bags', false, 0.25), c('papers', 'you', true), c('plan', 'you', true)],
+  };
+  const th = LVL.things(checks), by = id => th.find(x => x.id === id);
+  assert.deepEqual(th.map(x => x.id), ['you', 'home', 'bags']);
+  // the operator has done everything asked of it, although the ladder itself stands at 10
+  assert.equal(LVL.assess(checks).passed, 10);
+  assert.equal(by('you').level, 2); assert.equal(by('you').next, null); assert.equal(by('you').share, 1);
+  assert.deepEqual(by('you').rungs.map(r => [r.n, r.from, r.name]), [[1, 10, 'Know your home'], [2, 40, 'A plan to leave']]);
+  // the home climbs in order: its second rung is done, but the first is not, so it stands at 0
+  assert.equal(by('home').level, 0); assert.equal(by('home').next.name, 'Water for 3 days'); assert.equal(by('home').share, 0.5);
+  assert.equal(by('home').rungs[1].ok, true); assert.equal(by('home').rungs[1].done, 2);
+  // the bags have one rung, named for what it is rather than for the shared level
+  assert.equal(by('bags').level, 0); assert.equal(by('bags').next.name, 'Packed for 3 days'); assert.equal(by('bags').share, (1 + 0.25) / 2);
+  // every check of the ladder belongs to exactly one thing, and a shared level has a name for each thing it asks
+  assert.equal(th.reduce((n, x) => n + x.rungs.reduce((m, r) => m + r.checks.length, 0), 0), Object.values(checks).flat().length);
+  for (const k of Object.keys(LVL.RUNGS)) { const [id, n] = k.split(':'); assert.ok(LVL.THINGS.some(x => x.id === id) && LVL.LEVELS.some(L => L.n === Number(n)), k); assert.ok(LVL.RUNGS[k].name && LVL.RUNGS[k].can.length > 20, k); }
+  // nothing checked yet: no things, and nothing breaks
+  assert.deepEqual(LVL.things({}), []); assert.deepEqual(LVL.things(null), []);
+  // a thing the ladder asks nothing of yet is left out
+  assert.deepEqual(LVL.things({ 10: [c('run', 'you', false)] }).map(x => x.id), ['you']);
+});

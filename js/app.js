@@ -13,7 +13,7 @@ import * as LV from './live.js';
 import * as JN from './journey.js';
 import * as LVL from './levels.js';
 
-const APP_VERSION = '1.26.0';
+const APP_VERSION = '1.27.0';
 const MAX_PHOTOS = 3;
 
 // ---------- small helpers ----------
@@ -2160,6 +2160,19 @@ function openMissions() {
 /** The one mission on the home screen: the first open one that has not been skipped, and failing that the first open one. */
 function activeMission() { const open = openMissions(); return open.find(x => !x.off) || open[0] || null; }
 
+/**
+ * What the household calls its home: the name of the one location it has marked as Home under Your places, and plainly Home otherwise.
+ * The home's level counts everything kept at home, so a home with several storage places is not named after one of them.
+ */
+function homeName() {
+  const s = S.settings, k = (s.situation || {}).kinds || {}, homes = s.locations.filter(l => k[l] === 'home');
+  return homes.length === 1 ? homes[0] : 'Home';
+}
+/** The name of the thing a check belongs to, as the household calls it. */
+const thingName = t => (t === 'home' ? homeName() : (LVL.THINGS.find(x => x.id === t) || { name: '' }).name);
+/** Each thing's own level, with this household's name on its home. */
+const thingsNow = () => LVL.things(levelChecks()).map(T => ({ ...T, name: thingName(T.id) }));
+
 /** How long water, food and power would last at home if taps, power and shops all stopped today, at the Bare minimum. */
 function stopDays() {
   const r = C.evaluate({ id: 'all-off', name: '', place: 'home', grid: false, tap: false, shops: false, days: 30, ration: 'household' }, live(), { ...S.settings, posture: 'bare' }, today(), typeLabel);
@@ -2197,8 +2210,8 @@ function levelCard() {
   let h = `<section class="coach${intro}"><div class="coach-top"><span class="mono">${tac ? 'SHTF look' : 'Prep season'}</span>
       <div class="seg skin" role="group" aria-label="Look"><button data-act="skin" data-v="" aria-pressed="${!tac}">Prep season</button><button data-act="skin" data-v="tac" aria-pressed="${tac}">SHTF</button></div></div>`;
   if (S.lowBattery && !tacManual()) h += '<p class="note">Battery is low, so the app is on the SHTF look: black and still.</p>';
-  h += `<button class="lvl" data-act="levels" aria-label="Your level: ${v.score} of 100. Rank ${rank.n}, ${esc(rank.name)}. Open the ladder."><span class="dial">${gauge(v.score)}
-      <span class="lvl-n"><b>${v.score}</b><small>Level · of 100</small></span>
+  h += `<button class="lvl" data-act="levels" aria-label="Your master level: ${v.score} of 100. Rank ${rank.n}, ${esc(rank.name)}. Open the ladder."><span class="dial">${gauge(v.score)}
+      <span class="lvl-n"><b>${v.score}</b><small>Master level · of 100</small></span>
       <span class="lvl-rank">${CHEVRONS(rank.n)}<span class="mono">Rank ${rank.tag} · ${esc(rank.name)}</span></span></span>
       <span class="lvl-name">${v.next ? `Next: <b>${esc(v.next.name)}</b>` : '<b>Top of the ladder</b>'}</span>
       <span class="lvl-sub">${done ? `${esc(done)} is done` : 'Nothing passed yet'}</span></button>`;
@@ -2212,9 +2225,8 @@ function levelCard() {
   if (cl) h += `<button class="snap" data-act="chapter" data-v="${cl.n}"><span class="snap-t"><span class="mono">Interview · ${cl.left === cl.total ? plural(cl.total, 'step') : `${cl.left} of ${cl.total} steps left`}</span>
       <b>${esc(cl.title)}</b><small>Tell the app where you stand today. Nothing has to be bought first.</small></span><i aria-hidden="true">›</i></button>`;
   if (m) {
-    const up = LVL.rankOf(m.n);
     h += `<div class="mission"><i class="hud h1"></i><i class="hud h2"></i><i class="hud h3"></i><i class="hud h4"></i>
-      <div class="mi-top"><span class="mono sig"><i class="pulse"></i>Active mission</span><span class="mono">Level ${m.n} · Rank ${up.tag} ${esc(up.name)}</span></div>
+      <div class="mi-top"><span class="mono sig"><i class="pulse"></i>Active mission</span><span class="mono">${esc(thingName(m.c.t))} · Level ${m.n}</span></div>
       <h2>${esc(m.b.title)}</h2><p class="mi-step">${esc(m.c.step)}</p>
       <span class="bar"><i style="width:${Math.round(Math.max(0, Math.min(1, Number(m.c.share) || 0)) * 100)}%;animation-delay:.8s"></i></span>
       <div class="mi-act"><button class="btn primary" data-act="mission-go" data-k="${esc(m.key)}">${esc(m.b.go)}</button><button class="btn" data-act="mission" data-k="${esc(m.key)}">Briefing</button></div>
@@ -2226,6 +2238,12 @@ function levelCard() {
     h += `<div class="mission"><div class="mi-top"><span class="mono sig">Next level</span><span class="mono">Level ${v.next.n}</span></div><h2>${esc(v.next.name)}</h2>
       <p class="mi-step">${esc(v.next.can)} The app cannot check this level yet. It is being built. Your open jobs are in To do.</p></div>`;
   }
+  // Under the mission, the level of each thing on its own: work on one shows here at once, even while another holds the master level back.
+  const th = thingsNow();
+  if (th.length) h += `<div class="things"><div class="reads-top mono">Your levels<span>Each climbs on its own</span></div>${th.map((T, i) => `<button class="thing${T.next ? '' : ' full'}" data-act="thing" data-v="${T.id}" aria-label="${esc(T.name)}: level ${T.level}. Open it.">
+      <span class="th-top"><b>${esc(T.name)}</b><span class="mono">Level ${T.level}</span></span>
+      <span class="th-next">${T.next ? `Next: ${esc(T.next.name)} · ${T.next.done} of ${T.next.checks.length} done` : 'Everything the app can check here is done'}</span>
+      <span class="bar"><i style="width:${Math.round(T.share * 100)}%;animation-delay:${1 + i * 0.12}s"></i></span></button>`).join('')}</div>`;
   h += `<button class="rungs" data-act="ladder" aria-label="Open the ladder"><span class="rungs-top"><span class="mono">The ladder</span><span class="mono">${v.next ? `Next · ${v.next.n} ${esc(v.next.name)}` : 'Complete'}</span></span>
       <span class="rung-row">${LVL.LEVELS.map(L => `<span class="rung${L.n <= v.passed ? ' done' : v.next && L.n === v.next.n ? ' now' : ''}"><i></i><small>${L.n}</small></span>`).join('')}</span></button>`;
   return h + '</section>';
@@ -2278,12 +2296,12 @@ function openMission(key) {
   const m = missionsAll().find(x => x.key === key);
   if (!m) return;
   openDlg(() => {
-    const up = LVL.rankOf(m.n), b = m.b;
-    dlg.innerHTML = `<div class="dlg msn"><div class="dlg-head"><span class="mono">Mission · Level ${m.n}</span><button class="btn small" type="button" data-x="close">Close</button></div>
+    const up = LVL.rankOf(m.n), b = m.b, rung = ((thingsNow().find(x => x.id === m.c.t) || {}).rungs || []).find(r => r.from === m.n);
+    dlg.innerHTML = `<div class="dlg msn"><div class="dlg-head"><span class="mono">Mission · ${esc(thingName(m.c.t))} · Level ${m.n}</span><button class="btn small" type="button" data-x="close">Close</button></div>
       <h2 class="msn-title">${esc(b.title)}</h2>${b.why ? `<p class="msn-why">${esc(b.why)}</p>` : ''}
       <span class="mono">Steps</span><ol class="msn-steps">${b.how.map((s, i) => `<li><b>${String(i + 1).padStart(2, '0')}</b><span>${esc(s === '{step}' ? m.c.step : s)}</span></li>`).join('')}</ol>
       <div class="msn-row"><span class="mono">Proof</span><span>${esc(b.proof)}</span></div>
-      <div class="msn-row"><span class="mono">Earns</span><span>${m.c.ok ? 'Done.' : `One step closer to level ${m.n} and rank ${up.tag}, ${esc(up.name)}.`}</span></div>
+      <div class="msn-row"><span class="mono">Earns</span><span>${m.c.ok ? 'Done.' : `One step closer to master level ${m.n} and rank ${up.tag}, ${esc(up.name)}${rung ? `, and to level ${rung.n} for ${esc(thingName(m.c.t))}` : ''}.`}</span></div>
       ${m.off && !m.c.ok ? `<div class="msn-row"><span class="mono">Skipped</span><span>Until ${fdate(m.off)}. Its level still waits for it.</span></div>` : ''}
       ${m.c.ok ? '' : `<div class="dlg-foot">${canSkip(m.key) ? '<button class="btn small" type="button" data-x="skip">Skip<br>for now</button>' : ''}<button class="btn primary grow" type="button" data-x="go">${esc(b.go)}</button></div>`}</div>`;
     dlg.onclick = async e => {
@@ -2295,14 +2313,42 @@ function openMission(key) {
 }
 
 /** The whole ladder, with the checks of the level being worked on. */
+/** One thing's own ladder: its rungs in order, each with the checks the master ladder asks of it, and for the bags what is in each. */
+function openThing(id) {
+  const T = thingsNow().find(x => x.id === id);
+  if (!T) return;
+  openDlg(() => {
+    const bagRow = loc => { const its = live().filter(i => i.location === loc), t = C.totals(its), lights = its.filter(i => i.area === 'power' && i.type === 'light').length;
+      const parts = [t.water > 0 ? `${n1(t.water)} L of water` : '', t.treat > 0 ? `a filter or tablets for ${n0(t.treat)} L` : '', t.kcal > 0 ? `${n0(t.kcal)} kcal` : '', lights ? plural(lights, 'light') : '', t.power > 0 ? `${n0(t.power)} Wh` : ''].filter(Boolean);
+      return `<div class="bagrow"><span class="mono">${esc(loc)}</span><span>${parts.length ? esc(parts.join(' · ')) : 'Nothing logged in it yet.'}</span></div>`; };
+    const bags = T.id === 'bags' ? bagLocs() : [];
+    dlg.innerHTML = `<div class="dlg"><div class="dlg-head"><h2>${esc(T.name)}: level ${T.level}</h2><button class="btn small" type="button" data-x="close">Close</button></div>
+      <p class="note">${esc(T.what)} Its level climbs in order, from the same checks as the master level, so nothing is counted twice.</p>
+      ${T.id === 'bags' ? (bags.length ? `<span class="mono">What is in each bag</span>${bags.map(bagRow).join('')}<p class="note">The bags are measured together. Only what is logged in them counts.</p>`
+        : '<p class="note">No location is set as a bag yet. Add one under More, in Locations and categories.</p>') : ''}
+      <ol class="ladder">${T.rungs.map(r => { const st = r.n <= T.level ? 'done' : T.next && r.n === T.next.n ? 'now' : 'later';
+        return `<li class="lv-${st}"><span class="lv-n">${r.n}</span><div><b>${esc(r.name)}</b><span class="note">${esc(r.can)}</span>
+          <span class="mono lv-count">${r.done} of ${r.checks.length} done · level ${r.from} of the ladder</span>
+          <ul class="checks">${r.checks.map(c => `<li class="${c.ok ? 'ok' : 'no'}"><b>${c.ok ? '✓' : '○'}</b><span>${esc(c.label)}${c.ok ? '' : `<small>${esc(c.step)}</small>`}</span>${c.ok || !c.act ? '' : `<button class="btn small" type="button" data-go="${esc(c.act)}" data-k="${r.from}:${esc(c.id)}">Do it</button>`}</li>`).join('')}</ul></div></li>`; }).join('')}</ol>
+      <div class="dlg-foot"><button class="btn grow" type="button" data-x="ladder">The whole ladder</button></div></div>`;
+    dlg.onclick = e => {
+      const go = e.target.closest('[data-go]');
+      if (e.target.closest('[data-x="close"]')) return dlg.close();
+      if (e.target.closest('[data-x="ladder"]')) { dlg.close(); return openLevels(); }
+      if (!go) return;
+      dlg.close(); goAct(go.dataset.go, go.dataset.k);
+    };
+  });
+}
+
 function openLevels() {
   openDlg(() => {
     const v = levelNow(), allC = levelChecks();
-    dlg.innerHTML = `<div class="dlg"><div class="dlg-head"><h2>Your level: ${v.score} of 100</h2><button class="btn small" type="button" data-x="close">Close</button></div>
-      <p class="note">Each level is something your household can get through, checked from what you have told the app and logged. Levels are passed in order, but nothing stops you doing a later level's steps now: they count when you get there. The 3-day levels are measured at the Bare minimum, the longer ones at Basic.</p>
+    dlg.innerHTML = `<div class="dlg"><div class="dlg-head"><h2>Master level: ${v.score} of 100</h2><button class="btn small" type="button" data-x="close">Close</button></div>
+      <p class="note">Each level is something your household can get through, checked from what you have told the app and logged. Levels are passed in order, but nothing stops you doing a later level's steps now: they count when you get there. Each level names what it asks: your home, your bags, or you. The 3-day levels are measured at the Bare minimum, the longer ones at Basic.</p>
       <ol class="ladder">${LVL.LEVELS.slice().reverse().map(L => { const st = L.n <= v.passed ? 'done' : v.next && L.n === v.next.n ? 'now' : 'later';
         return `<li class="lv-${st}"><span class="lv-n">${L.n}</span><div><b>${esc(L.name)}</b><span class="note">${esc(L.can)}</span>
-          ${(() => { const cs = st === 'done' ? null : allC[L.n]; return cs && cs.length ? `<span class="mono lv-count">${cs.filter(c => c.ok).length} of ${cs.length} done</span>
+          ${(() => { const cs = st === 'done' ? null : allC[L.n]; return cs && cs.length ? `<span class="mono lv-count">${cs.filter(c => c.ok).length} of ${cs.length} done · ${esc([...new Set(cs.map(c => thingName(c.t)))].join(', '))}</span>
             <ul class="checks">${cs.map(c => `<li class="${c.ok ? 'ok' : 'no'}"><b>${c.ok ? '✓' : '○'}</b><span>${esc(c.label)}${c.ok ? '' : `<small>${esc(c.step)}</small>`}</span>${c.ok || !c.act ? '' : `<button class="btn small" type="button" data-go="${esc(c.act)}" data-k="${L.n}:${esc(c.id)}">Do it</button>`}</li>`).join('')}</ul>` : ''; })()}
           ${st === 'now' && !v.checks ? '<span class="note">The app cannot check this level yet. It is being built.</span>' : ''}</div></li>`; }).join('')}</ol></div>`;
     setTimeout(() => { const now = dlg.querySelector('.lv-now'); if (now && now.scrollIntoView) now.scrollIntoView({ block: 'center' }); }, 60);      // the ladder is read from the bottom up: open on the level being worked on
@@ -2821,6 +2867,7 @@ document.addEventListener('click', async e => {
     case 'journey': openJourney(b.dataset.v || undefined); break;
     case 'levels': if (journeyState().finished) openLevels(); else openJourney(); break;
     case 'ladder': openLevels(); break;
+    case 'thing': openThing(b.dataset.v); break;
     case 'chapter': openJourney(undefined, { chapter: Number(b.dataset.v) }); break;
     case 'mission': openMission(b.dataset.k); break;
     case 'mission-go': { const m = missionsAll().find(x => x.key === b.dataset.k); if (m) goAct(m.c.act, m.key); break; }

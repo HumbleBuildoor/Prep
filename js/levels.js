@@ -41,6 +41,53 @@ export function assess(checks) {
   return { passed, score: Math.min(100, Math.floor(passed + share * 10 + 1e-9)), next, checks: mine && mine.length ? mine : null, built: !!(mine && mine.length), share };
 }
 
+// ---------- a level for each thing you can point at ----------
+// The ladder above is the master level: the order to do things in, across the whole household. Readiness itself belongs to things:
+// the place you stay, what you carry out of the door, the people. Each has a level of its own, built from the very same checks,
+// so work on one shows there at once, even while another holds the master level back.
+
+/** The things that have a level of their own, in the order they are shown. The app puts the household's own names on the places. */
+export const THINGS = [
+  { id: 'you', name: 'Operator', what: 'The people: what you know about your home, and what you have agreed between you.' },
+  { id: 'home', name: 'Home', what: 'The place you stay: how long it can carry you with taps, power and shops off.' },
+  { id: 'bags', name: 'Bags', what: 'What you carry out of the door: enough to manage 3 days away.' },
+];
+
+/**
+ * What a rung of a thing is called: the checks that one level of the ladder asks of that thing. Keyed '<thing>:<level>'.
+ * A level that asks only one thing lends that thing its own name, so only the shared levels are listed here.
+ */
+export const RUNGS = {
+  'bags:40': { name: 'Packed for 3 days', can: 'Leave in minutes with 3 days of water, food, light and phone power on your back.' },
+  'you:40': { name: 'A plan to leave', can: 'Know when to go, where to go and where to meet, with papers and cash ready.' },
+};
+
+/**
+ * Each thing's own level, from the same checks as the ladder. checks: { 10: [{ id, t, ok, share? }], ... }, t being the thing a check belongs to.
+ * Returns [{ id, name, what, level, rungs, next, share }]:
+ *   rungs  [{ n, from, name, can, checks, ok, done }], in the order of the ladder; from is the level of the ladder the rung belongs to
+ *   level  the rungs passed, in order, so a thing climbs the way the ladder does
+ *   next   the first rung not passed, or null when every rung the app can check is passed
+ *   share  how far through that rung the thing is, 0 to 1
+ * A thing the ladder asks nothing of yet has no rungs and is left out.
+ */
+export function things(checks) {
+  const part = c => (c.ok ? 1 : Math.max(0, Math.min(0.99, Number(c.share) || 0)));
+  return THINGS.map(T => {
+    const rungs = [];
+    for (const L of LEVELS) {
+      const cs = ((checks || {})[L.n] || []).filter(c => c.t === T.id);
+      if (!cs.length) continue;
+      const r = RUNGS[T.id + ':' + L.n] || L;
+      rungs.push({ n: rungs.length + 1, from: L.n, name: r.name, can: r.can, checks: cs, ok: cs.every(c => c.ok), done: cs.filter(c => c.ok).length });
+    }
+    let level = 0;
+    for (const r of rungs) { if (!r.ok) break; level = r.n; }
+    const next = rungs[level] || null;
+    return { ...T, level, rungs, next, share: next ? next.checks.reduce((x, c) => x + part(c), 0) / next.checks.length : 1 };
+  }).filter(T => T.rungs.length);
+}
+
 // Ranks: one for every level passed. The names are labels only, nothing is checked against them.
 export const RANKS = ['Recruit', 'Scout', 'Keeper', 'Holder', 'Ranger', 'Provider', 'Warden', 'Signaller', 'Guardian', 'Veteran', 'Sentinel'];
 export const rankOf = passed => { const n = Math.max(0, Math.min(10, Math.round((Number(passed) || 0) / 10))); return { n, name: RANKS[n], tag: String(n).padStart(2, '0') }; };

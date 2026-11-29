@@ -544,6 +544,12 @@ ul.plain li { display: list-item; }
 .snap > i { flex: none; font-style: normal; font-size: 22px; color: var(--accent); }
 .jnext { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); } .jnext .note { margin: 0; } .jnext .btn { min-height: 48px; }
 .lv-count { display: block; margin-top: 8px; }
+.things { display: flex; flex-direction: column; gap: 8px; }
+.thing { display: flex; flex-direction: column; gap: 7px; width: 100%; padding: 12px 14px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); text-align: left; }
+.th-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; } .th-top b { font: 500 17px/1.2 var(--body); letter-spacing: -.01em; min-width: 0; overflow-wrap: anywhere; } .th-top .mono { flex: none; color: var(--accent); }
+.th-next { font-size: 13.5px; line-height: 1.35; color: var(--muted); }
+.thing .bar { height: 2px; border-radius: 0; } .thing .bar i { border-radius: 0; background: var(--accent); transform-origin: left; } .thing.full .bar i { background: var(--ok); } .thing.full .th-top .mono { color: var(--ok); }
+.bagrow { display: flex; gap: 14px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; line-height: 1.4; } .bagrow .mono { flex: none; min-width: 64px; padding-top: 3px; } .bagrow + .note { margin-top: 0; padding-top: 10px; border-top: 1px solid var(--line); }
 .hud { position: absolute; width: 12px; height: 12px; border: 0 solid var(--accent); }
 .hud.h1 { top: -1px; left: -1px; border-top-width: 2px; border-left-width: 2px; } .hud.h2 { top: -1px; right: -1px; border-top-width: 2px; border-right-width: 2px; }
 .hud.h3 { bottom: -1px; left: -1px; border-bottom-width: 2px; border-left-width: 2px; } .hud.h4 { bottom: -1px; right: -1px; border-bottom-width: 2px; border-right-width: 2px; }
