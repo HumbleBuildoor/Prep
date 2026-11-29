@@ -17,14 +17,19 @@ export const AREAS = [
       { id: 'sanitary', label: 'Sanitary products' }, { id: 'binbags', label: 'Bin bags' }, { id: 'bleach', label: 'Bleach or disinfectant' }, { id: 'other', label: 'Other' }] },
   { id: 'pets', name: 'Pets', short: 'Pets', capLabel: 'One pack feeds one pet (days)', capUnit: 'pet-days',
     types: [{ id: 'dogfood', label: 'Dog food' }, { id: 'catfood', label: 'Cat food' }, { id: 'litter', label: 'Litter' }, { id: 'other', label: 'Other' }] },
-  { id: 'kit', name: 'Kit and documents', short: 'Kit',
-    types: [{ id: 'light', label: 'Light' }, { id: 'radio', label: 'Radio' }, { id: 'stove', label: 'Stove' }, { id: 'tools', label: 'Tools' },
-      { id: 'documents', label: 'Documents' }, { id: 'cash', label: 'Cash' }, { id: 'other', label: 'Other' }] },
+  // Gear: what is owned and used again, sorted by what it lets the household do (js/gear.js). The id is the one older versions
+  // know, so a device that has not updated yet still sets these items aside instead of mistaking them for food.
+  // The types marked old are the ones this area had before: an item keeps its type, and the form only offers it for that item.
+  { id: 'kit', name: 'Gear', short: 'Gear',
+    types: [{ id: 'water', label: 'Water' }, { id: 'cook', label: 'Cooking' }, { id: 'light', label: 'Light' }, { id: 'power', label: 'Power' },
+      { id: 'comms', label: 'News and contact' }, { id: 'aid', label: 'First aid' }, { id: 'shelter', label: 'Shelter' }, { id: 'tools', label: 'Tools' },
+      { id: 'hygiene', label: 'Hygiene' }, { id: 'carry', label: 'Carrying' }, { id: 'other', label: 'Other' },
+      { id: 'radio', label: 'Radio', old: true }, { id: 'stove', label: 'Stove', old: true }, { id: 'documents', label: 'Documents', old: true }, { id: 'cash', label: 'Cash', old: true }] },
 ];
 
 // The areas the app works with today. Cooking fuel is kept as its own kind of item but shown inside Power.
-export const ACTIVE = ['water', 'food', 'fuel', 'power', 'pets'];
-export const UI_AREAS = [{ id: 'water', name: 'Water', short: 'Water' }, { id: 'food', name: 'Food', short: 'Food' }, { id: 'power', name: 'Power and fuel', short: 'Power' }, { id: 'pets', name: 'Pets', short: 'Pets' }];
+export const ACTIVE = ['water', 'food', 'fuel', 'power', 'pets', 'kit'];
+export const UI_AREAS = [{ id: 'water', name: 'Water', short: 'Water' }, { id: 'food', name: 'Food', short: 'Food' }, { id: 'power', name: 'Power and fuel', short: 'Power' }, { id: 'pets', name: 'Pets', short: 'Pets' }, { id: 'kit', name: 'Gear', short: 'Gear' }];
 export const uiArea = id => (id === 'fuel' ? 'power' : id);
 
 export const areaOf = id => AREAS.find(a => a.id === id) || AREAS[1];

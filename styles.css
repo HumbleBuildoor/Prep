@@ -633,3 +633,25 @@ body.tac .lvl-n { gap: 12px; align-items: center; } body.tac .lvl-n b { font-siz
 .lvlsum { gap: 14px; } .lvlsum .chev { flex: none; width: 22px; height: 33px; }
 .lvlsum > span > b { font: 600 24px/1.1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink); }
 .thumb.t-msn svg { width: 17px; height: 17px; }
+
+/* ---------- 1.29: gear, by what it lets a household do ---------- */
+.jlocs { display: flex; flex-direction: column; gap: 6px; }
+.jtiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.jtile { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 92px; padding: 12px 6px 10px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); text-align: center; font-size: 13px; line-height: 1.2; }
+.jtile svg { width: 30px; height: 30px; color: var(--muted); }
+.jtile[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); } .jtile[aria-pressed="true"] svg { color: var(--accent); }
+.jtile b { position: absolute; top: 6px; right: 8px; font: 600 13px var(--mono); color: var(--accent); }
+.jgear.kit { flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: 8px; }
+.jkit-h { display: flex; align-items: center; gap: 10px; } .jkit-h > b { flex: 1; min-width: 0; font-size: 15px; overflow-wrap: anywhere; }
+.jkit-h .btn { flex: none; display: inline-flex; align-items: center; gap: 6px; } .jkit-h .btn svg { width: 16px; height: 16px; } .jkit-h .thumb svg { width: 17px; height: 17px; }
+.jgear.kit input, .jgear.kit select { min-height: 44px; min-width: 0; width: 100%; }
+.jkit-row { display: flex; align-items: center; gap: 8px; } .jkit-row .jloc { flex: 1; } .jkit-row .chip, .jkit-row .btn { flex: none; }
+.jcapf { margin: 0; }
+.capgrid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.capsq { display: flex; flex-direction: column; align-items: center; gap: 5px; min-height: 76px; padding: 10px 2px 8px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); font-size: 10.5px; line-height: 1.15; text-align: center; }
+.capsq svg { width: 24px; height: 24px; opacity: .45; } .capsq span { overflow-wrap: anywhere; } .capsq b { margin-top: auto; font: 600 13px var(--mono); }
+.capsq.on { border-color: var(--accent); color: var(--ink); } .capsq.on svg { opacity: 1; color: var(--accent); } .capsq.on b { color: var(--accent); }
+.gearstat { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13.5px; color: var(--muted); } .gearstat b { font: 500 20px var(--mono); color: var(--ink); margin-right: 4px; }
+.locbar { display: flex; gap: 2px; height: 6px; } .locbar i { min-width: 4px; background: var(--accent); } .locbar .lb1 { opacity: .68; } .locbar .lb2 { opacity: .44; } .locbar .lb3 { opacity: .26; } .locbar i.dim { background: var(--line); opacity: 1; }
+.chip > b { font: 600 12px var(--mono); opacity: .75; }
+.sect.gcap { display: flex; align-items: center; gap: 8px; } .sect.gcap svg { flex: none; width: 18px; height: 18px; color: var(--accent); } .sect.gcap span { margin-left: auto; font: 500 12px var(--mono); color: var(--muted); }

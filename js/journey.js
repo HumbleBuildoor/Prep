@@ -4,6 +4,8 @@
 //
 // This file holds the screens and their drawings. It has no DOM and no storage, so it can be tested in Node.
 
+import { CAPS } from './gear.js';
+
 // ---------- drawings ----------
 // Plain line drawings that take their colours from the page (styles.css: .jart), so they work in light and dark.
 const svg = (body, label, box) => `<svg class="jart" viewBox="${box}" role="img" aria-label="${label}">${body}</svg>`;
@@ -412,6 +414,12 @@ export const CHAPTERS = {
       } },
   ] },
 };
+
+// The gear sweep: one step for each thing gear lets a household do. It is a chapter like any other, so it is offered from the
+// home screen once the questions before it are answered, and it never waits for anything to be bought. Its number only
+// places it after Ready to leave: gear is a snapshot, and no rank is tied to it yet.
+CHAPTERS[45] = { n: 45, title: 'Gear on hand', done: 'That is your gear', doneWhy: 'This is what the app knows you own. Tap a line to change it.',
+  screens: CAPS.map(c => ({ id: 'g-' + c.id, kind: 'kit', cap: c.id, short: c.label, title: c.title, why: c.why })) };
 
 const asks = (x, q) => x.q === q || (x.follow && x.follow.q === q);
 /** The id of the screen that asks a given question, counting follow-ups and chapters. '' when none does. */

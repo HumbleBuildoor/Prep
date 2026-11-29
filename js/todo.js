@@ -18,7 +18,9 @@ export function dates(items, s, today) {
     if (it.bestBefore) entries.push({ kind: it.area === 'medical' ? 'Expires' : 'Best before', date: it.bestBefore, check: false });
     const cd = checkDue(it);
     if (cd) entries.push({ kind: it.area === 'water' ? 'Refill' : 'Check', date: cd, check: true });
-    if (!entries.length && it.area !== 'kit') b.undated++;
+    // Gear has no date to go off: a stove, a light or a filter is only asked for one when a check has been set on it. Tablets do expire.
+    const dateless = it.area === 'kit' || (it.area === 'fuel' && it.type === 'stove') || (it.area === 'power' && it.type === 'light') || (it.area === 'water' && it.type === 'treatment' && it.kind === 'filter');
+    if (!entries.length && !dateless) b.undated++;
     for (const e of entries) {
       const d = daysLeft(e.date, today);
       // A check is a reminder, not a shelf life: it only needs attention in its last few days.

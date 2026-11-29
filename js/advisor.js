@@ -2,19 +2,21 @@
 // Nothing here talks to the network: reader.js does that with the owner's own API key.
 
 import { postureOf, washLitres, POSTURES, KIDS } from './water.js';
+import { isGear, capLabel, capOf } from './gear.js';
 
 const line = parts => parts.filter(x => x !== null && x !== undefined && x !== '').join(' | ');
 
 /** One text line per item. The number after # is how Claude refers to the item in its answer. */
 export function itemLines(items, kindOf) {
   return items.map((it, i) => line([
-    '#' + (i + 1), kindOf(it), it.name, 'qty ' + (Number(it.qty) || 0),
+    '#' + (i + 1), kindOf(it), it.name, [it.brand, it.model].map(x => String(x || '').trim()).filter(Boolean).join(' '), 'qty ' + (Number(it.qty) || 0),
     it.unitSize ? `${it.unitSize} ${it.unit || ''}`.trim() + ' each' : '',
     it.area === 'food' && it.kcal !== null && it.kcal !== undefined ? `${it.kcal} kcal${it.protein ? `, ${it.protein} g protein` : ''} a pack` : '',
     it.area === 'food' ? (it.needsCooking ? 'needs cooking' : 'no cooking needed') : '',
     it.area !== 'food' && it.cap !== null && it.cap !== undefined ? `${it.area === 'water' && it.type === 'treatment' ? 'makes safe' : 'gives'} ${it.cap} ${it.capUnit || ''}`.trim() + ' each' : '',
-    (it.area === 'fuel' && it.type === 'stove') || (it.area === 'power' && it.type === 'light') ? 'gear, not used up' + (it.tested === true ? ', tried and working' : it.tested === false ? ', not tried yet' : '') : '',
-    it.bestBefore ? 'best before ' + it.bestBefore : 'no date',
+    (it.area === 'fuel' && it.type === 'stove') || (it.area === 'power' && it.type === 'light') || it.area === 'kit'
+      ? 'gear' + (it.area === 'kit' && isGear(it) ? ' for ' + capLabel(capOf(it)).toLowerCase() : '') + ', not used up' + (it.tested === true ? ', tried and working' : it.tested === false ? ', not tried yet' : '') : '',
+    it.area === 'kit' ? '' : it.bestBefore ? 'best before ' + it.bestBefore : 'no date',
     'kept at ' + (it.location || 'unknown'),
   ])).join('\n');
 }
@@ -44,7 +46,7 @@ const COMMON = [
   'If something cannot be judged from the data, say so plainly rather than guessing.',
   'Write in short, plain sentences. No jargon.',
   'Never advise storing more drinking water than the home can hold, when that limit is given. Past it, point to containers they could fill, a way to make water safe, or a source nearby.',
-  'Stoves, torches and lanterns are gear: owned and used again, with no amount to count. Do not report them as missing details.',
+  'Stoves, torches, lanterns and every item marked as gear are owned and used again, with no amount or date to count. Do not report them as missing details. Where a brand and model are given, advice about that piece must fit that exact model; if you are not sure of a fact about it, say so instead of guessing.',
   'When the message gives the rank they are working toward and their next step, what helps that step comes first. Do not ask for a month of supplies from a household still working on three days.',
   'Reply with one JSON object and nothing else.',
 ].join('\n');

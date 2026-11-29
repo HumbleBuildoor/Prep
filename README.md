@@ -6,6 +6,7 @@ An offline-first web app that takes a household from level 0 to level 100 of pre
 - **First run.** A guided start, one question a screen: who lives here, the home, the taps in a power cut, what you cook on, the fridge, light and phone power.
 - **Supplies** in four areas: water, food, power and cooking fuel, pets. Stoves and torches are listed as gear.
 - **Scenarios** (water cut, power cut, flood, leaving with the bags, shops closed, everything off). Each one counts only what is usable under its conditions and shows the need that runs out first.
+- **Gear.** What the household owns and uses again, by what it lets them do, each piece with its brand, model and place. Logged by tapping pictures in a sweep of ten steps.
 - **To do.** Every open mission in order, each with the level it belongs to, then gaps, open questions and dates.
 - **Live mode** for an event that is happening now: what to do first, how long each need lasts, and the day's water.
 - **Two looks.** Prep season is the full display. SHTF is black and still, to spare the battery.
@@ -44,6 +45,7 @@ npm test                         # unit tests for the calculations (Node 22)
 | Path | What it is |
 |---|---|
 | `js/calc.js`, `js/water.js` | Dates, status, the scenario engine and the water plan. Pure functions, unit-tested. |
+| `js/gear.js` | The gear catalogue: ten things gear lets a household do, the tiles of each, and how a piece is sorted. |
 | `js/levels.js`, `js/journey.js`, `js/situation.js` | The level ladder with its mission briefings, the first-run screens and each level's chapter, and the longer questionnaire. |
 | `js/live.js`, `js/todo.js` | Live mode steps and the To do list. Pure functions, unit-tested. |
 | `js/sync.js`, `relay/worker.js` | Encrypted sync between a household's devices, and the relay it passes through. |

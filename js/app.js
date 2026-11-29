@@ -12,9 +12,12 @@ import * as WT from './water.js';
 import * as LV from './live.js';
 import * as JN from './journey.js';
 import * as LVL from './levels.js';
+import * as GEAR from './gear.js';
 
-const APP_VERSION = '1.28.0';
+const APP_VERSION = '1.29.0';
 const MAX_PHOTOS = 3;
+/** The kinds of item the label reader may choose between, area by area. */
+const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
 
 // ---------- small helpers ----------
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -52,7 +55,7 @@ const S = {
 };
 const main = $('#main'), dlg = $('#dlg'), askDlg = $('#ask');
 const live = () => S.items.filter(i => !i.deleted && ACTIVE.includes(i.area));
-// Items logged under areas the app no longer shows (medical, hygiene, kit). Kept until the owner decides.
+// Items logged under areas the app no longer shows (medical, hygiene). Kept until the owner decides.
 const orphans = () => S.items.filter(i => !i.deleted && !ACTIVE.includes(i.area));
 const today = () => C.todayStr();
 /** Saved settings over the defaults. The areas judged are always the app's own: an older version's list may name areas that are now switched off. */
@@ -334,6 +337,8 @@ const ICON = {
 /** The picture for a mission: what it is about, at a glance. */
 const missionIcon = c => svg(ICON[c.id] || AREA_ICON[c.id] || AREA_ICON.kit);
 const thingIcon = t => svg(ICON[t] || AREA_ICON.kit);
+/** The picture for a piece of gear: the tile it was added from, or what it lets the household do. */
+const gearIcon = it => { const t = GEAR.tileOf(it); return svg((t && t.icon) || GEAR.CAP_ICON[GEAR.capOf(it)] || GEAR.CAP_ICON.other); };
 const CAMERA = '<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/>';
 const FILTER = '<path d="M4 6h16M7 12h10M10 18h4"/>';
 const HELP = '<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.6a2.5 2.5 0 1 1 3.6 2.3c-.8.4-1.2 1-1.2 1.8M12 16.8h.01"/>';
@@ -354,13 +359,14 @@ const fold = (key, title, state, body, tag = 'div', attrs = '') =>
 const CHECK_DAYS = TD.CHECK_DAYS;
 
 // ---------- item display ----------
+/** Gear that is owned and used again: no amount to use up and no date to run out on. A filter is; tablets are used up and do expire. */
+const reusable = it => C.isGear(it) || it.area === 'kit' || (it.area === 'water' && it.type === 'treatment' && it.kind === 'filter');
 function dueInfo(it) {
   const due = C.nextDue(it);
   if (!due.date) {
-    const quiet = it.area === 'kit';
-    // Gear has no date to run out on. What matters is whether it has been tried.
-    if (C.isGear(it)) return { cls: '', label: '', text: it.tested === true ? 'Tried and working' : it.tested === false ? 'Not tried yet' : 'Gear', days: null, kind: '', date: '' };
-    return { cls: quiet ? '' : 'nodate', label: quiet ? '' : 'No date', text: quiet ? '' : 'No date on record', days: null, kind: '', date: '' };
+    // Gear has no date to run out on. What matters is whether it has been tried. A filter is gear too; tablets do expire.
+    if (reusable(it)) return { cls: '', label: '', text: it.tested === true ? 'Tried and working' : it.tested === false ? 'Not tried yet' : C.isGear(it) ? 'Gear' : '', days: null, kind: '', date: '' };
+    return { cls: 'nodate', label: 'No date', text: 'No date on record', days: null, kind: '', date: '' };
   }
   const d = C.daysLeft(due.date, today());
   if (due.kind === 'check') {
@@ -399,16 +405,18 @@ function isLow(it) {
 
 function rowHTML(it) {
   const di = dueInfo(it), miss = C.missing(it), q = C.num(it.qty) || 0;
-  const thumb = it.thumb ? `<img class="thumb" alt="" src="${esc(it.thumb)}">` : `<span class="thumb a-${esc(it.area)}">${areaIcon(it.area)}</span>`;
+  const gear = GEAR.isGear(it), exact = gear && GEAR.identified(it);
+  const thumb = it.thumb ? `<img class="thumb" alt="" src="${esc(it.thumb)}">` : `<span class="thumb a-${esc(it.area)}">${it.area === 'kit' ? gearIcon(it) : areaIcon(it.area)}</span>`;
   const flags = [
     miss.length ? '<span class="pill p-draft">Needs details</span>' : '',
     isLow(it) ? `<span class="pill p-expired">${q === 0 ? 'Out' : 'Low'}</span>` : '',
     it.area === 'food' && C.num(it.kcal) !== null && !['LABEL', 'ONLINE', 'GENERIC'].includes(it.source) ? '<span class="pill p-estimate">Estimate</span>' : '',
   ].join('');
-  const meta = [di.text ? `<span class="d-${di.cls}">${esc(di.text)}</span>` : '', it.location ? esc(it.location) : ''].filter(Boolean).join(' · ');
+  // A piece of gear known exactly is called by its brand and model, with what kind of thing it is underneath.
+  const meta = [exact && it.name ? esc(it.name) : '', di.text ? `<span class="d-${di.cls}">${esc(di.text)}</span>` : '', it.location ? esc(it.location) : ''].filter(Boolean).join(' · ');
   return `<li class="row s-${di.cls || 'plain'}"><button class="row-main" data-act="edit" data-id="${esc(it.id)}">${thumb}
-    <span class="row-text"><span class="nm">${esc(it.name)}</span>${meta ? `<span class="mt">${meta}</span>` : ''}${flags ? `<span class="chips">${flags}</span>` : ''}</span></button>
-    ${C.isGear(it) ? `<button class="qty" data-act="edit" data-id="${esc(it.id)}" aria-label="${esc(n1(q))} owned. Open it"><b>${esc(n1(q))}</b><small>owned</small></button>`
+    <span class="row-text"><span class="nm">${esc(gear ? GEAR.title(it) : it.name)}</span>${meta ? `<span class="mt">${meta}</span>` : ''}${flags ? `<span class="chips">${flags}</span>` : ''}</span></button>
+    ${reusable(it) ? `<button class="qty" data-act="edit" data-id="${esc(it.id)}" aria-label="${esc(n1(q))} owned. Open it"><b>${esc(n1(q))}</b><small>owned</small></button>`
       : `<button class="qty" data-act="use" data-id="${esc(it.id)}" aria-label="${esc(n1(q))} in stock. Use or add"><b>${esc(n1(q))}</b><small>use / add</small></button>`}</li>`;
 }
 
@@ -511,7 +519,7 @@ function filtered() {
   const list = live().filter(it => {
     if (f.area && uiArea(it.area) !== f.area) return false;
     if (f.loc && it.location !== f.loc) return false;
-    if (q && ![it.name, it.brand, it.notes, it.barcode, it.category].join(' ').toLowerCase().includes(q)) return false;
+    if (q && ![it.name, it.brand, it.model, it.notes, it.barcode, it.category].join(' ').toLowerCase().includes(q)) return false;
     if (f.st === 'draft') return C.missing(it).length > 0;
     if (f.st === 'uncounted') return !it.confirmed;
     if (f.st === 'low') return isLow(it);
@@ -529,9 +537,28 @@ function filtered() {
   return list.sort(sorters[f.sort] || sorters.due);
 }
 
+/**
+ * The Gear board: every piece the household owns, by what it lets them do. The ten squares at the top are the snapshot:
+ * lit where there is gear, dark where there is none. The toggle under them looks at one place at a time.
+ */
+function viewGear() {
+  const f = S.f, s = S.settings, loc = s.locations.includes(f.gloc) ? f.gloc : '', b = GEAR.board(live(), loc), locs = s.locations.filter(l => b.byLoc[l]);
+  const count = cap => (b.groups.find(g => g.cap === cap) || { items: [] }).items.length;
+  return `<div class="capgrid" role="group" aria-label="Gear by what it is for">${GEAR.CAPS.map(c => { const n = count(c.id);
+      return `<button class="capsq${n ? ' on' : ''}" data-act="gearstep" data-v="${c.id}" aria-label="${esc(c.label)}: ${plural(n, 'piece')}. Open this step of the gear sweep.">${svg(GEAR.CAP_ICON[c.id])}<span>${esc(c.label)}</span><b>${n}</b></button>`; }).join('')}</div>
+    <div class="gearstat"><span><b>${b.total}</b> ${b.total === 1 ? 'piece' : 'pieces'}${loc ? ` in ${esc(loc)}` : ''}</span><span><b>${b.exact}</b> known exactly</span><span><b>${b.tried}</b> tried</span></div>
+    ${locs.length > 1 ? `<span class="locbar" aria-hidden="true">${locs.map((l, i) => `<i class="lb${i % 4}${loc && loc !== l ? ' dim' : ''}" style="flex:${b.byLoc[l]}"></i>`).join('')}</span>` : ''}
+    ${b.all ? `<div class="chiprow" role="group" aria-label="Where it is kept"><button class="chip" data-act="gloc" data-v="" aria-pressed="${!loc}">All<b>${b.all}</b></button>${locs.map(l => `<button class="chip" data-act="gloc" data-v="${esc(l)}" aria-pressed="${loc === l}">${esc(l)}<b>${b.byLoc[l]}</b></button>`).join('')}</div>` : ''}
+    <div class="actions start"><button class="btn primary small" data-act="chapter" data-v="45">${b.all ? 'Gear sweep' : 'Start the gear sweep'}</button></div>
+    ${b.groups.map(g => `<h2 class="sect gcap">${svg(GEAR.CAP_ICON[g.cap] || GEAR.CAP_ICON.other)}${esc(g.label)}<span>${g.items.length}</span></h2><ul class="rows">${g.items.map(rowHTML).join('')}</ul>`).join('')
+      || `<p class="empty">${b.all ? 'No gear is kept here.' : 'No gear is logged yet. The sweep takes it one area at a time: tap what you own.'}</p>`}`;
+}
+
 function viewSupplies() {
   const f = S.f, s = S.settings, list = filtered(), total = live().length;
   const chip = (id, label) => `<button class="chip" data-act="area" data-v="${id}" aria-pressed="${f.area === id}">${id ? areaIcon(id) : ''}${esc(label)}</button>`;
+  // Gear has a board of its own: what matters there is what the household can do and where each piece is, not dates and amounts.
+  if (f.area === 'kit') return `<div class="chiprow" role="group" aria-label="Area">${chip('', 'All')}${UI_AREAS.map(a => chip(a.id, a.short)).join('')}</div>` + viewGear();
   const active = (f.loc ? 1 : 0) + (f.st ? 1 : 0) + (f.sort && f.sort !== 'due' ? 1 : 0), open = f.open || active > 0;
   return `<div class="searchrow"><input type="search" id="f-q" data-f="q" placeholder="Search ${total} items" value="${esc(f.q)}" aria-label="Search">
       <button class="btn icon${active ? ' on' : ''}" data-act="filters" aria-expanded="${open}" aria-label="Filters and sorting">${svg(FILTER)}${active ? `<b>${active}</b>` : ''}</button></div>
@@ -1045,7 +1072,7 @@ function renderBanner() {
     h += `<a class="backupnote" href="#more">${days === null ? 'No backup yet' : `Last backup ${days} days ago`} · back up</a>`;
   }
   const gone = orphans();
-  if (!isLive() && gone.length && !S.settings.orphansHidden) h += `<div class="banner info"><span>${plural(gone.length, 'item')} are in areas the app no longer uses.</span><button class="btn small" data-act="orphans">Review</button></div>`;
+  if (!isLive() && gone.length && !S.settings.orphansHidden) h += `<div class="banner info"><span>${gone.length === 1 ? '1 item is in an area' : `${gone.length} items are in areas`} the app no longer uses.</span><button class="btn small" data-act="orphans">Review</button></div>`;
   b.innerHTML = h;
 }
 
@@ -1243,7 +1270,7 @@ function openItem(id, preset, startArea, opts) {
   const orig = id ? S.items.find(x => x.id === id) : null;
   const isNew = !orig;
   const v = Object.assign({
-    area: startArea || (S.view === 'supplies' && S.f.area ? S.f.area : 'food'), type: '', category: s.foodCategories[0] || '', name: '', brand: '',
+    area: startArea || (S.view === 'supplies' && S.f.area ? S.f.area : 'food'), type: '', category: s.foodCategories[0] || '', name: '', brand: '', model: '',
     location: s.locations.includes(S.lastLoc) ? S.lastLoc : s.locations[0] || '', qty: 1, confirmed: true, unitSize: '', unit: 'g', bestBefore: '', kcal: '', protein: '', source: '',
     basis: '', needsCooking: false, cap: '', perDay: '', checkEveryMonths: '', lastChecked: '', minQty: '', barcode: '', notes: '', thumb: '',
   }, orig ? JSON.parse(JSON.stringify(orig)) : {}, preset || {});
@@ -1267,7 +1294,7 @@ function openItem(id, preset, startArea, opts) {
   const fixType = () => {
     if (v.area === 'food') { if (!v.category) v.category = s.foodCategories[0] || ''; return; }
     const types = areaOf(v.area).types;
-    if (!types.some(t => t.id === v.type)) v.type = types[0].id;
+    if (!types.some(t => t.id === v.type)) v.type = v.area === 'kit' ? 'other' : types[0].id;
   };
   fixType();
 
@@ -1342,7 +1369,7 @@ function openItem(id, preset, startArea, opts) {
     const powerish = v.area === 'fuel' || v.area === 'power';
     // Power and fuel share one list; the kind picked decides whether the item is counted in minutes of flame or in watt-hours.
     const types = v.area === 'food' ? s.foodCategories.map(c => ({ id: c, label: c }))
-      : powerish ? ['fuel', 'power'].flatMap(k => areaOf(k).types.map(t => ({ id: k + ':' + t.id, label: t.id === 'other' ? (k === 'fuel' ? 'Other fuel' : 'Other power') : t.label }))) : a.types;
+      : powerish ? ['fuel', 'power'].flatMap(k => areaOf(k).types.map(t => ({ id: k + ':' + t.id, label: t.id === 'other' ? (k === 'fuel' ? 'Other fuel' : 'Other power') : t.label }))) : a.types.filter(t => !t.old || t.id === v.type);
     const tpl = isNew ? (TEMPLATES[v.area] || []) : [];
     const refill = v.area === 'water' && v.type === 'filled';
     const checks = `<div class="grid2">${N('i-checkm', refill ? 'Replace the water every (months)' : 'Check or recharge every (months)', v.checkEveryMonths, 'step="1"')}
@@ -1361,6 +1388,10 @@ function openItem(id, preset, startArea, opts) {
         <label class="c"><input type="radio" name="i-src" value="ESTIMATE"${v.source === 'ESTIMATE' ? ' checked' : ''}><span>This is an estimate</span></label>
         <label class="c"><input id="i-cook" type="checkbox"${v.needsCooking ? ' checked' : ''}><span>Needs cooking or boiling water</span></label>
         <div id="i-kwarn"></div></fieldset>`;
+    } else if (v.area === 'kit') {
+      special = `<fieldset><legend>Gear</legend>
+        <label class="c"><input id="i-tested" type="checkbox"${v.tested ? ' checked' : ''}><span>It works and I have tried it</span></label>
+        <p class="note">Gear is not counted by amount. Its brand and model say exactly what it is, so advice can fit it.</p></fieldset>`;
     } else if (C.isGear({ area: v.area, type: v.type })) {
       // Gear is owned and used again, so it has no amount to count: what matters is what it is and whether it has been tried.
       special = `<fieldset><legend>${v.type === 'stove' ? 'Stove' : 'Light'}</legend>
@@ -1386,7 +1417,8 @@ function openItem(id, preset, startArea, opts) {
         <div id="i-note">${note ? `<div class="banner ${note.cls}"><span>${esc(note.text)}</span></div>` : ''}</div></fieldset>
       ${expanded ? `      <div id="i-match"></div>
       ${F('i-name', 'Name', v.name)}
-      <div class="grid2">${F('i-brand', 'Brand', v.brand)}${types.length > 1 ? SEL('i-type', v.area === 'food' ? 'Category' : 'Type', types, v.area === 'food' ? v.category : powerish ? v.area + ':' + v.type : v.type) : ''}</div>
+      ${v.area === 'food' ? `<div class="grid2">${F('i-brand', 'Brand', v.brand)}${types.length > 1 ? SEL('i-type', 'Category', types, v.category) : ''}</div>`
+        : `<div class="grid2">${F('i-brand', 'Brand', v.brand)}${F('i-model', 'Model', v.model)}</div>${types.length > 1 ? SEL('i-type', v.area === 'kit' ? 'What it is for' : 'Type', types, powerish ? v.area + ':' + v.type : v.type) : ''}`}
       <div class="grid2">${N('i-qty', 'How many you have', v.qty)}${SEL('i-loc', 'Location', s.locations.map(l => ({ id: l, label: l })), v.location)}</div>
       <p class="note sug" id="i-locwhy"${locWhy ? '' : ' hidden'}>${esc(locWhy)}</p>
       <div class="grid2"><label class="f">${v.area === 'medical' ? 'Expiry date' : 'Best before or expiry'}<input id="i-bb" type="date" value="${esc(v.bestBefore)}"></label>
@@ -1454,7 +1486,7 @@ function openItem(id, preset, startArea, opts) {
   function collect() {
     const g = fid => { const e = $('#' + fid, dlg); return e ? e.value : undefined; };
     const take = (k, fid) => { const x = g(fid); if (x !== undefined) v[k] = x; };
-    take('name', 'i-name'); take('brand', 'i-brand'); take('location', 'i-loc'); take('qty', 'i-qty'); take('unitSize', 'i-size'); take('unit', 'i-unit');
+    take('name', 'i-name'); take('brand', 'i-brand'); take('model', 'i-model'); take('location', 'i-loc'); take('qty', 'i-qty'); take('unitSize', 'i-size'); take('unit', 'i-unit');
     take('bestBefore', 'i-bb'); take('kcal', 'i-kcal'); take('protein', 'i-prot'); take('cap', 'i-cap'); take('perDay', 'i-perday');
     take('checkEveryMonths', 'i-checkm'); take('lastChecked', 'i-lastc'); take('minQty', 'i-min'); take('barcode', 'i-bar'); take('notes', 'i-notes');
     const t = g('i-type');
@@ -1484,7 +1516,7 @@ function openItem(id, preset, startArea, opts) {
     const set = (k, x) => { if (x !== null && x !== undefined && x !== '') v[k] = x; };
     if (!areaTouched && o.area) { v.area = o.area; fixType(); }
     if (v.area !== 'food' && o.type && (areaOf(v.area).types || []).some(t => t.id === o.type)) v.type = o.type;
-    set('name', o.name); set('brand', o.brand); set('unitSize', o.unitSize); set('unit', o.unit); set('bestBefore', o.bestBefore); set('barcode', o.barcode);
+    set('name', o.name); set('brand', o.brand); set('model', o.model); set('unitSize', o.unitSize); set('unit', o.unit); set('bestBefore', o.bestBefore); set('barcode', o.barcode);
     if (v.area === 'food') {
       set('category', o.category);
       if (o.needsCooking !== null) v.needsCooking = o.needsCooking;
@@ -1535,7 +1567,7 @@ function openItem(id, preset, startArea, opts) {
     if (reading) { readAgain = true; return; }             // a photo was added mid-read: read once more when this one ends
     reading = true; paintPhotos();
     try {
-      const out = await readLabel({ apiKey: S.apiKey, model: s.apiModel, blobs, area: areaTouched ? v.area : null, categories: s.foodCategories, types: Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types])), areas: ACTIVE });
+      const out = await readLabel({ apiKey: S.apiKey, model: s.apiModel, blobs, area: areaTouched ? v.area : null, categories: s.foodCategories, types: READ_TYPES, areas: ACTIVE });
       collect(); applyRead(out);
     } catch (e) {
       collect();
@@ -1574,7 +1606,7 @@ function openItem(id, preset, startArea, opts) {
     const a = areaOf(v.area), now = nowISO(), tdy = today();
     const item = Object.assign({}, orig || {}, {
       id: orig ? orig.id : uid(), area: v.area, type: v.area === 'food' ? '' : v.type, category: v.area === 'food' ? v.category : '',
-      name: String(v.name).trim() || `Unnamed ${a.short.toLowerCase()} item`, brand: String(v.brand).trim(), location: v.location,
+      name: String(v.name).trim() || `Unnamed ${a.short.toLowerCase()} item`, brand: String(v.brand).trim(), model: String(v.model || '').trim(), location: v.location,
       qty: round3(qty), confirmed: !!v.confirmed, unitSize: v.area === 'water' && C.num(v.cap) !== null ? C.num(v.cap) * 1000 : C.num(v.unitSize), unit: v.area === 'water' && C.num(v.cap) !== null ? 'ml' : v.unit, bestBefore: v.bestBefore || '',
       kcal: v.area === 'food' ? C.num(v.kcal) : null, protein: v.area === 'food' ? C.num(v.protein) : null,
       source: v.area === 'food' ? v.source : '', basis: v.basis || '', needsCooking: v.area === 'food' && !!v.needsCooking,
@@ -1583,6 +1615,7 @@ function openItem(id, preset, startArea, opts) {
       minQty: C.num(v.minQty), barcode: String(v.barcode).trim(), notes: String(v.notes).trim(), createdAt: orig ? orig.createdAt || now : now,
     });
     if (C.isGear(item)) Object.assign(item, { cap: null, tested: v.tested === undefined || v.tested === null ? null : !!v.tested }, item.type === 'stove' ? { kind: v.kind || 'cassette' } : {});
+    else if (item.area === 'kit') item.tested = v.tested === undefined || v.tested === null ? null : !!v.tested;
     if (item.confirmed && !(orig && orig.confirmed)) item.countedAt = tdy;
     const ok = await guard(async () => {
       for (const pid of removed) await DB.del('photos', pid);
@@ -2405,6 +2438,30 @@ function openJourney(at, opts) {
   const s = S.settings, chap = opts && opts.chapter && JN.CHAPTERS[opts.chapter] ? JN.CHAPTERS[opts.chapter] : null;       // a level's chapter, or the first run
   const mkey = (opts && opts.mission) || '';             // the mission this was opened from, if any
   const otherQ = new Set();                              // questions whose own-words box has been opened
+  let idFor = '';                                        // the piece of gear whose label is being photographed
+  let kitLoc = homeLoc();                                // the place the gear sweep is looking at: what is tapped is logged there
+  /**
+   * A photo of a piece of gear's label: kept as its picture, and with an API key read for its brand and model.
+   * Only what is printed is taken, and what was typed by hand is never overwritten with nothing.
+   */
+  const idPhoto = async (it, file) => {
+    let blob;
+    try { blob = await shrink(file, 1568); } catch (e) { toast('That photo could not be opened.'); return; }
+    const patch = { thumb: await thumbOf(blob) };
+    if (S.apiKey && navigator.onLine) {
+      busy = true; toast('Reading the label…');
+      try {
+        const out = await readLabel({ apiKey: S.apiKey, model: s.apiModel, blobs: [blob], area: it.area, categories: s.foodCategories, types: READ_TYPES, areas: ACTIVE });
+        if (out.brand) patch.brand = out.brand;
+        if (out.model) patch.model = out.model;
+        if (it.area === 'water' && it.type === 'treatment' && C.num(it.cap) === null && out.litresPerUnit !== null) patch.cap = out.litresPerUnit;
+        toast(out.brand || out.model ? `Read: ${[out.brand, out.model].filter(Boolean).join(' ')}. Check it against the label.` : 'No brand or model could be read. Type them in.');
+      } catch (e) { toast(e && e.userMessage ? e.userMessage : 'The label could not be read. Type the brand and model.'); }
+      busy = false;
+    } else toast(S.apiKey ? 'Photo kept. You are offline, so type the brand and model.' : 'Photo kept. Type the brand and model, or add an API key under More to have labels read.');
+    await guard(() => commit({ ...it, ...patch }, 'EDIT', 0));
+    touched = true; paint(true);
+  };
   const sit = s.situation = Object.assign({ answers: {}, notes: {}, kinds: {}, other: {} }, s.situation || {});
   const fresh = !chap && journeyCtx().fresh;
   const jr = () => (s.journey = Object.assign({}, s.journey, { seen: Object.assign({}, (s.journey || {}).seen) }));
@@ -2455,6 +2512,14 @@ function openJourney(at, opts) {
   };
   const stepRow = (key, label, n, note) => `<div class="jrow"><span>${esc(label)}${note ? `<small>${esc(note)}</small>` : ''}</span>
       <div class="jstepper"><button class="btn" type="button" data-step="${key}" data-d="-1" aria-label="One fewer: ${esc(label)}">−</button><b>${n}</b><button class="btn" type="button" data-step="${key}" data-d="1" aria-label="One more: ${esc(label)}">+</button></div></div>`;
+  // A piece of gear in the sweep: what it is, its brand and model, where it is kept, whether it has been tried, and a photo of its label.
+  const kitRow = it => `<div class="jgear kit" data-id="${esc(it.id)}"><span class="jkit-h">${it.thumb ? `<img class="thumb sm" alt="" src="${esc(it.thumb)}">` : `<span class="thumb sm a-kit">${gearIcon(it)}</span>`}<b>${esc(it.name)}</b>
+        <button class="btn small" type="button" data-x="idphoto" aria-label="Photo of its label: ${esc(it.name)}">${svg(CAMERA)}<span>Label</span></button></span>
+      <div class="grid2 tight"><input class="jbrand" type="text" value="${esc(it.brand || '')}" placeholder="Brand" aria-label="Brand" maxlength="60"><input class="jmodel" type="text" value="${esc(it.model || '')}" placeholder="Model" aria-label="Model" maxlength="60"></div>
+      ${it.area === 'water' && it.type === 'treatment' ? `<label class="f jcapf">Litres it makes safe, from its label<input class="jcap" type="number" inputmode="decimal" min="0" step="any" value="${esc(val(it.cap))}"></label>` : ''}
+      <div class="jkit-row"><select class="jloc" aria-label="Where it is kept">${s.locations.map(l => opt(l, l, it.location)).join('')}</select>
+        <button class="chip" type="button" data-x="tried" aria-pressed="${it.tested === true}">Tried</button>
+        <button class="btn small" type="button" data-x="remove">Remove</button></div></div>`;
   const gearRow = (it, yes) => `<div class="jgear" data-id="${esc(it.id)}"><input class="jname" type="text" value="${esc(it.name)}" aria-label="Name" maxlength="60">
       <div class="seg"><button type="button" data-used="1" aria-pressed="${it.tested === true}">${yes}</button><button type="button" data-used="0" aria-pressed="${it.tested === false}">Not yet</button></div>
       <button class="btn small" type="button" data-x="remove">Remove</button></div>`;
@@ -2529,16 +2594,29 @@ function openJourney(at, opts) {
           ${others.length ? '<h3 class="jgroup">Already in your supplies</h3>' : ''}${others.map(it => gearRow(it, 'Charged and tried')).join('')}</div>
           ${otherBox('power', 'Something else: type its name')}</section>${effect(false)}`; },
 
+    // A gear step: pictures to tap, and under them what the household has. A tap adds one; a second tap adds another.
+    kit: st => {
+      const tiles = GEAR.CATALOG[st.cap] || [], mine = live().filter(it => GEAR.capOf(it) === st.cap).sort(byAge);
+      if (!s.locations.includes(kitLoc)) kitLoc = homeLoc();
+      return `<section class="jq"><h2>${esc(st.title)}</h2><p class="jwhy">${esc(st.why)}</p>
+        <div class="jlocs"><span class="mono">You are looking in</span><div class="chiprow" role="group" aria-label="Where you are looking">${s.locations.map(l => `<button class="chip" type="button" data-kitloc="${esc(l)}" aria-pressed="${l === kitLoc}">${esc(l)}</button>`).join('')}</div></div>
+        <div class="jtiles">${tiles.map(t => { const n = mine.filter(it => GEAR.ofTile(it, t)).length;
+          return `<button class="jtile" type="button" data-add="kit" data-kind="${t.key}" aria-pressed="${n > 0}" aria-label="${esc(t.label)}${n ? `: ${n} listed` : ''}">${svg(t.icon)}<span>${esc(t.label)}</span>${n ? `<b>${n}</b>` : ''}</button>`; }).join('')}</div>
+        ${otherBox('kit', 'Something else: type its name')}
+        ${mine.length ? `<h3 class="jgroup">You have ${mine.length}</h3><p class="note">Add the brand and model, or take a photo of the label. Exact gear gets exact advice.</p>${mine.map(kitRow).join('')}` : '<p class="note">Tap what you own. Tap again for a second one.</p>'}
+        <input id="j-idfile" type="file" accept="image/*" capture="environment" hidden></section>`; },
+
     result: st => {
       if (chap) {
         // A chapter ends on what it now knows, line by line, and on what its level still needs.
         const ans = p => [].concat(sit.answers[p.q] ?? []).map(v => (p.labels || {})[v] || '').concat(sit.other[p.q] || '').filter(Boolean).join(', ');
-        const rows = route().filter(x => x.kind !== 'result').map(x => [x.short || x.title, JN.parts(x, answersPlus(sit)).map(ans).filter(Boolean).join(' · '), x.id]);
+        const gearOf = x => { const g = live().filter(it => GEAR.capOf(it) === x.cap); return g.length ? g.map(it => GEAR.title(it)).slice(0, 3).join(', ') + (g.length > 3 ? ` and ${g.length - 3} more` : '') : jr().seen[x.id] ? 'None' : ''; };
+        const rows = route().filter(x => x.kind !== 'result').map(x => [x.short || x.title, x.kind === 'kit' ? gearOf(x) : JN.parts(x, answersPlus(sit)).map(ans).filter(Boolean).join(' · '), x.id]);
         const checks = levelChecks()[chap.n] || [], open = checks.filter(c => !c.ok);
         return `<section class="jq"><h2>${esc(chap.done)}</h2><p class="jwhy">${esc(chap.doneWhy)}</p>
           <div class="jsum">${rows.map(r => `<button type="button" data-goto="${r[2]}" aria-label="${esc(r[0])}: change"><span class="k">${esc(r[0])}</span><span class="v">${r[1] ? esc(r[1]) : '<span class="note">not answered</span>'}</span><i aria-hidden="true">›</i></button>`).join('')}</div></section>
-          <section class="jq"><h3>${esc(chap.title)}: what it takes</h3><p class="note">${!open.length ? 'Every check is met.' : `${checks.length - open.length} of ${checks.length} done. ${open.every(c => c.t === 'bags') ? 'The rest is about what is in the bags: the missions take you through it.' : 'Each open line says what is left to do.'}`}</p>
-          <ul class="checks">${checks.map(c => `<li class="${c.ok ? 'ok' : 'no'}"><b>${c.ok ? '✓' : '○'}</b><span>${esc(c.label)}${c.ok ? '' : `<small>${esc(c.step)}</small>`}</span></li>`).join('')}</ul></section>`;
+          ${!checks.length ? (() => { const b = GEAR.board(live(), ''); return `<section class="jq"><p class="note">${plural(b.all, 'piece')} of gear, ${b.exact} known by brand or model. The full list is under Supplies, in Gear.</p></section>`; })() : `<section class="jq"><h3>${esc(chap.title)}: what it takes</h3><p class="note">${!open.length ? 'Every check is met.' : `${checks.length - open.length} of ${checks.length} done. ${open.every(c => c.t === 'bags') ? 'The rest is about what is in the bags: the missions take you through it.' : 'Each open line says what is left to do.'}`}</p>
+          <ul class="checks">${checks.map(c => `<li class="${c.ok ? 'ok' : 'no'}"><b>${c.ok ? '✓' : '○'}</b><span>${esc(c.label)}${c.ok ? '' : `<small>${esc(c.step)}</small>`}</span></li>`).join('')}</ul></section>`}`;
       }
       const a = sit.answers, unsure = todoModel().finds.filter(x => x.f.unknown).length;
       const items = live(), stoves = items.filter(it => it.area === 'fuel' && it.type === 'stove'), lights = items.filter(it => it.area === 'power' && it.type === 'light'), banks = items.filter(it => it.area === 'power' && it.type !== 'light');
@@ -2602,12 +2680,20 @@ function openJourney(at, opts) {
       if (e.target.id === 'j-other') { other = e.target.value; return; }
       if (e.target.dataset.ownq) { const k = e.target.dataset.ownq, t = e.target.value.trim(); if (t) sit.other[k] = t; else delete sit.other[k]; dirty = true; touched = true; return paint(true); }
       if (e.target.id === 'j-store') { const n = C.num(e.target.value); if (n === null || n < 0) delete s.storeL; else s.storeL = Math.round(n); dirty = true; return; }
-      if (!row || !e.target.classList.contains('jname')) return;
-      const it = live().find(x => x.id === row.dataset.id), name = e.target.value.trim();
-      if (it && name && name !== it.name) await guard(() => commit({ ...it, name }, 'EDIT', 0));
+      if (e.target.id === 'j-idfile') { const f = e.target.files && e.target.files[0], it = live().find(x => x.id === idFor); e.target.value = ''; if (f && it) await idPhoto(it, f); return; }
+      if (!row) return;
+      const it = live().find(x => x.id === row.dataset.id), c = e.target.classList;
+      if (!it) return;
+      if (c.contains('jname')) { const name = e.target.value.trim(); if (name && name !== it.name) await guard(() => commit({ ...it, name }, 'EDIT', 0)); return; }
+      // A gear row saves each field as it is left: brand, model, where it is kept, and for a filter the litres it makes safe.
+      const patch = c.contains('jbrand') ? { brand: e.target.value.trim() } : c.contains('jmodel') ? { model: e.target.value.trim() } : c.contains('jloc') ? { location: e.target.value }
+        : c.contains('jcap') ? { cap: C.num(e.target.value) !== null && C.num(e.target.value) >= 0 ? C.num(e.target.value) : null } : null;
+      if (patch) { await guard(() => commit({ ...it, ...patch }, 'EDIT', 0)); touched = true; }
     };
     dlg.onclick = async e => {
       if (busy) return;
+      const kl = e.target.closest('[data-kitloc]');
+      if (kl) { kitLoc = kl.dataset.kitloc; return paint(true); }
       const own = e.target.closest('[data-own]');
       if (own) { otherQ.add(own.dataset.own); paint(true); const box = dlg.querySelector(`[data-ownq="${own.dataset.own}"]`); if (box) box.focus(); return; }
       const el = e.target.closest('[data-step],[data-q],[data-add],[data-used],[data-goto],[data-x]');
@@ -2638,9 +2724,14 @@ function openJourney(at, opts) {
         return;
       }
       if (d.add !== undefined) {                                      // a piece of gear: a stove, a light, a power bank
-        if (el.getAttribute('aria-pressed') === 'true' && !d.more) return;      // already listed: its rows are right below
+        if (d.add !== 'kit' && el.getAttribute('aria-pressed') === 'true' && !d.more) return;      // already listed: its rows are right below
         let item;
-        if (d.add === 'stove') {
+        if (d.add === 'kit') {                                        // a gear tile, or a name typed in: one more piece of that kind
+          const cap = (route().find(k => k.id === id) || {}).cap, t = (GEAR.CATALOG[cap] || []).find(k => k.key === d.kind), name = t ? t.set.name : other.trim();
+          if (!cap) return;
+          if (!name) { toast('Type its name first.'); return; }
+          item = blankItem(Object.assign({ model: '', tested: null, location: kitLoc }, t ? t.set : { area: 'kit', type: cap, kind: 'other', name }));
+        } else if (d.add === 'stove') {
           const k = JN.STOVES.find(x => x[0] === d.kind), name = k ? k[1] : other.trim();
           if (!name) { toast('Type its name first.'); return; }
           item = blankItem({ area: 'fuel', type: 'stove', kind: d.kind, name, tested: null });
@@ -2661,6 +2752,8 @@ function openJourney(at, opts) {
         return paint(true);
       }
       const x = d.x;
+      if (x === 'tried' && it) { busy = true; await guard(() => commit({ ...it, tested: it.tested !== true, lastChecked: it.tested !== true && C.num(it.checkEveryMonths) ? today() : it.lastChecked }, 'EDIT', 0)); busy = false; return paint(true); }
+      if (x === 'idphoto' && it) { idFor = it.id; const f = dlg.querySelector('#j-idfile'); if (f) f.click(); return; }
       if (x === 'remove' && it) {
         if (!(await ask(`Remove "${it.name}" from your supplies?`, 'Remove', true))) return;
         busy = true; await guard(() => commit({ ...it, deleted: true, qty: 0, thumb: '' }, 'DELETE', -(C.num(it.qty) || 0))); busy = false;
@@ -2902,6 +2995,8 @@ document.addEventListener('click', async e => {
     case 'levels': if (journeyState().finished) openLevels(); else openJourney(); break;
     case 'ladder': openLevels(); break;
     case 'thing': openThing(b.dataset.v); break;
+    case 'gloc': S.f.gloc = b.dataset.v; render(); break;
+    case 'gearstep': openJourney('g-' + b.dataset.v, { chapter: 45 }); break;
     case 'chapter': openJourney(undefined, { chapter: Number(b.dataset.v) }); break;
     case 'mission': openMission(b.dataset.k); break;
     case 'mission-go': { const m = missionsAll().find(x => x.key === b.dataset.k); if (m) goAct(m.c.act, m.key); break; }

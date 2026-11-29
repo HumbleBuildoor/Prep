@@ -779,3 +779,59 @@ test('a level for each thing: the same checks as the ladder, grouped by what the
   // a thing the ladder asks nothing of yet is left out
   assert.deepEqual(LVL.things({ 10: [c('run', 'you', false)] }).map(x => x.id), ['you']);
 });
+
+import * as GEAR from '../js/gear.js';
+import { normalise as normaliseRead, buildPrompt as readPrompt } from '../js/reader.js';
+import { AREAS, ACTIVE, UI_AREAS } from '../js/defaults.js';
+
+test('gear: ten areas, a tile for every common piece, each one stored where the calculations expect it', () => {
+  assert.equal(GEAR.CAPS.length, 10);
+  const tiles = Object.entries(GEAR.CATALOG).flatMap(([cap, list]) => list.map(t => ({ cap, ...t })));
+  assert.deepEqual(Object.keys(GEAR.CATALOG), GEAR.CAP_IDS);
+  for (const t of tiles) {
+    assert.ok(t.label && t.icon.startsWith('<') && !t.icon.includes('<svg'), t.key);
+    assert.ok(GEAR.CAP_ICON[t.cap], t.cap);
+    // a tile's item sorts back into the capability it was added from, and is recognised as that tile again
+    const it = { ...t.set, qty: 1 };
+    assert.equal(GEAR.capOf(it), t.cap, t.key); assert.equal(GEAR.tileOf(it).key, t.key); assert.ok(GEAR.ofTile(it, t));
+    // only gear the calculations already count is stored outside the gear area, and it keeps the type they look for
+    if (t.set.area !== 'kit') assert.ok((t.set.area === 'water' && t.set.type === 'treatment') || (t.set.area === 'power' && t.set.type === 'light'), t.key);
+    else assert.equal(t.set.type, t.cap);
+  }
+  assert.equal(new Set(tiles.map(t => t.set.area + ':' + t.set.type + ':' + t.key)).size, tiles.length);
+  // the gear area's types are the ten capabilities, and the label reader is never offered the old ones
+  const kitTypes = AREAS.find(a => a.id === 'kit').types;
+  for (const id of GEAR.CAP_IDS) assert.ok(kitTypes.some(x => x.id === id && !x.old), id);
+  assert.ok(ACTIVE.includes('kit') && UI_AREAS.some(a => a.id === 'kit' && a.name === 'Gear'));
+});
+
+test('gear: sorted by what it lets a household do, wherever it is stored, with the kit of older versions kept', () => {
+  const g = (area, type, extra) => ({ id: area + type + JSON.stringify(extra || {}), area, type, qty: 1, name: 'x', location: 'Home', ...(extra || {}) });
+  assert.equal(GEAR.capOf(g('fuel', 'stove')), 'cook'); assert.equal(GEAR.capOf(g('fuel', 'butane')), null);
+  assert.equal(GEAR.capOf(g('power', 'light')), 'light'); assert.equal(GEAR.capOf(g('power', 'powerbank')), 'power'); assert.equal(GEAR.capOf(g('power', 'station')), 'power');
+  assert.equal(GEAR.capOf(g('water', 'treatment')), 'water'); assert.equal(GEAR.capOf(g('water', 'drinking')), null); assert.equal(GEAR.capOf(g('food', '')), null);
+  assert.equal(GEAR.capOf(g('kit', 'shelter')), 'shelter');
+  // types the kit area had before: shown where they belong, never lost
+  assert.equal(GEAR.capOf(g('kit', 'stove')), 'cook'); assert.equal(GEAR.capOf(g('kit', 'radio')), 'comms'); assert.equal(GEAR.capOf(g('kit', 'tools')), 'tools');
+  assert.equal(GEAR.capOf(g('kit', 'documents')), 'other'); assert.equal(GEAR.capOf(g('kit', 'nonsense')), 'other'); assert.equal(GEAR.capOf(null), null);
+  // exact identity: a brand or a model
+  assert.equal(GEAR.identified({ brand: ' ', model: '' }), false); assert.equal(GEAR.identified({ model: 'Tikkina' }), true);
+  assert.equal(GEAR.title({ name: 'Headlamp', brand: 'Petzl', model: 'Tikkina' }), 'Petzl Tikkina'); assert.equal(GEAR.title({ name: 'Headlamp' }), 'Headlamp'); assert.equal(GEAR.title({}), 'Unnamed gear');
+  // the board: groups in the order of the sweep, counts for the place being looked at, the split by place for everything
+  const items = [g('fuel', 'stove'), g('kit', 'tools', { location: 'Bag 1', brand: 'Leatherman', tested: true }), g('power', 'light', { location: 'Bag 1' }), g('kit', 'documents'), g('food', ''), { ...g('kit', 'aid'), deleted: true }];
+  const all = GEAR.board(items, '');
+  assert.deepEqual(all.groups.map(x => [x.cap, x.items.length]), [['cook', 1], ['light', 1], ['tools', 1], ['other', 1]]);
+  assert.deepEqual([all.total, all.all, all.exact, all.tried], [4, 4, 1, 1]); assert.deepEqual(all.byLoc, { Home: 2, 'Bag 1': 2 });
+  const bag = GEAR.board(items, 'Bag 1');
+  assert.deepEqual(bag.groups.map(x => x.cap), ['light', 'tools']); assert.deepEqual([bag.total, bag.all], [2, 4]);
+  assert.deepEqual(GEAR.board([], '').groups, []); assert.equal(GEAR.board(null, '').total, 0);
+});
+
+test('label reader: a model is asked for and kept for equipment, exactly as printed', () => {
+  const types = { kit: AREAS.find(a => a.id === 'kit').types.filter(x => !x.old), power: AREAS.find(a => a.id === 'power').types };
+  const q = readPrompt('kit', [], types, ACTIVE);
+  assert.match(q, /- model: for equipment, the model name or number exactly as printed/); assert.match(q, /"comms" \(News and contact\)/); assert.doesNotMatch(q, /"radio"/);
+  const out = normaliseRead({ area: 'kit', name: 'Headlamp', brand: ' Petzl ', model: ' Tikkina ', type: 'light' }, [], types, ACTIVE);
+  assert.equal(out.brand, 'Petzl'); assert.equal(out.model, 'Tikkina'); assert.equal(out.type, 'light'); assert.equal(out.area, 'kit');
+  assert.equal(normaliseRead({ area: 'food', name: 'Tuna', model: 42 }, [], types, ACTIVE).model, null);      // anything but printed text is dropped
+});

@@ -43,6 +43,7 @@ export function buildPrompt(area, categories, types, areas) {
     '- area: ' + (area ? 'use "' + area + '"' : 'the best fit of ' + ids.map(a => '"' + a + '"').join(', ') + ', or null if it is none of these'),
     '- name: a short description that includes the pack size, for example "Tuna chunks in water 185g"',
     '- brand',
+    '- model: for equipment, the model name or number exactly as printed, without the brand; null for food and other supplies',
     '- unitSize: the net size of one unit, as a number',
     '- unit: "g", "ml" or "pcs"',
     '- bestBefore: the best-before, use-by or expiry date as YYYY-MM-DD',
@@ -80,7 +81,7 @@ export function normalise(o, categories, types, areas) {
   const pos = v => { const n = num(v); return n !== null && n >= 0 ? n : null; };
   return {
     area: (Array.isArray(areas) && areas.length ? areas : AREA_IDS).includes(o.area) ? o.area : null,
-    name: str(o.name), brand: str(o.brand),
+    name: str(o.name), brand: str(o.brand), model: str(o.model),
     unitSize: pos(o.unitSize), unit,
     bestBefore: date,
     barcode: o.barcode ? String(o.barcode).replace(/\D/g, '') || null : null,
