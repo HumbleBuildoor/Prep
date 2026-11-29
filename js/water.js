@@ -15,6 +15,25 @@ const num = v => { if (v === null || v === undefined || v === '') return null; c
 
 export const POSTURES = [['bare', 'Bare minimum'], ['basic', 'Basic'], ['comfort', 'Comfortable']];
 
+// Children under 10, counted as a share of an adult: [id, label, share of an adult's water, share of an adult's food].
+// Water: EFSA's adequate intakes by age against the adult average of 2.25 L (2.5 L men, 2.0 L women).
+// Food: Malaysia's Recommended Nutrient Intakes 2017 for energy by age against the adult average of about 2,040 kcal.
+// Each share uses the higher of the boys' and girls' figures and is rounded up to the next 0.05. From 10 years, a person counts as an adult.
+export const KIDS = [
+  ['baby', 'Babies under 1', 0.45, 0.4],
+  ['k1', 'Children 1 to 3', 0.6, 0.5],
+  ['k4', 'Children 4 to 6', 0.75, 0.65],
+  ['k7', 'Children 7 to 9', 0.95, 0.9],
+];
+
+/** The household as head count and as adult shares: { adults, kids, heads, water, food }. */
+export function peopleOf(s) {
+  const adults = Math.max(0, num(s && s.adults) || 0), k = (s && s.kids) || {};
+  let kids = 0, water = adults, food = adults;
+  for (const [id, , wf, ff] of KIDS) { const n = Math.max(0, Math.round(num(k[id]) || 0)); kids += n; water += n * wf; food += n * ff; }
+  return { adults, kids, heads: adults + kids, water, food };
+}
+
 /** The household's posture. Older data only has the food switch (Survival or Standard), which maps onto it. */
 export const postureOf = s => (POSTURES.some(p => p[0] === s.posture) ? s.posture : s.rationLevel === 'standard' ? 'basic' : 'bare');
 
@@ -33,7 +52,7 @@ export function washLitres(s, posture) {
 /**
  * scn      the scenario
  * items    water items within reach in this scenario
- * s        settings: adults, drinkL, drinkHotL, wash*L, reserveDays, petWaterEach
+ * s        settings: adults, kids, drinkL, drinkHotL, wash*L, reserveDays, petWaterEach
  * a        the questionnaire's answers (tapInCut, tapRun, heaterL, source, carryL, floor, homeType, boilOk, containersL, tubL, warning)
  * o        { pets: how many animals drink from this stock, target: days the scenario runs, posture?: override,
  *            boil?: litres that can be boiled (Infinity on a hob that works, a number on a stove's fuel, 0 with no way to boil).
@@ -45,11 +64,11 @@ export function washLitres(s, posture) {
  */
 export function plan(scn, items, s, a, o) {
   a = a || {}; o = o || {};
-  const away = scn.place === 'away', people = Math.max(0, num(s.adults) || 0), target = num(o.target) || 0;
+  const away = scn.place === 'away', pp = peopleOf(s), people = pp.water, target = num(o.target) || 0;     // drinking by adult shares, washing by head
   const posture = o.posture || postureOf(s), hot = away || !scn.grid;
   const drink = num(s.drinkL) ?? 3, drinkHot = num(s.drinkHotL) ?? 4;
   const D = people * (hot ? drinkHot : drink) + (num(o.pets) || 0) * (num(s.petWaterEach) || 0);
-  const W = away ? 0 : people * washLitres(s, posture);
+  const W = away ? 0 : pp.heads * washLitres(s, posture);
 
   // The tap: what the scenario says, then what a power cut does to it in this building.
   const state = tapOf(scn);

@@ -7,9 +7,9 @@ export const AREAS = [
       { id: 'washing', label: 'Washing water' }, { id: 'treatment', label: 'Filter, tablets or drops' }] },
   { id: 'food', name: 'Food', short: 'Food', types: null },
   { id: 'fuel', name: 'Cooking fuel', short: 'Fuel', capLabel: 'Burn time of one unit (minutes)', capUnit: 'min',
-    types: [{ id: 'butane', label: 'Butane can' }, { id: 'gas', label: 'Gas cylinder' }, { id: 'other', label: 'Other fuel' }] },
+    types: [{ id: 'butane', label: 'Butane can' }, { id: 'gas', label: 'Gas cylinder' }, { id: 'other', label: 'Other fuel' }, { id: 'stove', label: 'Stove' }] },
   { id: 'power', name: 'Power', short: 'Power', capLabel: 'Watt-hours in one unit', capUnit: 'Wh',
-    types: [{ id: 'powerbank', label: 'Power bank' }, { id: 'station', label: 'Power station' }, { id: 'other', label: 'Other' }] },
+    types: [{ id: 'powerbank', label: 'Power bank' }, { id: 'station', label: 'Power station' }, { id: 'other', label: 'Other' }, { id: 'light', label: 'Torch or lantern' }] },
   { id: 'medical', name: 'Medical', short: 'Medical', capLabel: 'Doses in one pack', capUnit: 'doses',
     types: [{ id: 'daily', label: 'Regular medication' }, { id: 'otc', label: 'Over the counter' }, { id: 'firstaid', label: 'First aid' }, { id: 'other', label: 'Other' }] },
   { id: 'hygiene', name: 'Hygiene', short: 'Hygiene', capLabel: 'One unit lasts one person (days)', capUnit: 'person-days',
@@ -71,7 +71,7 @@ export const MODELS = [
 ];
 
 export const DEFAULT_SETTINGS = {
-  adults: 2, dogs: 0, cats: 0,
+  adults: 2, kids: {}, dogs: 0, cats: 0,
   rationLevel: 'survival', kcalSurvival: 1600, kcalStandard: 2100, kcalActive: 2700, proteinPerDay: 60, proteinLimits: true,
   // Water, in litres per person a day. Washing follows the posture: bare minimum, basic or comfortable.
   drinkL: 3, drinkHotL: 4, washBareL: 2, washBasicL: 5, washComfortL: 12, reserveDays: 1, waterAlertDays: 2, petWaterEach: 0.3,
@@ -129,6 +129,12 @@ export const SOURCES = [
   { what: 'Butane can, 70 minutes',
     why: 'Makers of common 10,000 BTU cassette stoves quote about 65 to 75 minutes per 250 g can at full flame. A low flame lasts longer. Check your stove.',
     url: 'https://www.mtckitchen.com/iwatani-portable-butane-stove-cassette-feu-ecopremium-epr-a', from: 'Iwatani EPR-A specification (retailer listing)' },
+  { what: 'A child under 10 drinks a share of an adult\'s water: 0.45 under 1, 0.6 from 1 to 3, 0.75 from 4 to 6, 0.95 from 7 to 9',
+    why: 'EFSA sets adequate daily water intakes of about 1.0 L in the first year, 1.3 L at 2 to 3 years, 1.6 L at 4 to 8, and 2.1 L (boys) at 9 to 13, against 2.5 L for men and 2.0 L for women. Each share is the child\'s figure over the adult average of 2.25 L, rounded up to the next 0.05. From 10 years a person counts as an adult.',
+    url: 'https://doi.org/10.2903/j.efsa.2010.1459', from: 'EFSA, Dietary reference values for water (2010)' },
+  { what: 'A child under 10 eats a share of an adult\'s food: 0.4 under 1, 0.5 from 1 to 3, 0.65 from 4 to 6, 0.9 from 7 to 9',
+    why: 'Malaysia\'s Recommended Nutrient Intakes give 720 kcal a day at 9 to 11 months, 980 at 1 to 3 years, 1,300 at 4 to 6 and 1,750 at 7 to 9 (boys), against about 2,040 for the average adult. Each share is the child\'s figure over the adult\'s, rounded up to the next 0.05. Boys aged 13 and over need more than the average adult, so from 10 years a person counts as an adult.',
+    url: 'https://hq.moh.gov.my/nutrition/wp-content/uploads/2023/12/FA-Buku-RNI.pdf', from: 'Ministry of Health Malaysia, Recommended Nutrient Intakes for Malaysia (2017)' },
   { what: 'Boiling makes water safe: a rolling boil for 1 minute',
     why: 'It kills bacteria, viruses and parasites. It does not remove fuel or chemicals, so flood water is never used.',
     url: 'https://cdc.gov/water-emergency/about', from: 'CDC' },

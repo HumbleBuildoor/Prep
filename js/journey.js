@@ -63,16 +63,69 @@ export const ART = {
     <text class="bad-t" x="240" y="86" text-anchor="middle">CO</text><text class="bad-t" x="290" y="80" text-anchor="middle">CO</text>
     ${cross(300, 26)}
     <text x="264" y="132" text-anchor="middle">Closed room</text><text class="bad-t" x="264" y="150" text-anchor="middle">Never</text>`, 'Where a portable stove can be used: on an open balcony, yes. Beside a wide-open window, advice differs. In a closed room, never', '0 10 320 146'),
+
+  // How long food stays safe with the power off and the doors shut.
+  fridge: svg(`
+    <rect class="ink" x="34" y="12" width="78" height="126" rx="6"/><path class="ink" d="M34 58h78"/>
+    <path class="faint" d="M102 24v22M102 70v34"/><path class="ground" d="M24 138h98"/>
+    <text x="132" y="32">Freezer</text><text class="ok-t" x="132" y="49">Safe for 24 to 48 hours</text>
+    <text x="132" y="88">Fridge</text><text class="warn-t" x="132" y="105">Safe for about 4 hours</text>
+    <text x="132" y="134">Only with the doors kept shut</text>`, 'With the power off and the doors shut, food in a freezer stays safe for 24 to 48 hours and food in a fridge for about 4 hours', '0 4 320 142'),
 };
 
 // ---------- screens ----------
 // q is the id of the question in situation.js; its answers are stored there. labels re-word the answers for a full-width
 // button; means says, in a sentence, what picking each one means for this household. A follow-up is asked on the same
 // screen, only while its when() holds.
-export const STEPS = [
-  { id: 'taps', q: 'tapInCut', art: 'taps',
+// ---------- the first run ----------
+// Screens in order. Four kinds of knowledge, one kind of screen for each:
+//   fact   something about the home: one question, why it matters, what each answer means, a follow-up when it applies
+//   who    the people and pets, counted
+//   stock  what is used up and is in the home now: drinking water
+//   gear   what is owned and used again: stoves, lights, power banks. A list, never yes or no
+// plus a start screen for a new household and a result at the end.
+// Answers to fact screens are the questionnaire's own (situation.js); gear and stock are items; people are settings.
+
+/** Stoves a household may own: [kind, name, what it is]. The app counts fuel for the first two only (calc.COUNTED_STOVES). */
+export const STOVES = [
+  ['cassette', 'Cassette gas stove', 'The flat tabletop kind that takes a butane can.'],
+  ['canister', 'Camping stove on a gas canister', 'A small burner that screws onto a canister.'],
+  ['wood', 'Wood or twig stove', 'A rocket stove, for example.'],
+  ['charcoal', 'Charcoal grill', ''],
+  ['spirit', 'Spirit or solid-fuel stove', ''],
+];
+
+export const ROUTE = [
+  { id: 'start', kind: 'start', show: c => c.fresh,
+    title: 'Welcome to Prep',
+    why: 'Prep works out how long your household can manage when water, power or the shops stop, and tells you the next step to last longer. It starts with a few questions about your home. About five minutes.' },
+
+  { id: 'who', kind: 'who',
+    title: 'Who lives here?',
+    why: 'Everything the app works out is per person, per day, so this comes first. Children under 10 are counted by age, because they need less water and food than an adult.' },
+
+  { id: 'home', kind: 'fact', q: 'homeType',
+    title: 'What kind of home is it?',
+    why: 'A flat in a tall building and a house on the ground lose water and power in different ways. The next questions follow from this.',
+    labels: { highrise: 'A condo or flat', landed: 'A landed house', other: 'Something else' },
+    means: {
+      highrise: 'Tall buildings lift water with pumps and people with lifts, so a power cut can reach both.',
+      landed: 'No lifts to lose, and usually more room for water and for a stove outdoors.',
+      other: 'The app treats it like a flat until you tell it more.',
+    },
+    follow: { q: 'floor', when: a => a.homeType === 'highrise', title: 'Which floor are you on?',
+      labels: { ground: 'Ground floor', low: 'Floors 1 to 5', mid: 'Floors 6 to 15', high: 'Floor 16 or above' },
+      means: {
+        ground: 'No stairs to climb when the lifts are out.',
+        low: 'A few flights of stairs when the lifts are out. Water can be carried up in small loads.',
+        mid: 'With the lifts out, every trip is by stairs. Plan to keep your water at home, not to carry it up.',
+        high: 'With the lifts out, every trip is by stairs. Plan to keep your water at home, not to carry it up.',
+      } } },
+
+  { id: 'taps', kind: 'fact', q: 'tapInCut', art: 'taps', artWhen: a => a.homeType !== 'landed',
     title: 'When the power goes off, does water still come out of your taps?',
     why: 'In many buildings an electric pump lifts water to a tank on the roof. No power, no pump: the taps run dry once that tank is empty.',
+    whyBy: a => (a.homeType === 'landed' ? 'Some houses take water straight from the street supply and some use an electric pump. With a pump, a power cut can stop the taps.' : ''),
     how: 'To find out, ask the building management, or try a tap the next time the power is off.',
     labels: { yes: 'Yes, they keep running', while: 'For a while, then they stop', no: 'No, they stop', dk: 'Not sure yet' },
     means: {
@@ -91,55 +144,80 @@ export const STEPS = [
         dk: 'The app assumes they stop at once until you know. Finding out is now on your To do list.',
       } } },
 
-  { id: 'cooking', q: 'cooking', art: 'hobs',
-    title: 'What do you cook on at home?', pick: 'Tap all that apply.',
-    why: 'Some hobs need mains power and some do not. This decides whether you can still cook, and boil water to make it safe, when the power is off.',
-    labels: { mains: 'Piped gas', cylinder: 'Gas from a cylinder', electric: 'Electric or induction', portable: 'A portable stove only' },
+  { id: 'water', kind: 'stock',
+    title: 'How much drinking water do you have right now?',
+    why: 'Sealed drinking water is what every plan rests on first. Count what is in the home today.' },
+
+  { id: 'cook', kind: 'gear', gear: 'cook', art: 'hobs', q: 'cooking',
+    title: 'What can you cook on?', pick: 'Tick everything you have.',
+    why: 'List every way you have to cook or boil water. The app works out which of them still work when the power is off.',
+    kitchen: { mains: 'A gas hob on piped gas', cylinder: 'A gas hob on a gas cylinder', electric: 'An electric or induction hob' },
     means: {
       mains: 'Gas burns without mains power. Whether your hob can be lit without it is the question below.',
       cylinder: 'Gas burns without mains power. Whether your hob can be lit without it is the question below.',
-      electric: 'An electric or induction hob stops with the power. In a power cut you cook on a portable stove, or eat food that needs no cooking.',
-      portable: 'A portable stove works in a power cut, as long as there is fuel and a safe place to use it.',
+      electric: 'An electric or induction hob stops with the power. In a power cut you cook on a stove you can carry, or eat food that needs no cooking.',
     },
+    counted: 'Listed. It counts once the app knows where you can use it and how much fuel you have.',
+    uncounted: 'Listed. The app cannot count wood, charcoal or spirit fuel yet, so this one does not add days.',
+    untried: 'Try it once before you need it: light it and boil a litre of water.',
     follow: { q: 'hobNoMains', when: a => [].concat(a.cooking || []).some(x => x === 'mains' || x === 'cylinder'), title: 'With the power off, can your gas hob still be lit?',
       why: 'Many gas hobs make their spark with mains power. Whether yours can be lit without it is in its manual.',
       labels: { yes: 'Yes, it can', no: 'No, it cannot', dk: 'Not sure yet' },
       means: {
         yes: 'Your kitchen keeps working in a power cut. The app will not ask for stored fuel in that case.',
-        no: 'A power cut stops your kitchen. A portable stove is the fallback, which is the next question.',
+        no: 'A power cut stops your kitchen. A stove you can carry is the fallback.',
         dk: 'Until you know, the app assumes it cannot be lit. Finding out is now on your To do list.',
       } } },
 
-  { id: 'stove', q: 'stove', art: 'stove',
-    title: 'Do you own a portable stove that takes the fuel you keep?',
-    why: 'A small gas stove is the usual fallback when the kitchen stops. Fuel only counts if there is a stove to burn it in, and somewhere safe to use it.',
-    labels: { yes: 'Yes', no: 'No' },
+  { id: 'flame', kind: 'fact', q: 'stoveWhere', art: 'stove', show: c => c.flame,
+    title: 'Where would you use a stove with a flame?',
+    why: 'Burning gas makes carbon monoxide, a gas you cannot see or smell. In open air it blows away. In a closed room it builds up.',
+    labels: { balcony: 'On an open balcony', window: 'Indoors, beside a wide-open window', nowhere: 'Nowhere like that' },
     means: {
-      yes: 'Good. Where you would use it decides whether the app can count on it.',
-      no: 'Then if your hob stops, only food that needs no cooking counts, and water cannot be boiled.',
+      balcony: 'Counted. Cooking and boiling water on the stove are now part of your plan when the hob does not work.',
+      window: 'Counted, with a warning. US and Canadian health agencies say never indoors, even with windows open. If you do, keep the window wide open and stay with the stove.',
+      nowhere: 'Then the app does not count the stove, because a closed room is not safe for it.',
+    } },
+
+  { id: 'fridge', kind: 'fact', q: 'fridgeDays', art: 'fridge',
+    title: 'How much food is usually in your fridge and freezer?',
+    why: 'When the power goes off, this is the food you eat first, and it is on a clock.',
+    labels: { none: 'Almost none', some: '1 to 2 days of meals', more: '3 to 5 days of meals', week: 'A week or more' },
+    means: {
+      none: 'Then a power cut costs you little food. Your plan rests on what is in the cupboard.',
+      some: 'In a power cut you eat this first. The app counts it only for as long as the fridge and freezer keep it safe.',
+      more: 'In a power cut you eat this first. The app counts it only for as long as the fridge and freezer keep it safe.',
+      week: 'In a power cut you eat this first. The app counts it only for as long as the fridge and freezer keep it safe.',
     },
-    follow: { q: 'stoveWhere', when: a => a.stove === 'yes' || [].concat(a.cooking || []).includes('portable'), title: 'Where would you use it?',
-      why: 'Burning gas makes carbon monoxide, a gas you cannot see or smell. In open air it blows away. In a closed room it builds up.',
-      labels: { balcony: 'On an open balcony', window: 'Indoors, beside a wide-open window', nowhere: 'Nowhere like that' },
-      means: {
-        balcony: 'Counted. Cooking and boiling water on the stove are now part of your plan when the hob does not work.',
-        window: 'Counted, with a warning. US and Canadian health agencies say never indoors, even with windows open. If you do, keep the window wide open and stay with the stove.',
-        nowhere: 'Then the app does not count the stove, because a closed room is not safe for it.',
-      } } },
+    follow: { q: 'freezerFull', when: a => !!a.fridgeDays && a.fridgeDays !== 'none', title: 'How full is the freezer usually?',
+      why: 'A full freezer stays cold about twice as long as one that is half empty.',
+      labels: { full: 'Full', half: 'Half full or less' },
+      means: { full: 'Counted as safe for about 48 hours with the door kept shut.', half: 'Counted as safe for about 24 hours with the door kept shut.' } } },
+
+  { id: 'light', kind: 'gear', gear: 'light',
+    title: 'What do you have for light and for charging phones?', pick: 'Add everything you have.',
+    why: 'In a power cut, light and a working phone are what people miss first. List what you have, and say whether it is charged and has been tried.',
+    untried: 'Charge it and try it once, so you know it works on the day.' },
+
+  { id: 'done', kind: 'result', title: 'That is the first run' },
 ];
 
-/** The question parts of a screen that apply now: the main one, and its follow-up while that is called for. */
+/** The question parts of a fact screen that apply now: the main one, and its follow-up while that is called for. */
 export function parts(step, answers) {
-  const out = [{ q: step.q, title: step.title, why: step.why, how: step.how, pick: step.pick, labels: step.labels, means: step.means, art: step.art }];
-  if (step.follow && step.follow.when(answers || {})) out.push(step.follow);
+  const a = answers || {};
+  const out = [{ q: step.q, title: step.title, why: (step.whyBy && step.whyBy(a)) || step.why, how: step.how, pick: step.pick, labels: step.labels, means: step.means }];
+  if (step.follow && step.follow.when(a)) out.push(step.follow);
   return out;
 }
 
-/** Whether a screen has been answered as far as it goes. */
+/** Whether a fact screen has been answered as far as it goes. */
 export function answered(step, answers) {
   const has = q => { const v = (answers || {})[q]; return Array.isArray(v) ? v.length > 0 : v !== undefined && v !== ''; };
   return parts(step, answers).every(p => has(p.q));
 }
 
-/** The screen that asks a given question, counting follow-ups. -1 when none does. */
-export const stepOf = q => STEPS.findIndex(s => s.q === q || (s.follow && s.follow.q === q));
+/** The screens that apply to this household, in order. c: { fresh, flame }. */
+export const route = c => ROUTE.filter(st => !st.show || st.show(c || {}));
+
+/** The id of the screen that asks a given question, counting follow-ups. '' when none does. */
+export const stepOf = q => { const st = ROUTE.find(x => x.q === q || (x.follow && x.follow.q === q)); return st ? st.id : ''; };

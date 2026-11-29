@@ -63,6 +63,12 @@ export function nextDue(item) {
 }
 
 /** Details an item still needs before it can count toward a scenario. */
+/** Gear is something you own and use again, not something that is used up: a stove, a torch. It has no amount to count. */
+export const isGear = it => !!it && ((it.area === 'fuel' && it.type === 'stove') || (it.area === 'power' && it.type === 'light'));
+/** The stove kinds whose fuel the app counts, in minutes of flame. Wood, charcoal and spirit are listed but not counted yet. */
+export const COUNTED_STOVES = ['cassette', 'canister'];
+export const peopleOf = W.peopleOf, KIDS = W.KIDS;
+
 export function missing(item) {
   const m = [];
   if (!item.name) m.push('name');
@@ -73,8 +79,8 @@ export function missing(item) {
       else if (!item.source) m.push('nutrition source');
       break;
     case 'water': if (cap === null) m.push(item.type === 'treatment' ? 'litres it treats' : 'litres'); break;
-    case 'fuel': if (cap === null) m.push('burn time'); break;
-    case 'power': if (cap === null) m.push('watt-hours'); break;
+    case 'fuel': if (cap === null && !isGear(item)) m.push('burn time'); break;
+    case 'power': if (cap === null && !isGear(item)) m.push('watt-hours'); break;
     case 'hygiene': if ((item.type === 'toiletpaper' || item.type === 'soap') && cap === null) m.push('how long it lasts'); break;
     case 'pets': if ((item.type === 'dogfood' || item.type === 'catfood') && cap === null) m.push('how long it lasts'); break;
     case 'medical': if (num(item.perDay) && cap === null) m.push('doses'); break;
@@ -144,11 +150,12 @@ export const cover = (n, target) => (n.days < n.target ? n.days : Math.max(n.day
  *   stove:   a portable stove can be used: it is owned, and there is somewhere ventilated to stand it.
  * Whatever has not been answered is taken as the worse case, and flagged (assumed).
  */
-export function heatFor(scn, a) {
+export function heatFor(scn, a, stoves) {
   a = a || {};
   if (scn.place === 'away') return { kitchen: false, stove: true, owns: true, assumed: false };     // on the move, whatever fuel is carried
   const how = [].concat(a.cooking || []), gas = how.includes('mains') || how.includes('cylinder');
-  const owns = a.stove === 'yes' || how.includes('portable');
+  // A stove is owned when one is listed as gear, or, from before gear lists, when the questionnaire says so.
+  const owns = a.stove === 'yes' || how.includes('portable') || (stoves || []).some(it => !it.deleted && COUNTED_STOVES.includes(it.kind));
   const stove = owns && (a.stoveWhere === 'balcony' || a.stoveWhere === 'window');
   if (scn.grid) return { kitchen: true, stove, owns, assumed: false };
   // Power is off. A gas hob still cooks if it lights without mains; an electric or induction one does not.
@@ -167,7 +174,7 @@ const FRESH_DAYS = { none: 0, some: 1.5, more: 4, week: 7 };
  * labelOf(area, type) is optional and only used for display names of hygiene types.
  */
 export function evaluate(scn, items, s, today, labelOf) {
-  const adults = Math.max(0, num(s.adults) || 0);
+  const pp = W.peopleOf(s), adults = pp.food;                     // food and protein by adult shares: children count by age
   const dogs = Math.max(0, num(s.dogs) || 0), cats = Math.max(0, num(s.cats) || 0), pets = dogs + cats;
   const away = scn.place === 'away';
   const target = num(scn.days) || 0;
@@ -177,11 +184,11 @@ export function evaluate(scn, items, s, today, labelOf) {
   // Open shops are not counted on at the start of an event, when everyone else is buying. Live, they are as reported.
   const noShop = away || !scn.shops ? target : scn.real ? 0 : Math.min(target, Math.max(0, num(s.noResupplyDays) ?? 3));
   const needFood = noShop > 0;
-  const heat = heatFor(scn, a);
+  const heat = heatFor(scn, a, by('fuel').filter(isGear));
   const petsIn = pets > 0 && (!away || scn.petsAlong !== false);
   let needs = [];
 
-  const fuel = by('fuel');
+  const fuel = by('fuel').filter(it => !isGear(it));
   const fuelHave = stock(fuel);
   const flame = num(s.flameMinPerDay) || 0;
   const minPerL = Math.max(0, num(s.boilMinPerL) ?? 4);
@@ -244,7 +251,7 @@ export function evaluate(scn, items, s, today, labelOf) {
   }
 
   if (!scn.grid || away) {
-    const p = by('power');
+    const p = by('power').filter(it => !isGear(it));
     needs.push(need('power', 'Power', [line('power', 'Stored power', stock(p), 'Wh', num(s.powerWhPerDay) || 0)], target, { logged: p.length > 0 }));
   }
 
@@ -273,7 +280,7 @@ export function evaluate(scn, items, s, today, labelOf) {
       types.set(t, (types.get(t) || 0) + (num(it.qty) || 0) * (num(it.cap) || 0));
     }
     const lines = [...types.entries()].map(([t, have]) =>
-      line(t, labelOf ? labelOf('hygiene', t) : t, have, 'person-days', adults, { essential: ess.includes(t) }));
+      line(t, labelOf ? labelOf('hygiene', t) : t, have, 'person-days', pp.heads, { essential: ess.includes(t) }));
     if (lines.length) needs.push(need('hygiene', 'Hygiene', lines, target, { logged: h.length > 0 }));
   }
 
@@ -407,7 +414,7 @@ const FALLBACK = ['staple', 'snack', 'drink', 'veg', 'sweet', 'protein'];   // p
  */
 export function planMeals(items, s, today, opts) {
   const o = Object.assign({ canCook: true, maxDays: 60 }, opts || {});
-  const adults = Math.max(0, num(s.adults) || 0);
+  const adults = W.peopleOf(s).food;
   const D = adults * (num(o.kcalPerAdult) || 0), P = adults * (num(s.proteinPerDay) || 0);
   const cap = Math.min(0.9, Math.max(0, num(s.oilCap) || 0));
   const pool = [];

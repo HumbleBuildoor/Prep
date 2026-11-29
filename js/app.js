@@ -11,8 +11,9 @@ import * as TD from './todo.js';
 import * as WT from './water.js';
 import * as LV from './live.js';
 import * as JN from './journey.js';
+import * as LVL from './levels.js';
 
-const APP_VERSION = '1.20.1';
+const APP_VERSION = '1.21.0';
 const MAX_PHOTOS = 3;
 
 // ---------- small helpers ----------
@@ -341,6 +342,8 @@ function dueInfo(it) {
   const due = C.nextDue(it);
   if (!due.date) {
     const quiet = it.area === 'kit';
+    // Gear has no date to run out on. What matters is whether it has been tried.
+    if (C.isGear(it)) return { cls: '', label: '', text: it.tested === true ? 'Tried and working' : it.tested === false ? 'Not tried yet' : 'Gear', days: null, kind: '', date: '' };
     return { cls: quiet ? '' : 'nodate', label: quiet ? '' : 'No date', text: quiet ? '' : 'No date on record', days: null, kind: '', date: '' };
   }
   const d = C.daysLeft(due.date, today());
@@ -438,19 +441,19 @@ function gapAmount(g) {
 
 function viewReady() {
   const s = S.settings, items = live(), t = C.totals(items);
-  const hh = [plural(s.adults, 'adult'), s.dogs ? plural(s.dogs, 'dog') : '', s.cats ? plural(s.cats, 'cat') : ''].filter(Boolean).join(', ');
+  const hh = whoText(s);
   const views = S.scenarios.map(scn => ({ scn, v: scenarioView(scn, C.evaluate(scn, items, s, today(), typeLabel)) }));
   const covered = views.filter(x => x.v.covered).length;
   let weak = null;
   for (const x of views) if (!x.v.covered && (!weak || x.v.ratio < weak.v.ratio)) weak = x;
   const heroCls = !S.scenarios.length || covered === S.scenarios.length ? 'ok' : covered === 0 ? 'bad' : 'short';
 
-  let h = `<section class="hero h-${heroCls}"><div class="hero-ring">${ring(S.scenarios.length ? covered / S.scenarios.length : 1, 'hero', `${covered}<small>/${S.scenarios.length}</small>`)}</div>
+  let h = levelCard();
+  h += `<section class="hero h-${heroCls}"><div class="hero-ring">${ring(S.scenarios.length ? covered / S.scenarios.length : 1, 'hero', `${covered}<small>/${S.scenarios.length}</small>`)}</div>
       <div class="hero-text"><div class="eyebrow">Scenarios covered</div>
         <div class="hero-line">${weak ? `Weakest: <b>${esc(weak.scn.name)}</b>, ${weak.v.days === null ? esc(weak.v.limit.toLowerCase()) : `${fmtDays(weak.v.days)} of ${plural(weak.v.of, 'day')}`}` : 'Everything you have logged covers every scenario.'}</div>
         <div class="hero-sub">${esc(hh)}</div></div></section>`;
   if (items.length) h += '<button class="livelink" data-act="live-go">Something is happening now<small>Start Live mode</small></button>';
-  h += `<button class="livelink jlink" data-act="journey">New: guided questions<small>Try ${JN.STEPS.length} sample screens</small></button>`;
   const m = todoModel(), nx = TD.next([m.gaps, m.now, m.finds, m.flags], 3), count = m.gaps.length + m.now.length + m.finds.length + m.flags.length;
   if (nx.length && items.length) {
     h += `<div class="card nextcard"><div class="askrow"><h2>Next</h2>${count > nx.length ? `<a class="state" href="#todo">All ${count} to do</a>` : ''}</div><ul class="rows">${nx.map(x => todoRow(x)).join('')}</ul></div>`;
@@ -530,11 +533,11 @@ function todoModel() {
   const s = S.settings, sit = s.situation || {}, off = (s.todo && s.todo.off) || {}, t = today(), items = live();
   const all = [
     ...C.gaps(S.scenarios, items, s, t, typeLabel).map(g => ({ kind: 'gap', key: 'gap:' + g.key, g })),
-    ...SIT.findOuts(sit.answers, sit.other).map(f => ({ kind: 'find', key: f.key, f })),
+    ...SIT.findOuts(sit.answers, sit.other).filter(f => !(f.qid === 'stove' && ((s.journey || {}).seen || {}).cook)).map(f => ({ kind: 'find', key: f.key, f })),
     // A filter or tablets named in the answers only count once they are logged with the litres they treat.
     ...([].concat((sit.answers || {}).treat || []).some(x => x === 'filter' || x === 'tablets') && !items.some(i => i.area === 'water' && i.type === 'treatment')
       ? [{ kind: 'find', key: 'find:logTreatment', f: { text: 'Log your water filter or tablets under Water, with the litres they treat, so they count.', section: 'Water', item: { area: 'water', type: 'treatment' } } }] : []),
-    ...SIT.flags(sit.answers).map(f => ({ kind: 'flag', key: f.key, f })),
+    ...SIT.flags(sit.answers).filter(f => !(f.key.startsWith('flag:stove:') && ((s.journey || {}).seen || {}).cook)).map(f => ({ kind: 'flag', key: f.key, f })),
   ];
   const d = TD.dates(items, s, t), on = all.filter(x => TD.isOn(off, x.key, t)), of = k => on.filter(x => x.kind === k);
   return { gaps: of('gap'), finds: of('find'), flags: of('flag'), dates: d,
@@ -616,7 +619,7 @@ function liveCtx() {
   const r = C.evaluate(scn, live(), { ...s, situation: { ...sit, answers: { ...answers, heaterL: 0 } } }, t, typeLabel);
   const wn = r.needs.find(n => n.id === 'water'), p = wn ? wn.info : null, left = LV.daysLeft(lv, t);
   const clock = iso => new Date(iso).toLocaleString('en-MY', { weekday: 'short', hour: 'numeric', minute: '2-digit' });
-  const steps = LV.steps(lv, { answers, water: p, left, heat: C.heatFor(scn, answers), clock }), isDone = k => !!(lv.done[k] && lv.done[k].on);
+  const steps = LV.steps(lv, { answers, water: p, left, heat: C.heatFor(scn, answers, live().filter(C.isGear)), clock }), isDone = k => !!(lv.done[k] && lv.done[k].on);
   return { lv, scn, r, p, left, answers, day: LV.dayNumber(lv, t), usedToday: !!(lv.used && lv.used[t]),
     todo: steps.filter(x => !isDone(x.key)), done: steps.filter(x => isDone(x.key)) };
 }
@@ -651,7 +654,7 @@ function viewNow() {
   h += `<h2 class="sect">Today · day ${c.day}</h2><div class="card">`;
   if (!p || !p.needed) h += '<p class="note">Water comes from the tap. There is nothing to log.</p>';
   else {
-    h += `<p><b>${n1(p.D)} L</b> to drink${p.washCounted ? ` and <b>${n1(p.W)} L</b> to wash and cook` : ''}, for ${[plural(s.adults, 'person'), (C.num(s.dogs) || 0) + (C.num(s.cats) || 0) ? plural((C.num(s.dogs) || 0) + (C.num(s.cats) || 0), 'pet') : ''].filter(Boolean).join(' and ')}.</p>` +
+    h += `<p><b>${n1(p.D)} L</b> to drink${p.washCounted ? ` and <b>${n1(p.W)} L</b> to wash and cook` : ''}, for ${[plural(C.peopleOf(s).heads, 'person'), (C.num(s.dogs) || 0) + (C.num(s.cats) || 0) ? plural((C.num(s.dogs) || 0) + (C.num(s.cats) || 0), 'pet') : ''].filter(Boolean).join(' and ')}.</p>` +
       (c.usedToday ? '<p class="note">Today’s water is logged as used. The figures above count from tomorrow.</p>'
         : '<div class="actions start"><button class="btn primary" data-act="live-use">Log today’s water as used</button></div>');
   }
@@ -825,7 +828,7 @@ function viewMore() {
   const s = S.settings;
   const N = (id, label, value, step) => `<label class="f">${label}<input id="${id}" type="number" inputmode="decimal" step="${step || 'any'}" min="0" value="${esc(val(value))}">${FIGS[id] ? `<small class="fig" data-fig="${id}">${figNote(id, value)}</small>` : ''}</label>`;
   const save = '<div class="actions"><button class="btn primary" type="submit">Save</button></div>';
-  const hh = [plural(s.adults, 'adult'), s.dogs ? plural(s.dogs, 'dog') : '', s.cats ? plural(s.cats, 'cat') : ''].filter(Boolean).join(', ');
+  const hh = whoText(s);
   const backupState = S.lastBackupAt ? esc(fdate(S.lastBackupAt.slice(0, 10))) : '<span class="d-eatfirst">None yet</span>';
   const persisted = S.persisted === null ? 'not known on this browser' : S.persisted ? 'yes' : 'not yet';
   return fold('backup', 'Backup', backupState, `
@@ -872,8 +875,8 @@ function viewMore() {
     fold('situation', 'Your household and situation', (() => { const p = SIT.progress((s.situation || {}).answers, (s.situation || {}).other); return `${esc(hh)} · ${p.done} of ${p.total}`; })(), `
       <div class="actions start"><button class="btn small" data-act="situation" data-v="people">Change who is in the household</button></div>
       <p class="note">Tap-through questions about your home, water, vehicle, bags, other places and plan. The answers flag gaps your supplies cannot show, and Ask Claude uses them. No addresses.</p>
-      <div class="actions start"><button class="btn small" data-act="journey">Try the guided version (${JN.STEPS.length} sample screens)</button></div>
-      <div class="actions start"><button class="btn primary small" data-act="situation">${SIT.progress((s.situation || {}).answers, (s.situation || {}).other).done ? 'Continue the questions' : 'Answer the questions'}</button>
+      <div class="actions start"><button class="btn primary small" data-act="journey">${journeyState().finished ? 'Go through the first run again' : journeyState().done ? 'Continue setting up' : 'Set up your household'}</button>
+        <button class="btn small" data-act="situation">All questions, as a list</button>
         ${SIT.flags((s.situation || {}).answers).length ? `<button class="btn small" data-act="situation" data-v="end">See what it flags (${SIT.flags((s.situation || {}).answers).length})</button>` : ''}</div>`) +
 
     fold('sync', 'Sync between devices', S.sync.code ? 'On' : 'Off', S.sync.code ? `
@@ -1256,6 +1259,12 @@ function openItem(id, preset, startArea) {
         <label class="c"><input type="radio" name="i-src" value="ESTIMATE"${v.source === 'ESTIMATE' ? ' checked' : ''}><span>This is an estimate</span></label>
         <label class="c"><input id="i-cook" type="checkbox"${v.needsCooking ? ' checked' : ''}><span>Needs cooking or boiling water</span></label>
         <div id="i-kwarn"></div></fieldset>`;
+    } else if (C.isGear({ area: v.area, type: v.type })) {
+      // Gear is owned and used again, so it has no amount to count: what matters is what it is and whether it has been tried.
+      special = `<fieldset><legend>${v.type === 'stove' ? 'Stove' : 'Light'}</legend>
+        ${v.type === 'stove' ? SEL('i-kind', 'What kind it is', [...JN.STOVES.map(k => ({ id: k[0], label: k[1] })), { id: 'other', label: 'Something else' }], v.kind || 'cassette') : ''}
+        <label class="c"><input id="i-tested" type="checkbox"${v.tested ? ' checked' : ''}><span>${v.type === 'stove' ? 'I have used it' : 'It works and I have tried it'}</span></label>
+        <p class="note">Gear is not counted by amount. It decides what else counts: fuel only counts when there is a stove to burn it in.</p></fieldset>`;
     } else if (a.capLabel) {
       special = `<fieldset><legend>${esc(a.name)}: what one unit gives</legend><div class="grid2">${N('i-cap', v.area === 'water' && v.type === 'treatment' ? 'Litres one unit makes safe' : esc(a.capLabel), v.cap)}
         ${v.area === 'medical' ? N('i-perday', 'Doses taken a day (leave blank if not taken daily)', v.perDay) : ''}</div>
@@ -1347,6 +1356,8 @@ function openItem(id, preset, startArea) {
     const t = g('i-type');
     if (t !== undefined) { if (v.area === 'food') v.category = t; else if (t.includes(':')) [v.area, v.type] = t.split(':'); else v.type = t; }
     const conf = $('#i-conf', dlg); if (conf) v.confirmed = conf.checked;
+    const kd = g('i-kind'); if (kd !== undefined) v.kind = kd;
+    const tst = $('#i-tested', dlg); if (tst) v.tested = tst.checked;
     const cook = $('#i-cook', dlg); if (cook) v.needsCooking = cook.checked;
     if (dlg.querySelector('[name=i-src]')) { const src = dlg.querySelector('[name=i-src]:checked'); v.source = src ? src.value : ''; }
     if (g('c-k') !== undefined) { calc.k = g('c-k'); calc.p = g('c-p'); calc.w = g('c-w'); }
@@ -1467,6 +1478,7 @@ function openItem(id, preset, startArea) {
       checkEveryMonths: C.num(v.checkEveryMonths), lastChecked: v.lastChecked || (C.num(v.checkEveryMonths) ? tdy : ''),
       minQty: C.num(v.minQty), barcode: String(v.barcode).trim(), notes: String(v.notes).trim(), createdAt: orig ? orig.createdAt || now : now,
     });
+    if (C.isGear(item)) Object.assign(item, { cap: null, tested: v.tested === undefined || v.tested === null ? null : !!v.tested }, item.type === 'stove' ? { kind: v.kind || 'cassette' } : {});
     if (item.confirmed && !(orig && orig.confirmed)) item.countedAt = tdy;
     const ok = await guard(async () => {
       for (const pid of removed) await DB.del('photos', pid);
@@ -1498,9 +1510,9 @@ function openItem(id, preset, startArea) {
       else if (t.id === 'i-cam' || t.id === 'i-gal') { const files = t.files; addFiles(files).then(() => { t.value = ''; }); }
       else if (t.id === 'i-loc') { locTouched = true; hints(); }
       else if (t.id === 'i-type') {
-        const before = v.area;
+        const before = v.area, gearBefore = C.isGear({ area: v.area, type: v.type });
         collect();
-        if (v.area !== before) { v.cap = ''; v.basis = ''; capAuto = false; capTouched = !isNew; draw(); }   // fuel and power count differently
+        if (v.area !== before || C.isGear({ area: v.area, type: v.type }) !== gearBefore) { v.cap = ''; v.basis = ''; capAuto = false; capTouched = !isNew; draw(); }   // fuel and power count differently, and gear is not counted at all
         else if (v.area === 'water') { if (isNew && v.type === 'filled' && v.checkEveryMonths === '') v.checkEveryMonths = 6; draw(); }   // each kind of water has its own wording
         else hints();
       }
@@ -1635,7 +1647,7 @@ function openScenario(id) {
     .map(([nid, key, label]) => ({ label, days: byPos.map(res => { const l = lineOf(res, nid, key); return l ? l.days : null; }) }))
     .filter(row => row.days.some(d => d !== null) && new Set(row.days.map(d => (d === null ? '' : dd(d)))).size > 1);
   // The same list Live mode would open with, so a scenario can be walked through before it happens.
-  const rehearsal = away ? [] : LV.steps(LV.start(scn, 'rehearsal', nowISO(), today(), ''), { answers: (s.situation || {}).answers || {}, water: wn ? wn.info : null, left: scn.days, heat: C.heatFor(scn, (s.situation || {}).answers || {}) });
+  const rehearsal = away ? [] : LV.steps(LV.start(scn, 'rehearsal', nowISO(), today(), ''), { answers: (s.situation || {}).answers || {}, water: wn ? wn.info : null, left: scn.days, heat: C.heatFor(scn, (s.situation || {}).answers || {}, live().filter(C.isGear)) });
   const compare = cmp.length ? `<details class="more"><summary>Compare the three levels</summary><table class="cmp"><tr><th></th>${WT.POSTURES.map(p => `<th${p[0] === pos ? ' class="cur"' : ''}>${p[1]}</th>`).join('')}</tr>
     ${cmp.map(row => `<tr><td>${row.label}</td>${row.days.map((d, i) => `<td${WT.POSTURES[i][0] === pos ? ' class="cur"' : ''}>${d === null ? '–' : d === Infinity ? 'covered' : fmtDays(d)}</td>`).join('')}</tr>`).join('')}</table>
     <p class="note">Days each lasts in this scenario. Change your level on the Ready screen.</p></details>` : '';
@@ -1739,7 +1751,7 @@ function openMeals() {
     const d1 = plan.days[0];
     const protDays = plan.days.filter(d => d.proteinMet).length;
     dlg.innerHTML = `<div class="dlg"><div class="dlg-head"><h2>Meals from your stock</h2><button class="btn small" data-x="close">Close</button></div>
-      <p class="note">${esc(plural(s.adults, 'adult'))} at ${n0(kcal)} kcal each a day (${n0(plan.target)} kcal), ${n0(plan.proteinTarget)} g protein. Oldest stock is used first.</p>
+      <p class="note">${esc(whoText({ ...s, dogs: 0, cats: 0 }))}${C.peopleOf(s).kids ? ', children counted by age,' : ''} at ${n0(kcal)} kcal for each adult a day (${n0(plan.target)} kcal), ${n0(plan.proteinTarget)} g protein. Oldest stock is used first.</p>
       <label class="c"><input id="m-cook" type="checkbox"${state.canCook ? ' checked' : ''}><span>We can cook (fuel or power is available)</span></label>
       ${bagLocs.length ? `<label class="c"><input id="m-bags" type="checkbox"${state.skipBags ? ' checked' : ''}><span>Leave the grab bags alone (${esc(bagLocs.join(', '))})</span></label>` : ''}
       ${d1 ? `<div class="banner info"><span>This stock makes ${plural(plan.days.length, 'day')} of meals, ${plan.fullDays} of them at the full ration in a row. The protein target is met on ${plural(protDays, 'day')}.${plan.leftoverKcal > 500 ? ` About ${n0(plan.leftoverKcal)} kcal is left over after that, mostly oil or scraps.` : ''}</span></div>
@@ -1796,7 +1808,8 @@ function openSituation(startAt) {
       const sec = SIT.SECTIONS[step - 1];
       const count = (id, label, v) => `<label class="f">${label}<input id="${id}" type="number" inputmode="numeric" min="0" step="1" value="${esc(val(v))}"></label>`;
       dlg.innerHTML = `<div class="dlg">${head(sec.title)}<p class="note">${esc(sec.intro)} ${step} of ${SIT.SECTIONS.length}.</p>
-        ${sec.id === 'people' ? `<div class="grid3">${count('p-adults', 'Adults', s.adults)}${count('p-dogs', 'Dogs', s.dogs)}${count('p-cats', 'Cats', s.cats)}</div><p class="note">These three numbers drive every calculation in the app.</p>` : ''}
+        ${sec.id === 'people' ? `<div class="grid3">${count('p-adults', 'Adults, and children aged 10 or over', s.adults)}${count('p-dogs', 'Dogs', s.dogs)}${count('p-cats', 'Cats', s.cats)}</div>
+          <div class="grid2">${C.KIDS.map(([kid, label]) => count('p-kid-' + kid, label, (s.kids || {})[kid] || 0)).join('')}</div><p class="note">These numbers drive every calculation in the app. Children under 10 are counted by age.</p>` : ''}
         ${sec.qs.filter(q => SIT.asked(q, sit.answers)).map(q => { const cur = [].concat(sit.answers[q.id] || []);
           if (q.num) return `<fieldset class="q"><legend>${esc(q.q)}</legend><div class="numrow"><input type="number" inputmode="decimal" min="0" step="any" data-num="${q.id}" aria-label="${esc(q.q)}" value="${typeof sit.answers[q.id] === 'number' ? esc(sit.answers[q.id]) : ''}"><span>${esc(q.num)}</span>
             <button class="chip" type="button" data-q="${q.id}" data-v="dk" aria-pressed="${sit.answers[q.id] === 'dk'}">Not sure</button></div>${q.hint ? `<p class="note">${esc(q.hint)}</p>` : ''}</fieldset>`;
@@ -1820,6 +1833,7 @@ function openSituation(startAt) {
     dlgCleanup = () => { keepNote(); save().then(() => { if (S.view !== 'log') render(); }); };      // the answers change Ready, To do and More
     paint();
     dlg.onchange = e => {
+      if (e.target.id.startsWith('p-kid-')) { const n = Math.max(0, Math.round(C.num(e.target.value) ?? 0)); S.settings.kids = Object.assign({}, S.settings.kids, { [e.target.id.slice(6)]: n }); e.target.value = String(n); dirty = true; return; }
       const head = { 'p-adults': 'adults', 'p-dogs': 'dogs', 'p-cats': 'cats' }[e.target.id];
       if (head) { const n = C.num(e.target.value); S.settings[head] = Math.max(head === 'adults' ? 1 : 0, Math.round(n ?? (head === 'adults' ? 1 : 0))); e.target.value = String(S.settings[head]); dirty = true; return; }
       const k = e.target.dataset.kind;
@@ -1874,95 +1888,343 @@ function openSituation(startAt) {
   });
 }
 
-// ---------- guided questions ----------
-// One question to a screen: why it matters, a drawing, big answers, what the answer means, and what it changed.
-// The answers land in the same place as the questionnaire's, so the rest of the app does not care which was used.
+// ---------- the first run ----------
+// One screen at a time: why it matters, a drawing where words are not enough, what each answer means and what it changed.
+// Facts about the home go to the questionnaire's answers, people go to settings, and what is owned goes to Supplies as items.
+
+/** A new item made without the item form. */
+const blankItem = over => Object.assign({ id: uid(), area: 'food', type: '', category: '', name: '', brand: '', location: homeLoc(), qty: 1, confirmed: true, countedAt: today(),
+  unitSize: null, unit: '', bestBefore: '', kcal: null, protein: null, source: '', basis: '', needsCooking: false, cap: null, perDay: null, checkEveryMonths: null, lastChecked: '',
+  minQty: null, barcode: '', notes: '', thumb: '', createdAt: nowISO() }, over);
+
+const whoText = s => { const k = C.peopleOf(s).kids; return [plural(s.adults, 'adult'), k ? `${k} ${k === 1 ? 'child' : 'children'}` : '', s.dogs ? plural(s.dogs, 'dog') : '', s.cats ? plural(s.cats, 'cat') : ''].filter(Boolean).join(', '); };
+
+/** What the light and phone-power list offers: two kinds of light, the power banks the item form knows, and a power station. */
+const POWER_GEAR = [{ key: 'torch', label: 'Torch', set: { type: 'light', name: 'Torch' } }, { key: 'lantern', label: 'Lantern', set: { type: 'light', name: 'Lantern' } },
+  ...TEMPLATES.power.map((t, i) => ({ key: 'bank' + i, label: t.label, set: t.set })), { key: 'station', label: 'Power station', set: { type: 'station', name: 'Power station' } }];
+
+function journeyCtx() {
+  const s = S.settings, a = (s.situation || {}).answers || {}, items = live();
+  const stoves = items.filter(it => it.area === 'fuel' && it.type === 'stove');
+  return { answers: a, stoves, flame: stoves.length > 0 || a.stove === 'yes' || [].concat(a.cooking || []).includes('portable'),
+    fresh: !items.length && !Object.keys(a).length && !S.sync.code && !s.journey };
+}
+
+/** Where the household stands in the first run: the screens that apply, how many are done, and the first that is not. */
+function journeyState() {
+  const c = journeyCtx(), j = S.settings.journey || {}, seen = j.seen || {};
+  const list = JN.route({ ...c, fresh: false });
+  const isDone = st => (st.kind === 'fact' ? JN.answered(st, c.answers) : st.kind === 'result' ? !!j.finished : !!seen[st.id]);
+  const steps = list.filter(st => st.kind !== 'result'), next = list.find(st => !isDone(st));
+  return { steps, done: steps.filter(isDone).length, next: next ? next.id : 'done', finished: !!j.finished };
+}
+
+/** The checks behind each level the app can check so far. Levels are measured at the Bare minimum, so a level means the same in every household. */
+function levelChecks() {
+  const s = S.settings, a = (s.situation || {}).answers || {}, items = live(), js = journeyState(), bare = { ...s, posture: 'bare' };
+  const pets = (C.num(s.dogs) || 0) + (C.num(s.cats) || 0);
+  // Level 20: dry taps for 3 days, power on.
+  const wp = WT.plan({ id: 'level-20', place: 'home', grid: true, tap: false, shops: true, days: 3 }, items.filter(i => i.area === 'water'), bare, a, { pets, target: 3 });
+  const hold = Math.max(0, C.num(s.reserveDays) ?? 1) * C.peopleOf(s).water * (C.num(s.drinkL) ?? 3), gap = Math.max(0, 3 * wp.D + hold - wp.stock.sealed - wp.stock.filled);
+  const wdays = Number.isFinite(wp.drinkDays) ? wp.drinkDays : 3;
+  // Level 30: a 3-day power cut at home, with the taps doing whatever this home's taps do in a power cut.
+  const r = C.evaluate({ id: 'level-30', name: '', place: 'home', grid: false, tap: true, shops: true, days: 3, ration: 'household' }, items, bare, today(), typeLabel);
+  const need = id => r.needs.find(n => n.id === id), days = n => (!n ? 3 : !n.logged ? 0 : Math.min(3, C.cover(n, 3)));
+  const food = need('food'), water = need('water'), power = need('power'), lights = items.filter(i => i.area === 'power' && i.type === 'light').length;
+  const d = n => `${fmtDays(days(n))} of 3 days`;
+  return {
+    10: [{ id: 'run', label: 'The first run is finished', ok: js.finished, share: js.steps.length ? js.done / js.steps.length : 0, act: 'journey',
+      step: js.done ? `Finish setting up your household: ${js.done} of ${js.steps.length} steps done.` : 'Set up your household. It takes about 5 minutes.' }],
+    20: [{ id: 'water', label: 'Sealed drinking water for 3 days', ok: wp.drinkDays >= 3, share: wdays / 3, act: 'add-water',
+      step: `Add ${n1(gap)} L of sealed drinking water: about ${Math.ceil(gap / 1.5)} bottles of 1.5 L.` }],
+    30: [
+      { id: 'food', label: 'Food for 3 days that you can eat without power', ok: days(food) >= 3, share: days(food) / 3, act: 'add-food',
+        step: !items.some(i => i.area === 'food') ? 'Log your food under Supplies. A photo of each pack is enough.' : `Food you can eat in a power cut covers ${d(food)}. Add food that needs no cooking.` },
+      ...(water ? [{ id: 'water', label: 'Water for 3 days when the taps stop with the power', ok: days(water) >= 3, share: days(water) / 3, act: 'add-water',
+        step: `Your taps stop in a power cut, and you drink more without fans or air-con. Water covers ${d(water)}: add more sealed drinking water.` }] : []),
+      { id: 'light', label: 'A light that works without mains', ok: lights > 0, share: 0, act: 'journey:light', step: 'List a torch or lantern, or get one. One for each person is a good start.' },
+      { id: 'power', label: 'Phone power for 3 days', ok: days(power) >= 3, share: days(power) / 3, act: 'journey:light',
+        step: power && !power.logged ? 'List a power bank, or get one, and keep it charged.' : `Stored power covers ${d(power)}. Add a power bank.` },
+    ],
+  };
+}
+const levelNow = () => LVL.assess(levelChecks());
+
+/** The level on Ready: the number out of 100, the level being worked on, and the one next step. */
+function levelCard() {
+  const v = levelNow(), todo = v.checks ? v.checks.filter(c => !c.ok) : [];
+  const done = v.passed ? LVL.LEVELS.find(L => L.n === v.passed).name : '';
+  return `<button class="lvl" data-act="levels"><span class="lvl-n"><b>${v.score}</b><small>of 100</small></span>
+      <span class="lvl-t"><span class="eyebrow">Your level</span><span class="lvl-name">${v.next ? `Next: <b>${esc(v.next.name)}</b>` : '<b>Top of the ladder</b>'}</span>
+        <span class="lvl-sub">${done ? `${esc(done)} is done` : 'Nothing passed yet'}</span></span>
+      <span class="bar"><i style="width:${v.score}%"></i></span>
+      <span class="lvl-step">${todo.length ? esc(todo[0].step) : v.next && !v.built ? `The app cannot check “${esc(v.next.name)}” yet. It is being built.` : 'Every check so far is met.'}</span></button>`;
+}
+
+/** The whole ladder, with the checks of the level being worked on. */
+function openLevels() {
+  openDlg(() => {
+    const v = levelNow();
+    dlg.innerHTML = `<div class="dlg"><div class="dlg-head"><h2>Your level: ${v.score} of 100</h2><button class="btn small" type="button" data-x="close">Close</button></div>
+      <p class="note">Each level is something your household can get through, checked from what you have told the app and logged. Levels come in order, and are measured at the Bare minimum.</p>
+      <ol class="ladder">${LVL.LEVELS.slice().reverse().map(L => { const st = L.n <= v.passed ? 'done' : v.next && L.n === v.next.n ? 'now' : 'later';
+        return `<li class="lv-${st}"><span class="lv-n">${L.n}</span><div><b>${esc(L.name)}</b><span class="note">${esc(L.can)}</span>
+          ${st === 'now' && v.checks ? `<ul class="checks">${v.checks.map(c => `<li class="${c.ok ? 'ok' : 'no'}"><b>${c.ok ? '✓' : '○'}</b><span>${esc(c.label)}${c.ok ? '' : `<small>${esc(c.step)}</small>`}</span>${c.ok || !c.act ? '' : `<button class="btn small" type="button" data-go="${esc(c.act)}">Do it</button>`}</li>`).join('')}</ul>` : ''}
+          ${st === 'now' && !v.checks ? '<span class="note">The app cannot check this level yet. It is being built.</span>' : ''}</div></li>`; }).join('')}</ol></div>`;
+    setTimeout(() => { const now = dlg.querySelector('.lv-now'); if (now && now.scrollIntoView) now.scrollIntoView({ block: 'center' }); }, 60);      // the ladder is read from the bottom up: open on the level being worked on
+    dlg.onclick = e => {
+      const go = e.target.closest('[data-go]');
+      if (e.target.closest('[data-x="close"]')) return dlg.close();
+      if (!go) return;
+      const [act, arg] = go.dataset.go.split(':');
+      dlg.close();
+      if (act === 'journey') openJourney(arg || undefined);
+      else if (act === 'add-water') openJourney('water');
+      else if (act === 'add-food') openItem(null, null, 'food');
+    };
+  });
+}
+
 function openJourney(at) {
   const s = S.settings;
   const sit = s.situation = Object.assign({ answers: {}, notes: {}, kinds: {}, other: {} }, s.situation || {});
-  const qOf = id => SIT.SECTIONS.flatMap(x => x.qs).find(q => q.id === id);
-  const N = JN.STEPS.length;
-  let i = Math.max(0, Math.min(N, at || 0)), dirty = false, before = JSON.stringify(sit.answers);
+  const fresh = journeyCtx().fresh;
+  const jr = () => (s.journey = Object.assign({}, s.journey, { seen: Object.assign({}, (s.journey || {}).seen) }));
+  const qOf = q => SIT.SECTIONS.flatMap(x => x.qs).find(x => x.id === q);
+  const route = () => JN.route({ ...journeyCtx(), fresh });
+  const run = () => S.scenarios.map(scn => C.evaluate(scn, live(), s, today(), typeLabel));
+  let id = at && JN.ROUTE.some(x => x.id === at) ? at : fresh ? 'start' : journeyState().next;
+  let dirty = false, base = null, touched = false, pend = {}, other = '', busy = false;
+  if (!s.journey) { jr().started = nowISO(); dirty = true; }
   const save = async () => { if (dirty) { dirty = false; await guard(saveSettings); } };
-  const run = answers => S.scenarios.map(scn => C.evaluate(scn, live(), { ...s, situation: { ...sit, answers } }, today(), typeLabel));
+  const pets = () => (C.num(s.dogs) || 0) + (C.num(s.cats) || 0);
+
+  // What this screen's answers did, need by need, against how things stood when the screen opened.
   const state = n => (!n.logged ? `${n.name}: nothing logged yet` : n.days === Infinity ? `${n.name} does not run out` : `${n.name} lasts ${plural(fmtDays(n.days), 'day')}`);
   const short = n => (!n.logged ? 'nothing logged' : n.days === Infinity ? 'did not run out' : plural(fmtDays(n.days), 'day'));
-
-  // What the answers on this screen did, need by need, against how things stood when the screen opened.
-  const effect = () => {
-    if (JSON.stringify(sit.answers) === before) return '';
-    const was = run(JSON.parse(before)), now = run(sit.answers), lines = [];
+  const effect = fact => {
+    if (!base || !touched) return '';
+    const now = run(), lines = [];
     S.scenarios.forEach((scn, k) => {
-      const a = new Map(was[k].needs.map(n => [n.id, n])), b = new Map(now[k].needs.map(n => [n.id, n]));
-      for (const [id, n] of b) {
-        const o = a.get(id), need = `You need ${plural(n.target, 'day')}.`;
+      const was = new Map(base[k].needs.map(n => [n.id, n])), is = new Map(now[k].needs.map(n => [n.id, n]));
+      for (const [nid, n] of is) {
+        const o = was.get(nid), need = `You need ${plural(n.target, 'day')}.`;
         if (!o) lines.push([scn.name, state(n), `Not counted before. ${need}`]);
         else if (state(o) !== state(n)) lines.push([scn.name, state(n), `Was ${short(o)}. ${need}`]);
       }
-      for (const [id, o] of a) if (!b.has(id)) lines.push([scn.name, `No stored ${o.name.toLowerCase()} needed`, `Was ${short(o)}.`]);
+      for (const [nid, o] of was) if (!is.has(nid)) lines.push([scn.name, `No stored ${o.name.toLowerCase()} needed`, `Was ${short(o)}.`]);
     });
+    if (!lines.length && !fact) return '';
     return `<div class="jeffect"><b>What this changed</b>${lines.length
       ? `<ul>${lines.slice(0, 4).map(l => `<li><span>${esc(l[0])}</span><b>${esc(l[1])}</b><small>${esc(l[2])}</small></li>`).join('')}</ul>${lines.length > 4 ? `<p class="note">And ${lines.length - 4} more in your other scenarios.</p>` : ''}`
       : '<p class="note">Your days stay the same. The app had already assumed this, or nothing you have logged depends on it yet.</p>'}</div>`;
   };
 
-  const part = (p, k) => {
+  // ----- the parts of a screen -----
+  const factPart = (p, k) => {
     const q = qOf(p.q), cur = [].concat(sit.answers[q.id] ?? []);
     return `<section class="jq">${k ? `<h3>${esc(p.title)}</h3>` : `<h2>${esc(p.title)}</h2>`}
       ${p.why ? `<p class="jwhy">${esc(p.why)}</p>` : ''}${p.pick ? `<p class="note">${esc(p.pick)}</p>` : ''}
-      <div class="jopts${q.multi ? ' multi' : ''}">${q.opts.map(o => { const on = cur.includes(o[0]); return `<button class="jopt" type="button" data-q="${q.id}" data-v="${o[0]}" aria-pressed="${on}"><i></i><span>${esc(p.labels[o[0]] || o[1])}</span></button>
+      <div class="jopts${q.multi ? ' multi' : ''}">${q.opts.filter(o => p.labels[o[0]]).map(o => { const on = cur.includes(o[0]); return `<button class="jopt" type="button" data-q="${q.id}" data-v="${o[0]}" aria-pressed="${on}"><i></i><span>${esc(p.labels[o[0]])}</span></button>
         ${on && p.means[o[0]] ? `<p class="jmeans">${esc(p.means[o[0]])}</p>` : ''}`; }).join('')}</div>
       ${p.how ? `<p class="note">${esc(p.how)}</p>` : ''}</section>`;
   };
+  const stepRow = (key, label, n, note) => `<div class="jrow"><span>${esc(label)}${note ? `<small>${esc(note)}</small>` : ''}</span>
+      <div class="jstepper"><button class="btn" type="button" data-step="${key}" data-d="-1" aria-label="One fewer: ${esc(label)}">−</button><b>${n}</b><button class="btn" type="button" data-step="${key}" data-d="1" aria-label="One more: ${esc(label)}">+</button></div></div>`;
+  const gearRow = (it, yes) => `<div class="jgear" data-id="${esc(it.id)}"><input class="jname" type="text" value="${esc(it.name)}" aria-label="Name" maxlength="60">
+      <div class="seg"><button type="button" data-used="1" aria-pressed="${it.tested === true}">${yes}</button><button type="button" data-used="0" aria-pressed="${it.tested === false}">Not yet</button></div>
+      <button class="btn small" type="button" data-x="remove">Remove</button></div>`;
+  const byAge = (x, y) => String(x.createdAt || '').localeCompare(String(y.createdAt || ''));
+  const otherBox = (what, hint) => `<div class="jother"><input id="j-other" type="text" placeholder="${esc(hint)}" maxlength="60" value="${esc(other)}" aria-label="${esc(hint)}"><button class="btn small" type="button" data-add="${what}" data-kind="other">Add</button></div>`;
+
+  const screens = {
+    start: st => `<section class="jq"><h2>${esc(st.title)}</h2><p class="jwhy">${esc(st.why)}</p>
+      <div class="jopts"><button class="jopt" type="button" data-x="next"><i></i><span>Start fresh<small>This is a new household.</small></span></button>
+      <button class="jopt" type="button" data-x="join"><i></i><span>Join a household<small>Someone you live with already uses Prep and gave you a code.</small></span></button></div></section>`,
+
+    who: st => { const k = s.kids || {}, d = C.peopleOf(s).water * (C.num(s.drinkL) ?? 3) + pets() * (C.num(s.petWaterEach) || 0);
+      return `<section class="jq"><h2>${esc(st.title)}</h2><p class="jwhy">${esc(st.why)}</p>
+        <div class="jrows">${stepRow('adults', 'Adults', C.num(s.adults) || 0, 'and children aged 10 or over')}${C.KIDS.map(([kid, label]) => stepRow('kid:' + kid, label, C.num(k[kid]) || 0)).join('')}
+        ${stepRow('dogs', 'Dogs', C.num(s.dogs) || 0)}${stepRow('cats', 'Cats', C.num(s.cats) || 0)}</div>
+        <p class="jmeans">Your household drinks about ${n1(d)} L of water a day${pets() ? ', pets included' : ''}. Every figure in the app starts from this.</p></section>`; },
+
+    fact: st => (st.art && (!st.artWhen || st.artWhen(sit.answers)) ? `<div class="jartbox">${JN.ART[st.art]}</div>` : '') + JN.parts(st, sit.answers).map(factPart).join('') + effect(true),
+
+    stock: st => {
+      const tpl = TEMPLATES.water.filter(t => t.set.type === 'drinking'), scn = { id: 'first-run', place: 'home', grid: true, tap: false, shops: true, days: 3 };
+      const water = live().filter(it => it.area === 'water'), plan = list => WT.plan(scn, list, s, sit.answers, { pets: pets(), target: 3 });
+      const adding = tpl.map((t, i) => ({ area: 'water', type: 'drinking', qty: pend[i] || 0, cap: t.set.cap })).filter(x => x.qty > 0), addL = adding.reduce((x, y) => x + y.qty * y.cap, 0);
+      const p = plan(water.concat(adding)), have = p.stock.sealed + p.stock.filled;
+      const hold = Math.max(0, C.num(s.reserveDays) ?? 1) * C.peopleOf(s).water * (C.num(s.drinkL) ?? 3), gap = Math.max(0, 3 * p.D + hold - have);
+      const days = Number.isFinite(p.drinkDays) ? p.drinkDays : 0;
+      return `<section class="jq"><h2>${esc(st.title)}</h2><p class="jwhy">${esc(st.why)}</p>
+        <div class="jrows">${tpl.map((t, i) => stepRow('add:' + i, t.set.name, pend[i] || 0)).join('')}</div>
+        <p class="jmeans">${have > 0 ? `${addL ? 'With what you are adding: ' : 'Logged: '}<b>${n1(have)} L</b> of drinking water. ` : 'Nothing logged yet. '}Your household drinks about ${n1(p.D)} L a day when the taps are off.
+          ${have > 0 ? ` That counts as <b>${fmtDays(days)} ${days === 1 ? 'day' : 'days'}</b>.` : ''}</p>
+        <p class="jmeans ${gap > 0 ? 'warn' : 'good'}">${gap > 0 ? `For 3 days you need <b>${n1(gap)} L more</b>: about ${Math.ceil(gap / 1.5)} bottles of 1.5 L.` : 'That covers 3 days.'}</p>
+        <p class="note">The app keeps ${plural(C.num(s.reserveDays) ?? 1, 'day')} of sealed water back as a reserve and does not count it. Water you logged before is included.</p>
+        <button class="btn small" type="button" data-x="photo">Add with a photo instead</button></section>`; },
+
+    gear: st => (st.gear === 'cook' ? screens.cook(st) : screens.light(st)),
+
+    cook: st => {
+      const cur = [].concat(sit.answers.cooking || []), stoves = live().filter(it => it.area === 'fuel' && it.type === 'stove').sort(byAge);
+      const known = JN.STOVES.map(k => k[0]), others = stoves.filter(x => !known.includes(x.kind));
+      return `<div class="jartbox">${JN.ART[st.art]}</div><section class="jq"><h2>${esc(st.title)}</h2><p class="jwhy">${esc(st.why)}</p><p class="note">${esc(st.pick)}</p>
+        <h3 class="jgroup">In your kitchen</h3><div class="jopts multi">${Object.entries(st.kitchen).map(([v, label]) => { const on = cur.includes(v);
+          return `<button class="jopt" type="button" data-q="cooking" data-v="${v}" aria-pressed="${on}"><i></i><span>${esc(label)}</span></button>${on ? `<p class="jmeans">${esc(st.means[v])}</p>` : ''}`; }).join('')}</div></section>
+        ${st.follow.when(sit.answers) ? factPart(st.follow, 1) : ''}
+        <section class="jq"><h3 class="jgroup">Stoves you can carry</h3><div class="jopts multi">${JN.STOVES.map(([kind, label, hint]) => { const mine = stoves.filter(x => x.kind === kind);
+          return `<button class="jopt" type="button" data-add="stove" data-kind="${kind}" aria-pressed="${mine.length > 0}"><i></i><span>${esc(label)}${hint ? `<small>${esc(hint)}</small>` : ''}</span></button>
+            ${mine.map(it => gearRow(it, 'Used it')).join('')}${mine.length ? `<p class="jmeans">${esc(C.COUNTED_STOVES.includes(kind) ? st.counted : st.uncounted)}${mine.some(x => x.tested === false) ? ' ' + esc(st.untried) : ''}</p>
+            <button class="btn small jmore" type="button" data-add="stove" data-kind="${kind}" data-more="1">Add another</button>` : ''}`; }).join('')}
+          ${others.map(it => gearRow(it, 'Used it')).join('')}${others.length ? `<p class="jmeans">${esc(st.uncounted)}</p>` : ''}</div>
+          ${otherBox('stove', 'Something else: type its name')}</section>${effect(false)}`; },
+
+    light: st => {
+      const items = live().filter(it => it.area === 'power').sort(byAge), keys = POWER_GEAR.map(g => g.key), others = items.filter(x => !keys.includes(x.kind));
+      return `<section class="jq"><h2>${esc(st.title)}</h2><p class="jwhy">${esc(st.why)}</p><p class="note">${esc(st.pick)}</p>
+        <div class="jopts multi">${POWER_GEAR.map(g => { const mine = items.filter(x => x.kind === g.key);
+          return `<button class="jopt" type="button" data-add="power" data-kind="${g.key}" aria-pressed="${mine.length > 0}"><i></i><span>${esc(g.label)}</span></button>
+            ${mine.map(it => gearRow(it, 'Charged and tried')).join('')}${mine.length ? `${mine.some(x => x.tested === false) ? `<p class="jmeans">${esc(st.untried)}</p>` : ''}${g.set.type === 'station' && mine.some(x => C.num(x.cap) === null) ? '<p class="jmeans">Its watt-hours are not known yet, so it adds no days. Open it under Supplies and type them in from its label.</p>' : ''}
+            <button class="btn small jmore" type="button" data-add="power" data-kind="${g.key}" data-more="1">Add another</button>` : ''}`; }).join('')}
+          ${others.length ? '<h3 class="jgroup">Already in your supplies</h3>' : ''}${others.map(it => gearRow(it, 'Charged and tried')).join('')}</div>
+          ${otherBox('power', 'Something else: type its name')}</section>${effect(false)}`; },
+
+    result: st => {
+      const a = sit.answers, unsure = todoModel().finds.filter(x => x.f.unknown).length;
+      const items = live(), stoves = items.filter(it => it.area === 'fuel' && it.type === 'stove'), lights = items.filter(it => it.area === 'power' && it.type === 'light'), banks = items.filter(it => it.area === 'power' && it.type !== 'light');
+      const t = C.totals(items), lab = (sid, q) => { const p = JN.ROUTE.find(x => x.id === sid), part = p.q === q ? p : p.follow; return [].concat(a[q] ?? []).map(v => (part.labels || {})[v] || (p.kitchen || {})[v] || '').filter(Boolean).join(', '); };
+      const rows = [['Household', whoText(s)], ['Home', [lab('home', 'homeType'), lab('home', 'floor')].filter(Boolean).join(', ')], ['Taps in a power cut', [lab('taps', 'tapInCut'), lab('taps', 'tapRun')].filter(Boolean).join(', ')],
+        ['Drinking water', `${n1(t.water)} L`], ['Kitchen', lab('cook', 'cooking')], ['Stoves', stoves.map(x => x.name).join(', ')], ['Fridge and freezer', [lab('fridge', 'fridgeDays'), lab('fridge', 'freezerFull')].filter(Boolean).join(', ')],
+        ['Light', lights.map(x => x.name).join(', ')], ['Phone power', banks.map(x => x.name).join(', ')]];
+      const left = (() => { const c = journeyCtx(), seen = (s.journey || {}).seen || {}; return route().filter(x => x.kind !== 'start' && x.kind !== 'result' && !(x.kind === 'fact' ? JN.answered(x, c.answers) : seen[x.id])); })();
+      if (left.length) return `<section class="jq"><h2>Almost there</h2><p class="jwhy">${plural(left.length, 'step')} still ${left.length === 1 ? 'needs' : 'need'} an answer before the app can give your level.</p>
+        <div class="jopts">${left.map(x => `<button class="jopt" type="button" data-goto="${x.id}"><i></i><span>${esc(x.title)}</span></button>`).join('')}</div></section>`;
+      return `<section class="jq"><h2>${esc(st.title)}</h2><p class="jwhy">This is what the app now knows about your home. You can change any of it later under More.</p>
+        <dl class="jsum">${rows.map(r => `<div><dt>${esc(r[0])}</dt><dd>${r[1] ? esc(r[1]) : '<span class="note">nothing listed</span>'}</dd></div>`).join('')}</dl></section>
+        ${(() => { const v = LVL.assess({ ...levelChecks(), 10: [{ id: 'run', ok: true }] }), todo = (v.checks || []).filter(c => !c.ok);
+          return `<section class="jq"><h3>Your level</h3><div class="lvl static"><span class="lvl-n"><b>${v.score}</b><small>of 100</small></span>
+            <span class="lvl-t"><span class="lvl-name">Level 10, <b>Know your home</b>, is done.</span><span class="lvl-sub">${v.next ? `Next: ${esc(v.next.name)}` : ''}</span></span><span class="bar"><i style="width:${v.score}%"></i></span></div>
+            ${todo.length ? `<p class="note">To reach the next level:</p><ul class="checks">${todo.slice(0, 3).map(c => `<li class="no"><b>○</b><span>${esc(c.label)}<small>${esc(c.step)}</small></span></li>`).join('')}</ul>` : ''}
+            ${unsure ? `<p class="note">${plural(unsure, 'answer')} of “Not sure yet” ${unsure === 1 ? 'is' : 'are'} under To do, as ${unsure === 1 ? 'a job' : 'jobs'} to find out.</p>` : ''}</section><section class="jq">`; })()}
+        ${items.some(i => i.area === 'food') ? '' : '<p class="jmeans">No food is logged yet. Add it under Supplies with a photo of each pack: the app reads the label for you.</p>'}
+        ${items.length && !S.lastBackupAt ? '<p class="jmeans warn">There is no backup yet. Everything is stored only on this device until you make one under More.</p>' : ''}</section>`; },
+  };
 
   const paint = keep => {
-    const y = dlg.scrollTop;
-    if (i >= N) {
-      const lines = JN.STEPS.flatMap(st => JN.parts(st, sit.answers)).map(p => { const q = qOf(p.q), cur = [].concat(sit.answers[q.id] ?? []);
-        return `<li>${esc(p.title)} <b>${cur.length ? esc(cur.map(v => p.labels[v] || v).join(', ')) : 'not answered'}</b></li>`; });
-      dlg.innerHTML = `<div class="dlg journey"><div class="dlg-head"><h2>That is the sample</h2><button class="btn small" type="button" data-x="close">Close</button></div>
-        <p>These are ${N} of about 12 screens. Your answers are saved and already count in every scenario.</p>
-        <ul class="plain jsum">${lines.join('')}</ul>
-        <p class="note">Anything answered “Not sure yet” is now a job under To do. This is a sample: the other screens get built the same way once these three read right.</p>
-        <div class="dlg-foot"><button class="btn small" type="button" data-x="back">Back</button><button class="btn primary grow" type="button" data-x="close">Done</button></div></div>`;
-      dlg.scrollTop = 0; return;
-    }
-    const step = JN.STEPS[i], done = JN.answered(step, sit.answers);
-    dlg.innerHTML = `<div class="dlg journey"><div class="dlg-head"><span class="jstep">Question ${i + 1} of ${N}</span><button class="btn small" type="button" data-x="close">Close</button></div>
-      <div class="bar"><i style="width:${((i + (done ? 1 : 0.5)) / N * 100).toFixed(0)}%"></i></div>
-      <div class="jartbox">${JN.ART[step.art] || ''}</div>
-      ${JN.parts(step, sit.answers).map(part).join('')}
-      ${effect()}
-      <div class="dlg-foot">${i ? '<button class="btn small" type="button" data-x="back">Back</button>' : ''}<button class="btn primary grow" type="button" data-x="next">${done ? 'Next' : 'Skip for now'}</button></div></div>`;
+    const y = dlg.scrollTop, list = route();
+    if (!list.some(x => x.id === id)) id = (list.find(x => x.kind !== 'start') || list[0]).id;      // a screen that no longer applies
+    const st = list.find(x => x.id === id), steps = list.filter(x => x.kind !== 'start' && x.kind !== 'result'), n = steps.indexOf(st), first = list.indexOf(st) === 0;
+    const done = st.kind === 'fact' ? JN.answered(st, sit.answers) : true, adding = st.kind === 'stock' && Object.values(pend).some(v => v > 0);
+    dlg.innerHTML = `<div class="dlg journey" data-screen="${st.id}"><div class="dlg-head"><span class="jstep">${n >= 0 ? `Step ${n + 1} of ${steps.length}` : st.kind === 'result' ? 'Done' : 'Welcome'}</span><button class="btn small" type="button" data-x="close">${st.kind === 'start' ? 'Skip for now' : 'Close'}</button></div>
+      ${n >= 0 ? `<div class="bar"><i style="width:${((n + (done ? 1 : 0.5)) / steps.length * 100).toFixed(0)}%"></i></div>` : ''}
+      ${(screens[st.kind] || screens.fact)(st)}
+      ${st.kind === 'start' ? '' : `<div class="dlg-foot">${first ? '' : '<button class="btn small" type="button" data-x="back">Back</button>'}<button class="btn primary grow" type="button" data-x="${st.kind === 'result' ? 'finish' : 'next'}">${st.kind === 'result' ? (journeyState().done === journeyState().steps.length ? 'Done' : 'Finish later') : adding ? 'Add and continue' : done ? 'Next' : 'Skip for now'}</button></div>`}</div>`;
     dlg.scrollTop = keep ? y : 0;
+  };
+  const go = to => { id = to; base = run(); touched = false; pend = {}; other = ''; paint(); };
+  const step = d => { const list = route(), i = list.findIndex(x => x.id === id); return list[Math.max(0, Math.min(list.length - 1, i + d))].id; };
+
+  /** Adds what the water screen's counters hold, to the home's stock. */
+  const addWater = async () => {
+    const tpl = TEMPLATES.water.filter(t => t.set.type === 'drinking');
+    for (const [i, n] of Object.entries(pend)) {
+      if (!(n > 0)) continue;
+      const set = tpl[Number(i)].set, cur = live().find(x => x.area === 'water' && x.type === 'drinking' && x.name === set.name && x.location === homeLoc() && C.num(x.cap) === set.cap);
+      if (cur) await commit({ ...cur, qty: round3((C.num(cur.qty) || 0) + n) }, 'RESTOCK', n);
+      else await commit(blankItem({ area: 'water', type: 'drinking', name: set.name, qty: n, cap: set.cap, unitSize: set.unitSize, unit: set.unit }), 'ADD', n);
+    }
+    pend = {};
   };
 
   openDlg(() => {
     dlgCleanup = () => { save().then(() => { if (S.view !== 'log') render(); }); };
-    paint();
+    go(id);
+    dlg.onchange = async e => {
+      const row = e.target.closest('.jgear');
+      if (e.target.id === 'j-other') { other = e.target.value; return; }
+      if (!row || !e.target.classList.contains('jname')) return;
+      const it = live().find(x => x.id === row.dataset.id), name = e.target.value.trim();
+      if (it && name && name !== it.name) await guard(() => commit({ ...it, name }, 'EDIT', 0));
+    };
     dlg.onclick = async e => {
-      const c = e.target.closest('[data-q]');
-      if (c) {
-        const q = qOf(c.dataset.q), v = c.dataset.v, lone = ['none', 'no', 'dk', 'na'];
+      if (busy) return;
+      const el = e.target.closest('[data-step],[data-q],[data-add],[data-used],[data-goto],[data-x]');
+      if (!el) return;
+      const d = el.dataset;
+      if (d.goto !== undefined) { await save(); return go(d.goto); }
+      if (d.step !== undefined) {                                     // a counter: people, pets, or bottles to add
+        const by = Number(d.d), [kind, key] = d.step.split(':');
+        if (kind === 'add') pend[key] = Math.max(0, (pend[key] || 0) + by);
+        else if (kind === 'kid') { s.kids = Object.assign({}, s.kids); s.kids[key] = Math.max(0, (C.num(s.kids[key]) || 0) + by); dirty = true; }
+        else { s[kind] = Math.max(kind === 'adults' ? 1 : 0, (C.num(s[kind]) || 0) + by); dirty = true; }
+        touched = true; return paint(true);
+      }
+      if (d.q !== undefined) {                                        // an answer about the home
+        const q = qOf(d.q), v = d.v, lone = ['none', 'no', 'dk', 'na'];
         let cur = [].concat(sit.answers[q.id] ?? []);
         if (!q.multi) cur = cur.includes(v) ? [] : [v];
         else if (cur.includes(v)) cur = cur.filter(x => x !== v);
         else cur = lone.includes(v) ? [v] : cur.filter(x => !lone.includes(x)).concat(v);
         if (cur.length) sit.answers[q.id] = q.multi ? cur : cur[0]; else delete sit.answers[q.id];
-        dirty = true; paint(true);
+        dirty = true; touched = true; paint(true);
         // Bring what the answer led to into view: a follow-up question if one is still open, otherwise what it changed.
-        const open = [...dlg.querySelectorAll('.jq')].find(x => !x.querySelector('[aria-pressed="true"]'));
-        const show = open && open !== c.closest('.jq') ? open : JN.answered(JN.STEPS[i], sit.answers) ? dlg.querySelector('.jeffect') : null;
+        const open = [...dlg.querySelectorAll('.jq')].find(x => x.querySelector('[data-q]') && !x.querySelector('[data-q][aria-pressed="true"]'));
+        const from = dlg.querySelector(`[data-q="${q.id}"]`), st = JN.ROUTE.find(x => x.id === id);
+        const show = open && from && open !== from.closest('.jq') ? open : st.kind === 'fact' && JN.answered(st, sit.answers) ? dlg.querySelector('.jeffect') : null;
         if (show && show.scrollIntoView) show.scrollIntoView({ block: show === open ? 'start' : 'end', behavior: 'smooth' });
         return;
       }
-      const b = e.target.closest('[data-x]');
-      if (!b) return;
-      if (b.dataset.x === 'close') return dlg.close();
-      await save();
-      i = Math.max(0, Math.min(N, i + (b.dataset.x === 'back' ? -1 : 1)));
-      before = JSON.stringify(sit.answers);
-      paint();
+      if (d.add !== undefined) {                                      // a piece of gear: a stove, a light, a power bank
+        if (el.getAttribute('aria-pressed') === 'true' && !d.more) return;      // already listed: its rows are right below
+        let item;
+        if (d.add === 'stove') {
+          const k = JN.STOVES.find(x => x[0] === d.kind), name = k ? k[1] : other.trim();
+          if (!name) { toast('Type its name first.'); return; }
+          item = blankItem({ area: 'fuel', type: 'stove', kind: d.kind, name, tested: null });
+        } else {
+          const g = POWER_GEAR.find(x => x.key === d.kind), name = g ? g.set.name : other.trim();
+          if (!name) { toast('Type its name first.'); return; }
+          item = blankItem(Object.assign({ area: 'power', type: 'other', kind: d.kind, name, tested: null }, g ? g.set : {}));
+          if (C.num(item.checkEveryMonths)) item.lastChecked = today();
+        }
+        busy = true; await guard(() => commit(item, 'ADD', 1)); busy = false;
+        if (d.kind === 'other') other = '';
+        touched = true; return paint(true);
+      }
+      const row = el.closest('.jgear'), it = row && live().find(x => x.id === row.dataset.id);
+      if (d.used !== undefined && it) {                               // used it, or not yet
+        const tested = d.used === '1';
+        busy = true; await guard(() => commit({ ...it, tested, lastChecked: tested && C.num(it.checkEveryMonths) ? today() : it.lastChecked }, 'EDIT', 0)); busy = false;
+        return paint(true);
+      }
+      const x = d.x;
+      if (x === 'remove' && it) {
+        if (!(await ask(`Remove "${it.name}" from your supplies?`, 'Remove', true))) return;
+        busy = true; await guard(() => commit({ ...it, deleted: true, qty: 0, thumb: '' }, 'DELETE', -(C.num(it.qty) || 0))); busy = false;
+        touched = true; return paint(true);
+      }
+      if (x === 'close') return dlg.close();
+      if (x === 'photo') { await save(); dlg.close(); return openItem(null, null, 'water'); }
+      if (x === 'join') { await save(); dlg.close(); OPEN.add('sync'); location.hash = '#more'; toast('Open “Sync between devices” and type the household code.'); return; }
+      if (x === 'back' || x === 'next' || x === 'finish') {
+        busy = true;
+        const st = JN.ROUTE.find(k => k.id === id);
+        if (x !== 'back') {
+          if (st.kind === 'stock') await guard(addWater);
+          if (st.id === 'cook') {          // from here the list of stoves is the record: the old yes-or-no answers are brought in line with it
+            const counted = live().some(it => it.area === 'fuel' && it.type === 'stove' && C.COUNTED_STOVES.includes(it.kind)), how = [].concat(sit.answers.cooking || []).filter(v => v !== 'portable');
+            sit.answers.stove = counted ? 'yes' : 'no';
+            if (how.length) sit.answers.cooking = how; else delete sit.answers.cooking;
+          }
+          if (st.kind !== 'fact' && st.kind !== 'start') { jr().seen[st.id] = true; dirty = true; }
+          if (x === 'finish' && journeyState().done === journeyState().steps.length) { jr().finished = nowISO(); dirty = true; }
+        }
+        await save(); busy = false;
+        if (x === 'finish') { dlg.close(); if (S.view !== 'ready') location.hash = '#ready'; if ((s.journey || {}).finished) toast('Saved. Your level is on Ready.'); return; }
+        go(step(x === 'back' ? -1 : 1));
+      }
     };
   });
 }
@@ -2151,7 +2413,7 @@ document.addEventListener('click', async e => {
       if (!x) break;
       if (x.kind === 'gap') { if (x.g.key === 'water:wash') openItem(null, { area: 'water', type: 'washing' }); else openItem(null, null, x.g.need); }
       else if (x.f.item) openItem(null, x.f.item);
-      else { const qid = x.f.qid || (x.key.startsWith('flag:') ? x.key.split(':')[1] : ''), at = JN.stepOf(qid); if (at >= 0) openJourney(at); else openSituation(x.f.step); }
+      else { const qid = x.f.qid || (x.key.startsWith('flag:') ? x.key.split(':')[1] : ''), at = JN.stepOf(qid); if (at) openJourney(at); else openSituation(x.f.step); }
       break;
     }
     case 'todo-later': {
@@ -2162,7 +2424,8 @@ document.addEventListener('click', async e => {
       break;
     }
     case 'todo-back': await todoOff(b.dataset.k, ''); break;
-    case 'journey': openJourney(Number(b.dataset.v) || 0); break;
+    case 'journey': openJourney(b.dataset.v || undefined); break;
+    case 'levels': if (journeyState().finished) openLevels(); else openJourney(); break;
     case 'live-go': {
       const home = S.scenarios.filter(x => x.place !== 'away');
       const v = await choose('What is happening? Pick the closest. You can change what is working once it has started.', home.map(x => [x.id, x.name]).concat([['other', 'Something else']]));
@@ -2446,6 +2709,7 @@ async function start() {
     S.error = 'This browser would not open the app\'s storage. Private or incognito windows often block it. Open the app in a normal window.';
   }
   route(); renderBanner();
+  try { if (!S.error && S.view === 'ready' && journeyCtx().fresh && !sessionStorage.getItem('prep.noauto')) openJourney(); } catch (e) { /* the card on Ready still offers it */ }
   try { const from = sessionStorage.getItem('prep.updatedFrom'); if (from) { sessionStorage.removeItem('prep.updatedFrom'); if (from !== APP_VERSION) toast(`Updated to version ${APP_VERSION}.`); } } catch (e) { /* ignore */ }
   registerSW().then(() => setTimeout(() => checkUpdate(false), 4000));
   scheduleSync(800);

@@ -449,3 +449,43 @@ ul.plain li { display: list-item; }
 .livelink.jlink { border-style: solid; border-color: var(--accent); background: var(--accent-soft); } .livelink.jlink small { color: var(--accent); }
 .jopts.multi .jopt i { border-radius: 5px; } .jopts.multi .jopt[aria-pressed="true"] i { background: var(--accent); }
 .jq, .jeffect { scroll-margin: 12px 0 96px; }
+
+/* The first run: counters, lists of gear, the result */
+.jq h3.jgroup { font: 600 14px var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); border-top: 0; padding-top: 4px; }
+.jopt span { display: flex; flex-direction: column; gap: 2px; } .jopt span small { font-size: 13px; font-weight: 400; color: var(--muted); }
+.jrows { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
+.jrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 8px 8px 14px; min-height: 60px; }
+.jrow + .jrow { border-top: 1px solid var(--line); }
+.jrow > span { display: flex; flex-direction: column; font-size: 16px; font-weight: 500; } .jrow > span small { font-size: 13px; font-weight: 400; color: var(--muted); }
+.jstepper { display: flex; align-items: center; gap: 4px; flex: none; }
+.jstepper .btn { width: 44px; height: 44px; min-height: 44px; padding: 0; font-size: 22px; }
+.jstepper b { min-width: 40px; text-align: center; font: 700 24px var(--display); }
+.jgear { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 0 10px 10px 0; background: var(--surface); }
+.jgear .jname { flex: 1 1 100%; min-height: 44px; font-weight: 600; }
+.jgear .seg { flex: 1; display: flex; } .jgear .seg button { flex: 1; padding: 0 8px; font-size: 14px; white-space: nowrap; }
+.jmore { align-self: flex-start; }
+.jother { display: flex; gap: 8px; align-items: center; } .jother input { flex: 1; min-width: 0; min-height: 44px; } .jother .btn { min-height: 44px; }
+.jmeans.warn { border-left-color: var(--warn); } .jmeans.good { border-left-color: var(--ok); }
+.jsum { margin: 0; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--r); }
+.jsum > div { display: flex; justify-content: space-between; gap: 14px; padding: 9px 12px; font-size: 15px; } .jsum > div + div { border-top: 1px solid var(--line); }
+.jsum dt { color: var(--muted); flex: none; } .jsum dd { margin: 0; text-align: right; font-weight: 600; }
+.jstatic { pointer-events: none; }
+
+/* The level: the number out of 100 on Ready, and the ladder */
+.lvl { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; align-items: center; width: 100%; text-align: left; padding: 14px 16px; border: 2px solid var(--accent); border-radius: var(--r); background: var(--surface); color: var(--ink); }
+.lvl.static { border-width: 1px; border-color: var(--line); }
+.lvl-n { display: flex; flex-direction: column; align-items: center; min-width: 64px; } .lvl-n b { font: 700 44px/1 var(--display); color: var(--accent); } .lvl-n small { font-size: 12px; color: var(--muted); }
+.lvl-t { display: flex; flex-direction: column; gap: 2px; min-width: 0; } .lvl-name { font-size: 17px; } .lvl-sub { font-size: 13px; color: var(--muted); }
+.lvl .bar { grid-column: 1 / -1; display: block; } .lvl .bar i { background: var(--accent); }
+.lvl-step { grid-column: 1 / -1; font-size: 15px; line-height: 1.4; }
+.ladder { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.ladder > li { display: flex; gap: 12px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r); }
+.ladder > li > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
+.lv-n { flex: none; width: 44px; text-align: center; font: 700 22px var(--display); color: var(--muted); }
+.lv-done { border-color: var(--ok) !important; } .lv-done .lv-n { color: var(--ok); }
+.lv-now { border: 2px solid var(--accent) !important; background: var(--accent-soft); } .lv-now .lv-n { color: var(--accent); }
+.lv-later { opacity: .75; }
+.checks { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.checks li { display: flex; gap: 10px; align-items: flex-start; font-size: 15px; } .checks li > b { flex: none; width: 18px; text-align: center; }
+.checks li > span { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; } .checks li small { font-size: 14px; color: var(--muted); line-height: 1.35; }
+.checks li.ok > b { color: var(--ok); } .checks li .btn { flex: none; }

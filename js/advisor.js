@@ -1,7 +1,7 @@
 // Builds what is sent to Claude for the two advice features, and checks what comes back.
 // Nothing here talks to the network: reader.js does that with the owner's own API key.
 
-import { postureOf, washLitres, POSTURES } from './water.js';
+import { postureOf, washLitres, POSTURES, KIDS } from './water.js';
 
 const line = parts => parts.filter(x => x !== null && x !== undefined && x !== '').join(' | ');
 
@@ -22,7 +22,7 @@ export function context({ settings, locations, scenarioLines, note, today }) {
   const s = settings;
   return [
     `Today is ${today}.`,
-    `Household: ${s.adults} adult(s), ${s.dogs || 0} dog(s), ${s.cats || 0} cat(s).`,
+    `Household: ${s.adults} adult(s) (anyone aged 10 or over)${KIDS.filter(k => ((s.kids || {})[k[0]] || 0) > 0).map(k => `, ${(s.kids || {})[k[0]]} × ${k[1].toLowerCase()}`).join('')}, ${s.dogs || 0} dog(s), ${s.cats || 0} cat(s). Children under 10 are counted as a share of an adult for water and food.`,
     `Their own planning figures, per adult a day, at the level they have chosen (${POSTURES.find(p => p[0] === postureOf(s))[1]}): ${postureOf(s) === 'bare' ? s.kcalSurvival : s.kcalStandard} kcal, ${s.proteinPerDay} g protein, ` +
       `${s.drinkL ?? 3} L of drinking water (${s.drinkHotL ?? 4} L with the power off or on the move), ${washLitres(s)} L of water for washing and cooking. ` +
       `Washing water can be any clean water. At home, ${s.reserveDays ?? 1} day(s) of sealed drinking water per person is held back and not counted.`,

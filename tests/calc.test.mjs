@@ -602,10 +602,12 @@ test('live: a day of water is drawn from filled water first, then bottles, and n
 });
 
 import * as JN from '../js/journey.js';
-test('guided questions: every screen asks a real question, words and explains every answer, and has its drawing', () => {
+test('first run: every fact screen asks a real question, words and explains every answer, and has its drawing', () => {
   const qs = new Map(SIT.SECTIONS.flatMap(s => s.qs).map(q => [q.id, q]));
-  for (const st of JN.STEPS) {
-    assert.ok(JN.ART[st.art] && JN.ART[st.art].startsWith('<svg'), st.id);
+  const facts = JN.ROUTE.filter(st => st.kind === 'fact');
+  assert.deepEqual(JN.ROUTE.map(st => st.id), ['start', 'who', 'home', 'taps', 'water', 'cook', 'flame', 'fridge', 'light', 'done']);
+  for (const st of facts) {
+    if (st.art) assert.ok(JN.ART[st.art] && JN.ART[st.art].startsWith('<svg'), st.id);
     assert.ok(st.title.endsWith('?') && st.why.length > 20, st.id);
     for (const p of [st, st.follow].filter(Boolean)) {
       const q = qs.get(p.q);
@@ -613,12 +615,72 @@ test('guided questions: every screen asks a real question, words and explains ev
       assert.deepEqual(Object.keys(p.labels).sort(), q.opts.map(o => o[0]).sort(), p.q);      // every answer has its wording, and no stray ones
       for (const o of q.opts) assert.ok(p.means[o[0]] && p.means[o[0]].length > 20, `${p.q}:${o[0]} says what it means`);
     }
-    // a follow-up is asked in exactly the cases the questionnaire asks it
-    for (const a of [{}, { tapInCut: 'while' }, { tapInCut: 'no' }, { cooking: ['mains'] }, { cooking: ['electric'] }, { cooking: ['portable'] }, { stove: 'yes' }, { stove: 'no' }])
-      assert.equal(!!st.follow.when(a), !!qs.get(st.follow.q).when(a), st.follow.q);
   }
-  assert.equal(JN.stepOf('tapInCut'), 0); assert.equal(JN.stepOf('tapRun'), 0); assert.equal(JN.stepOf('stoveWhere'), 2); assert.equal(JN.stepOf('cash'), -1);
-  assert.equal(JN.parts(JN.STEPS[0], {}).length, 1); assert.equal(JN.parts(JN.STEPS[0], { tapInCut: 'while' }).length, 2);
-  assert.equal(JN.answered(JN.STEPS[0], { tapInCut: 'yes' }), true); assert.equal(JN.answered(JN.STEPS[0], { tapInCut: 'while' }), false);
-  assert.equal(JN.answered(JN.STEPS[0], { tapInCut: 'while', tapRun: 'day' }), true); assert.equal(JN.answered(JN.STEPS[1], { cooking: [] }), false);
+  // the cooking screen: the kitchen answers are the questionnaire's, less the one that listing stoves replaces
+  const cook = JN.ROUTE.find(st => st.id === 'cook');
+  assert.deepEqual(Object.keys(cook.kitchen).sort(), qs.get('cooking').opts.map(o => o[0]).filter(v => v !== 'portable').sort());
+  for (const v of Object.keys(cook.kitchen)) assert.ok(cook.means[v].length > 20);
+  assert.deepEqual(Object.keys(cook.follow.labels).sort(), qs.get('hobNoMains').opts.map(o => o[0]).sort());
+  for (const k of C.COUNTED_STOVES) assert.ok(JN.STOVES.some(s => s[0] === k), k);
+  // a follow-up the questionnaire makes conditional is asked in exactly the same cases
+  for (const st of [...facts, cook]) if (st.follow && qs.get(st.follow.q).when) for (const a of [{}, { tapInCut: 'while' }, { tapInCut: 'no' }, { cooking: ['mains'] }, { cooking: ['electric'] }, { fridgeDays: 'none' }, { fridgeDays: 'more' }])
+    assert.equal(!!st.follow.when(a), !!qs.get(st.follow.q).when(a), st.follow.q);
+  assert.equal(JN.stepOf('tapInCut'), 'taps'); assert.equal(JN.stepOf('tapRun'), 'taps'); assert.equal(JN.stepOf('stoveWhere'), 'flame'); assert.equal(JN.stepOf('hobNoMains'), 'cook'); assert.equal(JN.stepOf('cash'), '');
+  const taps = JN.ROUTE.find(st => st.id === 'taps');
+  assert.equal(JN.parts(taps, {}).length, 1); assert.equal(JN.parts(taps, { tapInCut: 'while' }).length, 2);
+  assert.equal(JN.answered(taps, { tapInCut: 'yes' }), true); assert.equal(JN.answered(taps, { tapInCut: 'while' }), false); assert.equal(JN.answered(taps, { tapInCut: 'while', tapRun: 'day' }), true);
+  assert.ok(JN.parts(taps, { homeType: 'landed' })[0].why.includes('street supply'));         // a house is told about pumps, not roof tanks
+  // which screens apply: the welcome only on a new install, the flame screen only with a stove
+  assert.deepEqual(JN.route({}).map(st => st.id), ['who', 'home', 'taps', 'water', 'cook', 'fridge', 'light', 'done']);
+  assert.equal(JN.route({ fresh: true })[0].id, 'start'); assert.ok(JN.route({ flame: true }).some(st => st.id === 'flame'));
+});
+
+import * as LVL from '../js/levels.js';
+test('levels: in order, out of 100, with the share of the next level added', () => {
+  assert.deepEqual(LVL.LEVELS.map(L => L.n), [10, 20, 30, 40, 50, 60, 70, 80, 90, 100]);
+  const ok = { id: 'x', ok: true }, no = share => ({ id: 'y', ok: false, share });
+  let v = LVL.assess({ 10: [no(0.5)], 20: [ok], 30: [ok] });
+  assert.equal(v.passed, 0); assert.equal(v.score, 5); assert.equal(v.next.n, 10); assert.equal(v.built, true);      // work done early does not skip a level
+  v = LVL.assess({ 10: [ok], 20: [no(1.07 / 3)], 30: [ok, ok] });
+  assert.equal(v.passed, 10); assert.equal(v.score, 13); assert.equal(v.next.name, 'Water for 3 days');
+  v = LVL.assess({ 10: [ok], 20: [ok], 30: [ok, no(0.5), no(0), ok] });
+  assert.equal(v.passed, 20); assert.equal(v.score, 26); assert.equal(v.checks.length, 4);
+  v = LVL.assess({ 10: [ok], 20: [ok], 30: [ok, no(5)] });
+  assert.equal(v.score, 29);                                                                  // a check that is not met never counts as whole
+  v = LVL.assess({ 10: [ok], 20: [ok], 30: [ok] });
+  assert.equal(v.passed, 30); assert.equal(v.score, 30); assert.equal(v.next.n, 40); assert.equal(v.built, false); assert.equal(v.checks, null);   // level 40 cannot be checked yet
+});
+
+test('people: children under 10 count as shares of an adult for water and food, and as heads for washing', () => {
+  assert.deepEqual(C.peopleOf({ adults: 2 }), { adults: 2, kids: 0, heads: 2, water: 2, food: 2 });
+  const p = C.peopleOf({ adults: 2, kids: { baby: 1, k1: 1, k4: 1, k7: 1, nonsense: 9 } });
+  assert.equal(p.heads, 6); assert.equal(p.kids, 4); near(p.water, 2 + 0.45 + 0.6 + 0.75 + 0.95); near(p.food, 2 + 0.4 + 0.5 + 0.65 + 0.9);
+  // every share is a published child's figure over the adult's, rounded up to the next 0.05
+  const up = x => Math.ceil(x * 20 - 1e-9) / 20, water = { baby: 1000, k1: 1300, k4: 1600, k7: 2100 }, food = { baby: 720, k1: 980, k4: 1300, k7: 1750 };
+  for (const [id, , wf, ff] of C.KIDS) { near(wf, up(water[id] / 2250)); near(ff, up(food[id] / 2042.5)); }
+  // in a scenario: one child aged 4 to 6 adds 0.75 of an adult's drinking water, a whole person's washing water, and 0.65 of an adult's food
+  const S0 = { ...S, adults: 2 }, S1 = { ...S, adults: 2, kids: { k4: 1 } }, off = scn('water-cut');
+  const w0 = WT.plan(off, [], S0, {}, { target: 3 }), w1 = WT.plan(off, [], S1, {}, { target: 3 });
+  near(w1.D / w0.D, 2.75 / 2); near(w1.W / w0.W, 3 / 2);
+  const f0 = C.evaluate(scn('shops-closed'), [], S0, TODAY).needs.find(n => n.id === 'food').lines[0].perDay, f1 = C.evaluate(scn('shops-closed'), [], S1, TODAY).needs.find(n => n.id === 'food').lines[0].perDay;
+  near(f1 / f0, 2.65 / 2);
+});
+
+test('gear: a listed stove is a stove, is never counted as fuel, and never asks for a burn time', () => {
+  const off = { place: 'home', grid: false, tap: true, shops: true, days: 3 };
+  const cassette = { id: 's1', area: 'fuel', type: 'stove', kind: 'cassette', name: 'Iwatani', qty: 1 }, rocket = { id: 's2', area: 'fuel', type: 'stove', kind: 'wood', name: 'Rocket stove', qty: 1 };
+  const torch = { id: 't1', area: 'power', type: 'light', name: 'Torch', qty: 2 };
+  assert.equal(C.isGear(cassette), true); assert.equal(C.isGear(torch), true); assert.equal(C.isGear({ area: 'fuel', type: 'butane' }), false);
+  assert.deepEqual(C.missing(cassette), []); assert.deepEqual(C.missing(torch), []);
+  assert.equal(C.heatFor(off, {}, [cassette]).owns, true); assert.equal(C.heatFor(off, { stoveWhere: 'balcony' }, [cassette]).stove, true);
+  assert.equal(C.heatFor(off, { stoveWhere: 'balcony' }, [rocket]).owns, false);           // wood is listed but its fuel is not counted yet
+  assert.equal(C.heatFor(off, { stoveWhere: 'balcony' }, [{ ...cassette, deleted: true }]).owns, false);
+  // in a scenario: the stove brings the fuel need in, the cans alone do not, and the stove adds no minutes
+  const cans = { id: 'c1', area: 'fuel', type: 'butane', name: 'Butane', qty: 4, cap: 70, location: 'Home' }, s = { ...S, situation: { answers: { cooking: ['electric'], stoveWhere: 'balcony' } } };
+  const power = scn('power-cut'), ids = items => C.evaluate(power, items, s, TODAY).needs.map(n => n.id);
+  assert.equal(ids([cans]).includes('fuel'), false); assert.equal(ids([cans, { ...cassette, location: 'Home' }]).includes('fuel'), true);
+  const fuel = C.evaluate(power, [cans, { ...cassette, location: 'Home' }], s, TODAY).needs.find(n => n.id === 'fuel');
+  near(fuel.lines[0].have, 280); assert.equal(fuel.logged, true);
+  assert.equal(C.evaluate(power, [{ ...cassette, location: 'Home' }], s, TODAY).needs.find(n => n.id === 'fuel').logged, false);   // a stove with no fuel logged
+  const pw = C.evaluate(power, [{ ...torch, location: 'Home' }], s, TODAY).needs.find(n => n.id === 'power'); assert.equal(pw.logged, false);   // a torch is not stored power
 });
