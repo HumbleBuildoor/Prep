@@ -464,7 +464,7 @@ ul.plain li { display: list-item; }
 .jgear .jname { flex: 1 1 100%; min-height: 44px; font-weight: 600; }
 .jgear .seg { flex: 1; display: flex; } .jgear .seg button { flex: 1; padding: 0 8px; font-size: 14px; white-space: nowrap; }
 .jmore { align-self: flex-start; }
-.jown { align-self: flex-start; min-height: 44px; padding: 0; font-size: 14px; color: var(--muted); } .jownq { width: 100%; min-height: 48px; }
+button.link.jown { align-self: flex-start; width: auto; min-height: 44px; padding: 0; font-size: 14px; font-weight: 500; text-align: left; color: var(--muted); } .jownq { width: 100%; min-height: 48px; }
 .jother { display: flex; gap: 8px; align-items: center; } .jother input { flex: 1; min-width: 0; min-height: 44px; } .jother .btn { min-height: 44px; }
 .jmeans.warn { border-left-color: var(--warn); } .jmeans.good { border-left-color: var(--ok); }
 .jsum { margin: 0; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--r); }

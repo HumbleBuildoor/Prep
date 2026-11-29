@@ -13,7 +13,7 @@ import * as LV from './live.js';
 import * as JN from './journey.js';
 import * as LVL from './levels.js';
 
-const APP_VERSION = '1.27.0';
+const APP_VERSION = '1.27.1';
 const MAX_PHOTOS = 3;
 
 // ---------- small helpers ----------
