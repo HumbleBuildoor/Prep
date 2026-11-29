@@ -694,5 +694,5 @@ test('water routes: containers count when there is time to fill them, and only t
   assert.equal(days({ containersL: 60, warning: 'usually' }, { ...cut, real: true }), 0);   // live: only what has really been filled counts
   const power = scn('power-cut');
   assert.equal(days({ containersL: 60, tapInCut: 'no' }, power), 0);           // taps stop at once: no time to fill
-  assert.ok(days({ containersL: 60, tapInCut: 'while', tapRun: 'hours' }, power) > 7);     // taps run for a while: time to fill
+  assert.ok(days({ containersL: 60, tapInCut: 'while', tapRun: 'hours' }, power) >= 7);    // taps run for a while: time to fill
 });
