@@ -11,7 +11,7 @@ import * as TD from './todo.js';
 import * as WT from './water.js';
 import * as LV from './live.js';
 
-const APP_VERSION = '1.19.0';
+const APP_VERSION = '1.19.1';
 const MAX_PHOTOS = 3;
 
 // ---------- small helpers ----------
@@ -936,6 +936,7 @@ function renderBanner() {
   let h = '';
   if (isLive()) h += `<a class="liveband" href="#now"><b>LIVE</b><span>${esc(S.live.name)} · day ${LV.dayNumber(S.live, today())}</span></a>`;
   if (S.updateReady) h += '<div class="banner info"><span>A new version is ready.</span><button class="btn small" data-act="apply-update">Update now</button></div>';
+  else if (UP.force) h += `<div class="banner info"><span>Version ${esc(UP.server)} is out. This copy is ${APP_VERSION}.</span><button class="btn small" data-act="force-update">Get it</button></div>`;
   const days = S.lastBackupAt ? C.daysLeft(today(), S.lastBackupAt.slice(0, 10)) : null;
   if (!isLive() && live().length >= 5 && (days === null || days > 30)) {
     h += `<a class="backupnote" href="#more">${days === null ? 'No backup yet' : `Last backup ${days} days ago`} · back up</a>`;
@@ -2146,14 +2147,9 @@ document.addEventListener('click', async e => {
       try { await testKey(S.apiKey, S.settings.apiModel); toast('The key works.'); } catch (x) { toast(x && x.userMessage ? x.userMessage : 'The test failed.'); }
       render(); break;
     case 'install': if (S.installEvt) { S.installEvt.prompt(); S.installEvt = null; render(); } break;
-    case 'update':
-      if (S.swReg) { try { await S.swReg.update(); } catch (x) { /* offline */ } toast(S.updateReady || (S.swReg.waiting && navigator.serviceWorker.controller) ? 'A new version is ready.' : 'You have the latest version, or you are offline.'); }
-      else toast('Updates are not available in this browser.');
-      break;
-    case 'apply-update':
-      S.updateRequested = true;
-      if (S.swReg && S.swReg.waiting) S.swReg.waiting.postMessage('skipWaiting'); else location.reload();
-      break;
+    case 'update': b.disabled = true; await checkUpdate(true); b.disabled = false; break;
+    case 'force-update': b.disabled = true; b.textContent = 'Getting it…'; await forceRefresh(); break;
+    case 'apply-update': applyUpdate(); break;
   }
 });
 
@@ -2228,26 +2224,103 @@ window.addEventListener('hashchange', route);
 const net = () => { $('#net').hidden = navigator.onLine; };
 window.addEventListener('online', net);
 window.addEventListener('online', () => scheduleSync(500));
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') scheduleSync(500); });
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  scheduleSync(500);
+  // An installed app can sit open for days. Coming back to it is the moment to look for a new version, and to take one that is waiting.
+  if (S.updateReady) maybeApply(); else if (Date.now() - UP.checkedAt > 10 * 60000) checkUpdate(false);
+});
+window.addEventListener('online', () => { if (Date.now() - UP.checkedAt > 60000) checkUpdate(false); });
 setInterval(() => { if (document.visibilityState === 'visible' && !dlg.open) scheduleSync(0); }, 60000);
 window.addEventListener('offline', net);
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); S.installEvt = e; if (S.view === 'more') render(); });
 
-// ---------- start ----------
+// ---------- staying up to date ----------
+// The service worker keeps a copy of the app on the device and fetches a new one when the files change.
+// Three things make sure no device is left behind: the app looks for a new version whenever it comes back to the
+// front, it takes a waiting version by itself when nothing is being typed, and if the usual way fails it can
+// fetch the new files directly.
+const UP = { checkedAt: 0, server: '', err: '', force: false, startedAt: Date.now(), hooked: false };
+
 async function registerSW() {
-  if (!('serviceWorker' in navigator)) return;
+  if (!('serviceWorker' in navigator)) { UP.err = 'unsupported'; return; }
   try {
     const reg = await navigator.serviceWorker.register('./sw.js');
-    S.swReg = reg;
-    const ready = () => { S.updateReady = true; renderBanner(); };
-    const watch = w => { if (w) w.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) ready(); }); };
+    S.swReg = reg; UP.err = '';
+    const ready = () => { S.updateReady = true; UP.force = false; renderBanner(); if (Date.now() - UP.startedAt < 20000) maybeApply(); };   // just opened: take it now
+    const watch = w => { if (w) w.addEventListener('statechange', () => {
+      if (w.state === 'installed' && navigator.serviceWorker.controller) ready();
+      else if (w.state === 'redundant') offerDirect();      // the new copy did not install, for example a file would not download
+    }); };
     if (reg.waiting && navigator.serviceWorker.controller) ready();
     watch(reg.installing);
     reg.addEventListener('updatefound', () => watch(reg.installing));
-    navigator.serviceWorker.addEventListener('controllerchange', () => { if (S.updateRequested) location.reload(); });
-  } catch (e) { /* the app still works without offline support */ }
+    if (!UP.hooked) { UP.hooked = true; navigator.serviceWorker.addEventListener('controllerchange', () => { if (S.updateRequested) location.reload(); }); }
+  } catch (e) { UP.err = (e && e.message) || 'could not start'; }   // the app still works without offline support
 }
 
+function applyUpdate() {
+  S.updateRequested = true;
+  try { sessionStorage.setItem('prep.updatedFrom', APP_VERSION); } catch (e) { /* ignore */ }
+  if (S.swReg && S.swReg.waiting) S.swReg.waiting.postMessage('skipWaiting'); else location.reload();
+}
+
+/** Takes a waiting version without being asked, but never while something is open or being typed. */
+function maybeApply() {
+  if (!S.updateReady || S.updateRequested || dlg.open || askDlg.open || document.visibilityState !== 'visible') return;
+  const el = document.activeElement;
+  if (el && ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)) return;
+  applyUpdate();
+}
+
+/** Whether version a ("1.19.2") is later than b. A copy never steps back to an older version the server may briefly report. */
+function isNewer(a, b) {
+  const x = String(a || '').split('.').map(Number), y = String(b || '').split('.').map(Number);
+  if (!a || x.some(Number.isNaN)) return false;
+  for (let i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); }
+  return false;
+}
+
+/** Looks for a newer version. Quiet unless asked for by hand. */
+async function checkUpdate(manual) {
+  if (!navigator.onLine) { if (manual) toast('You are offline. It will check again when you are connected.'); return; }
+  UP.checkedAt = Date.now();
+  if (!S.swReg) await registerSW();                       // a start that failed is tried again
+  let server = '';
+  try { const r = await fetch('./version.json?t=' + Date.now(), { cache: 'no-store' }); if (r.ok) server = String((await r.json()).app || ''); } catch (e) { /* not reachable */ }
+  UP.server = server;
+  if (S.swReg) { try { await S.swReg.update(); } catch (e) { /* offline, or the script could not be fetched */ } }
+  const newer = isNewer(server, APP_VERSION), reg = S.swReg;
+  if (S.updateReady || (reg && reg.waiting && navigator.serviceWorker.controller)) { S.updateReady = true; renderBanner(); if (manual) toast('A new version is ready.'); return; }
+  if (reg && reg.installing) {
+    if (manual) toast(`Version ${server || 'new'} is downloading. It will be offered in a moment.`);
+    setTimeout(offerDirect, 60000);                       // a download that hangs is not waited on for ever
+    return;
+  }
+  if (newer) { offerDirect(); if (manual) toast(`Version ${server} is out. Tap Get it at the top.`); return; }   // the usual way did not pick it up
+  if (manual) toast(server ? `You have the latest version, ${APP_VERSION}.` : 'Could not reach the server to check. Try again with a better connection.');
+}
+
+/** Offers the direct way when the server has a newer version and no downloaded copy of it is waiting. */
+function offerDirect() {
+  if (S.updateReady || !isNewer(UP.server, APP_VERSION) || (S.swReg && S.swReg.waiting)) return;
+  UP.force = true; renderBanner();
+}
+
+/** The direct way: fetch the new files past every cache, drop the old offline copy, and start again. Data is not touched. */
+async function forceRefresh() {
+  try {
+    const text = await (await fetch('./sw.js?t=' + Date.now(), { cache: 'no-store' })).text();
+    const list = JSON.parse('[' + ((text.match(/const FILES = \[(.*?)\];/s) || [])[1] || '') + ']');
+    await Promise.all(list.map(u => fetch(u, { cache: 'reload' }).catch(() => null)));
+  } catch (e) { /* carry on: a plain reload still helps */ }
+  try { if ('serviceWorker' in navigator) for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); } catch (e) { /* ignore */ }
+  try { if (window.caches) for (const k of await caches.keys()) if (k.startsWith('prep-')) await caches.delete(k); } catch (e) { /* ignore */ }
+  try { sessionStorage.setItem('prep.updatedFrom', APP_VERSION); } catch (e) { /* ignore */ }
+  location.reload();
+}
+
+// ---------- start ----------
 async function start() {
   net();
   try {
@@ -2258,7 +2331,8 @@ async function start() {
     S.error = 'This browser would not open the app\'s storage. Private or incognito windows often block it. Open the app in a normal window.';
   }
   route(); renderBanner();
-  registerSW();
+  try { const from = sessionStorage.getItem('prep.updatedFrom'); if (from) { sessionStorage.removeItem('prep.updatedFrom'); if (from !== APP_VERSION) toast(`Updated to version ${APP_VERSION}.`); } } catch (e) { /* ignore */ }
+  registerSW().then(() => setTimeout(() => checkUpdate(false), 4000));
   scheduleSync(800);
 }
 start();

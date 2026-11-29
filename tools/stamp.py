@@ -15,4 +15,8 @@ files = ['./'] + ['./' + n for n in names]
 template = (root / 'tools' / 'sw.template.js').read_text()
 out = template.replace("'__VERSION__'", json.dumps(version)).replace('/*__FILES__*/', ', '.join(json.dumps(f) for f in files))
 (root / 'sw.js').write_text(out)
-print('sw.js stamped', version, len(files), 'files')
+# version.json is what a running copy asks the server for, to learn that a newer version exists. It is never cached.
+import re
+app = re.search(r"const APP_VERSION = '([^']+)'", (root / 'js' / 'app.js').read_text()).group(1)
+(root / 'version.json').write_text(json.dumps({'app': app, 'build': version}) + '\n')
+print('sw.js stamped', version, len(files), 'files', '· version', app)

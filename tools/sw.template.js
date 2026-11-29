@@ -25,6 +25,7 @@ self.addEventListener('fetch', event => {
   if (req.method !== 'GET') return;                       // never touch API calls
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+  if (url.pathname.endsWith('/version.json')) return;     // the app asks the server which version is current: never answer that from the copy
   event.respondWith(caches.match(req, { ignoreSearch: true }).then(hit => hit || fetch(req).catch(() => {
     if (req.mode === 'navigate') return caches.match('./index.html');
     return Response.error();
