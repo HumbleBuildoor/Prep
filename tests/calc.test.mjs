@@ -886,10 +886,19 @@ test('ranks 5 to 10 are lengths of time, each measured at Basic, with a briefing
   assert.equal(LVL.RANKS.length, 11); assert.equal(new Set(LVL.RANKS).size, 11); assert.ok(!LVL.RANKS.includes('Signaller'));
   for (const k of ['50:water', '50:limit', '50:more', '50:food', '50:power', '50:pets']) { const b = LVL.BRIEF[k]; assert.ok(b && b.title && b.go && b.why.length > 40 && b.how.includes('{step}') && b.proof, k); }
   assert.ok(LVL.RUNGS['pets:50'].name && LVL.RUNGS['you:50'].name);
+  // two weeks has the same rows as a week, each with its own briefing; passing it is the line where the essentials are covered
+  for (const k of ['60:water', '60:limit', '60:more', '60:food', '60:power', '60:pets']) { const b = LVL.BRIEF[k]; assert.ok(b && b.title && b.go && b.why.length > 40 && b.how.includes('{step}') && b.proof, k); assert.ok(!/a week|7 days/i.test(b.title + b.proof), k); }
+  assert.ok(LVL.RUNGS['pets:60'].name && LVL.RUNGS['you:60'].name);
+  assert.equal(LVL.ESSENTIAL, 60); assert.equal(LVL.rankOf(LVL.ESSENTIAL).name, 'Warden'); assert.deepEqual(LVL.horizon({ next: L(60) }), { days: 14, posture: 'basic' });
   // a week is passed by its own rows, and a place that only some households have still never holds it back
   const c = (id, t, ok, opt) => ({ id, t, ok, opt, share: 0 }), base = { 10: [c('run', 'you', true)], 20: [c('water', 'home', true)], 30: [c('food', 'home', true)], 40: [c('bags', 'you', true), c('fuel@Car', 'loc:Car', false, true)] };
   assert.equal(LVL.assess({ ...base, 50: [c('water', 'home', true), c('food', 'home', false)] }).passed, 40);
   assert.equal(LVL.assess({ ...base, 50: [c('water', 'home', true), c('food', 'home', true), c('petfood', 'pets', true)] }).passed, 50);
+  // with two weeks checked, a week alone no longer tops out: the rank climbs only when the two-week rows pass too
+  const wk = [c('water', 'home', true), c('food', 'home', true)];
+  assert.equal(LVL.assess({ ...base, 50: wk, 60: [c('water', 'home', true), c('food', 'home', false)] }).passed, 50);
+  assert.equal(LVL.assess({ ...base, 50: wk, 60: [c('water', 'home', true), c('food', 'home', true)] }).passed, 60);
+  assert.equal(LVL.assess({ ...base, 50: wk, 60: [c('water', 'home', true), c('food', 'home', true)] }).built, false);      // a month is not checked yet
   const th = LVL.things({ ...base, 50: [c('water', 'home', true), c('petfood', 'pets', false)] });
   assert.equal(th.find(x => x.id === 'home').rungs.at(-1).name, 'A week'); assert.equal(th.find(x => x.id === 'pets').next.name, 'Fed for a week');
 });

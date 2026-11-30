@@ -812,6 +812,7 @@ details.fig > summary { display: flex; align-items: center; gap: 12px; padding: 
 .lo-next { margin: 0; }
 .lstrip { align-items: center; } .lo-mini { display: grid; grid-template-columns: repeat(11, 9px); gap: 4px; } .lo-mini i { width: 9px; height: 9px; border-radius: 2px; border: 1px dashed var(--line); } .lo-mini i.part { border: 1px solid var(--accent); } .lo-mini i.on { border: 1px solid var(--ok); background: var(--ok); }
 /* The line in the ladder: essentials below it, Mastery above. */
+.lvl-rank .mono b.ess { color: var(--ok); font-size: 15px; letter-spacing: .04em; }
 .lv-line { display: flex !important; flex-direction: column; gap: 4px; padding: 10px 0; border-top: 1px dashed var(--accent); border-bottom: 1px dashed var(--accent); } .lv-line .mono { font-size: 10px; color: var(--accent); } .lv-line .mono + .mono { color: var(--ok); }
 .lv-ess { margin-left: 6px; font-size: 9.5px; color: var(--ok); font-weight: 400; }
 /* Proof: drills and classes. The same dots as the fallbacks: filled is in date, dashed is asked for now, plain is not yet. */

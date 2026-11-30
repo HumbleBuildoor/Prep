@@ -80,6 +80,8 @@ export const RUNGS = {
   'pets:40': { name: 'Ready to travel', can: 'Carry or hold each pet, with 3 days of their food packed.' },
   'pets:50': { name: 'Fed for a week', can: 'Feed each pet for 7 days with the shops shut.' },
   'you:50': { name: 'Somewhere for the rest', can: 'A safe house that holds what the home cannot, for the rest of the week.' },
+  'pets:60': { name: 'Fed for two weeks', can: 'Feed each pet for 14 days with the shops shut.' },
+  'you:60': { name: 'Somewhere for the rest', can: 'A safe house that holds what the home cannot, for the rest of the two weeks.' },
   'vehicle:40': { name: 'Ready to drive out', can: 'Leave without stopping for fuel, and get moving again after a breakdown.' },
   'safehouse:40': { name: 'A place to go', can: 'Get there, and find 3 days of drinking water waiting.' },
 };
@@ -115,7 +117,7 @@ export function things(checks, list) {
 
 /**
  * The line in the ladder. Passing this level means the essentials are covered: the household is good enough to pull through.
- * Every rank above it is Mastery: how far preparation can go, not what anyone needs. Two weeks is the top of what governments ask of a household.
+ * Every rank above it is Mastery: how far preparation can go, not what anyone needs. Two weeks at home is the figure the American Red Cross gives a household.
  */
 export const ESSENTIAL = 60;
 // Ranks: one for every level passed. The names are labels only, nothing is checked against them.
@@ -246,6 +248,31 @@ export const BRIEF = {
     why: 'An animal you cannot carry or hold is an animal you cannot take.',
     how: ['{step}', 'Keep carriers and leads with the bags.', 'Pack their food in a bag, and log it there. Any bag will do.'],
     proof: 'Each pet has a carrier or lead, and 3 days of their food is in the bags.' },
+  // Two weeks: the same rows as a week, at twice the length. Passing it covers the essentials.
+  '60:water': { title: 'Water for two weeks', go: 'Log water',
+    why: 'Two weeks is what the American Red Cross asks a household to keep at home. It is twice the water of a week, so room is what decides it. The app never asks for more than your home can hold.',
+    how: ['{step}', 'Large sealed containers of 10 or 20 L take the least room.', 'Keep it low, spread out and out of the sun. A litre weighs a kilogram.'],
+    proof: 'Drinking water covers 14 days with the taps and the power off, or your home holds all it can.' },
+  '60:limit': { title: 'How much water your home can hold', go: 'Answer',
+    why: 'The app never asks you to store more water than your home can hold. Two weeks goes past the figure it has assumed. Only you know the real one.',
+    how: ['{step}', 'Count the space you would really give it: under a bed, a wardrobe floor, a store room.', 'If two weeks does not fit, the app looks for other ways: containers to fill, a way to make water safe, a safe house.'],
+    proof: 'You have said how many litres your home can hold.' },
+  '60:more': { title: 'Somewhere for the rest', go: 'Open Places',
+    why: 'Your home holds all the water it can and it is short of two weeks. A place cannot do more than its ceiling, so the rest has to be somewhere else you can reach.',
+    how: ['{step}', 'Add the place under Places, and say how you would get there.', 'Log what is kept there with that place as its location. It is not counted at home.'],
+    proof: 'A safe house you can reach holds enough for the days your home cannot cover.' },
+  '60:food': { title: 'Food for two weeks', go: 'Add food',
+    why: 'Two weeks of food is a full shelf, not a box. It lasts only if it is food you eat anyway, bought a little ahead and used oldest first.',
+    how: ['{step}', 'Buy what your household already eats, so it gets used and replaced.', 'Food that needs cooking only counts for the days you have a way to cook it.'],
+    proof: 'Food covers 14 days at the Basic ration, with enough protein.' },
+  '60:power': { title: 'Phone power for two weeks', go: 'Add power',
+    why: 'Two weeks of news, calls and light is more than power banks hold with ease. A power station, or a way to recharge, starts to make sense here.',
+    how: ['{step}', 'A power station, or several power banks, kept charged.', 'Check the charge when the app reminds you.'],
+    proof: 'Stored power covers the phones and a light for 14 days.' },
+  '60:pets': { title: 'Pet food for two weeks', go: 'Add pet food',
+    why: 'Pet food is the first thing to sell out, and animals do badly on a sudden change of food.',
+    how: ['{step}', 'Keep the kind they already eat, and use the oldest first.', 'Log it under Pets with how many days one pack feeds one animal.'],
+    proof: 'Food for each pet covers 14 days.' },
   '50:water': { title: 'Water for a week', go: 'Log water',
     why: 'A week is past what most cuts last, and it is where bottles alone stop being the easy answer: water is heavy and takes room. The app asks first how much your home can hold, and never asks for more than that.',
     how: ['{step}', 'Large sealed containers of 5 or 10 L take less room than small bottles.', 'Keep it low, spread out and out of the sun. A litre weighs a kilogram.'],
