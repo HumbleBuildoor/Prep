@@ -114,10 +114,10 @@ async function call(apiKey, body) {
     case 401:
       if (msg.startsWith('CORS requests are not allowed'))
         throw new ReadError('cors', 'Your Anthropic organization does not allow requests from a browser, so this key cannot be used in the app. Use a key from another organization.');
-      throw new ReadError('key', 'Anthropic rejected the API key. Check it under More.');
+      throw new ReadError('key', 'Anthropic rejected the API key. Check it in Settings.');
     case 402: throw new ReadError('billing', 'There is a billing problem on your Anthropic account.' + detail);
     case 403: throw new ReadError('permission', 'This API key is not allowed to do that.' + detail);
-    case 404: throw new ReadError('model', 'The chosen model is not available to this key. Pick another under More.');
+    case 404: throw new ReadError('model', 'The chosen model is not available to this key. Pick another in Settings.');
     case 413: throw new ReadError('size', 'The photos are too large to send. Use fewer photos.');
     case 429: throw new ReadError('limit', 'A rate or spend limit was reached. Try again later.' + detail);
     case 400: throw new ReadError('request', 'Anthropic could not accept the request.' + detail);

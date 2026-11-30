@@ -107,7 +107,7 @@ export const DEFAULT_SETTINGS = {
 };
 
 // tap, grid and shops say what still works. tapState: 'unsafe' marks a tap that runs but must not be drunk untreated.
-// "household" ration follows the posture switch on Ready.
+// "household" ration follows the posture switch on State.
 export const DEFAULT_SCENARIOS = [
   { id: 'water-cut', name: 'Water cut at home', days: 7, place: 'home', tap: false, grid: true, shops: true, ration: 'household' },
   { id: 'power-cut', name: 'Power cut at home', days: 3, place: 'home', tap: true, grid: false, shops: true, ration: 'household' },
@@ -119,7 +119,7 @@ export const DEFAULT_SCENARIOS = [
 
 export const SOURCES = [
   { what: 'Figures fitted to you take the place of the standard ones',
-    why: 'A standard figure is one answer for anyone anywhere. Once you say your climate and each adult’s sex, age and weight, the app works your own figures out from published equations and uses those. Each standard figure below stays as the reference, and is used until then. Your rank is measured with your fitted figures. Fit them on Ready, or under Rations and rules.',
+    why: 'A standard figure is one answer for anyone anywhere. Once you say your climate and each adult’s sex, age and weight, the app works your own figures out from published equations and uses those. Each standard figure below stays as the reference, and is used until then. Your rank is measured with your fitted figures. Fit them on State, or in Settings under Rations and rules.',
     from: 'The app’s own rule' },
   { what: 'Fitted food: what a body burns at rest, times how active the day is',
     why: 'Resting burn comes from the Oxford equations, by weight, age and sex. They were built from 10,552 measurements, with far more people from the tropics than the older equations, and predict as well from weight alone as from weight and height. It is multiplied by 1.27 at Bare minimum, which the FAO, WHO and UNU called the survival requirement: minimal movement, and not for long. By 1.53 at Basic or Comfortable, their example of a light day. By 2.0 on the move, the bottom of their vigorous range: by the app’s arithmetic, about six hours on foot with a load. Under 18 the equations do not apply, so the standard figure stays.',

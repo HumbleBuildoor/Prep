@@ -18,7 +18,7 @@ import * as DEV from './devices.js';
 import * as WATCH from './watch.js';
 import { localeOf, packDates } from './region.js';
 
-const APP_VERSION = '1.38.0';
+const APP_VERSION = '1.38.1';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -1146,7 +1146,7 @@ function waterRoutes(gaps, items, s, a) {
 
 function todoModel() {
   const s = S.settings, sit = s.situation || {}, off = (s.todo && s.todo.off) || {}, t = today(), items = live();
-  // To do plans for the level being worked on: 3 days first, then a week, two weeks, a month. The scenarios on Ready keep their full lengths.
+  // To do plans for the level being worked on: 3 days first, then a week, two weeks, a month. The scenarios on Home keep their full lengths.
   const hz = LVL.horizon(levelNow()).days, scns = S.scenarios.map(x => ({ ...x, days: Math.min(C.num(x.days) || 0, hz) }));
   // A need that an open mission already asks for is not asked for a second time, in a second amount: at home, or in the bags.
   // Pet food at home has no mission before the week: until that is the rank being worked on, its 3-day gap stays in the list.
@@ -1535,7 +1535,7 @@ function viewMore() {
       <p class="note">Oil is the category named "${esc(s.oilCategory)}" and sweeteners the one named "${esc(s.sweetCategory)}".</p>${save}`) + '</form>' +
 
     fold('key', 'Claude: labels and advice', S.apiKey ? `Key ends ${esc(S.apiKey.slice(-4))}` : '<span class="d-eatfirst">No key</span>', `
-      <p class="note">With your own Anthropic API key, Claude reads the pack from your photos and fills in the form for you to check. The same key runs Ask Claude on the Ready screen. The key stays on this phone. Photos go to Anthropic only when you tap Read label, and your list of items (never photos) only when you tap Ask Claude. Use a key made for this app, with a spend limit.</p>
+      <p class="note">With your own Anthropic API key, Claude reads the pack from your photos and fills in the form for you to check. The same key runs Ask Claude on State. The key stays on this phone. Photos go to Anthropic only when you tap Read label, and your list of items (never photos) only when you tap Ask Claude. Use a key made for this app, with a spend limit.</p>
       <label class="f">API key<input id="k-key" class="secret" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="${S.apiKey ? 'Saved. Paste a new one to replace it' : 'sk-ant-…'}"></label>
       <label class="f">Model<select id="k-model">${MODELS.map(m => opt(m.id, m.label, s.apiModel)).join('')}</select></label>
       <label class="f">Dates on packs are usually written<select id="k-dates">${opt('', `From this phone${(DATE_ORDERS.find(o => o[0] === phoneDates()) || [])[1] ? ': ' + DATE_ORDERS.find(o => o[0] === phoneDates())[1].toLowerCase() : ''}`, s.packDates || '')}${DATE_ORDERS.map(o => opt(o[0], o[1], s.packDates || '')).join('')}</select></label>
@@ -1801,7 +1801,7 @@ function suggestLocation(v) {
         } else {
           if (kcal === null) continue;                                     // no calorie figure yet: cannot judge
           const per100 = size && (v.unit === 'g' || v.unit === 'ml') ? kcal / size * 100 : null, min = C.num(s.bagMinKcal100) ?? 300;
-          if (per100 !== null && per100 < min) { skipped = ` Not suggested for a bag: at ${n0(per100)} kcal per 100 g it is heavy for the calories it carries (the limit is ${n0(min)}, set under More).`; continue; }
+          if (per100 !== null && per100 < min) { skipped = ` Not suggested for a bag: at ${n0(per100)} kcal per 100 g it is heavy for the calories it carries (the limit is ${n0(min)}, set in Settings).`; continue; }
           if (lim) { state = `${n0(lim.have)} of ${n0(lim.perDay * r.target)} kcal`; adds = ` This adds ${n0(kcal * qty)}.`; }
         }
       }
@@ -1969,7 +1969,7 @@ function openItem(id, preset, startArea, opts) {
         <div class="actions start"><input class="vh" id="i-cam" type="file" accept="image/*" capture="environment">
           <label class="btn" for="i-gal">Choose photos</label><input class="vh" id="i-gal" type="file" accept="image/*" multiple>
           <button class="btn primary" type="button" data-x="read" id="i-read">Read label</button></div>
-        <p class="note">${S.apiKey ? 'Up to 3 photos: front, nutrition panel, date. Then tap Read label.' : 'Up to 3 photos. Add an API key under More to have labels read for you.'}</p>
+        <p class="note">${S.apiKey ? 'Up to 3 photos: front, nutrition panel, date. Then tap Read label.' : 'Up to 3 photos. Add an API key in Settings to have labels read for you.'}</p>
         <div id="i-note">${note ? `<div class="banner ${note.cls}"><span>${esc(note.text)}</span></div>` : ''}</div></fieldset>
       ${expanded ? `      <div id="i-match"></div>
       ${F('i-name', 'Name', v.name)}
@@ -2116,7 +2116,7 @@ function openItem(id, preset, startArea, opts) {
   }
 
   async function doRead() {
-    if (!S.apiKey) { toast('Add your API key under More first.'); return; }
+    if (!S.apiKey) { toast('Add your API key in Settings first.'); return; }
     const blobs = pending.map(p => p.blob).concat(kept().map(p => p.blob)).slice(0, MAX_PHOTOS);
     if (!blobs.length) { toast('Add a photo first.'); return; }
     if (!navigator.onLine) { note = { cls: 'bad', text: 'You are offline. Reading a label needs a connection. You can save now and read later.' }; collect(); expanded = true; draw(); return; }
@@ -2266,7 +2266,7 @@ function waterNotes(p, scn, r) {
   const s = S.settings, out = [], st = p.stock, t = p.tap, L = v => n1(v) + ' L';
   const held = [st.sealed ? `${L(st.sealed)} sealed` : '', st.filled ? `${L(st.filled)} you filled` : '', st.heater ? `${L(st.heater)} in the water heater` : '', st.wash ? `${L(st.wash)} for washing` : '', st.treat ? `a way to treat ${L(st.treat)}` : ''].filter(Boolean);
   out.push((held.length ? 'In reach: ' + held.join(', ') + '.' : 'No water is logged in reach.') + (st.reserve > 0 ? ` ${L(st.reserve)} of the sealed water is held in reserve and not counted.` : ''));
-  if (t.byPower) out.push(t.assumed ? 'This assumes your taps stop when the power goes, because you have not said. Answer it under More, in Your household and situation.'
+  if (t.byPower) out.push(t.assumed ? 'This assumes your taps stop when the power goes, because you have not said. Answer it in Settings, in Your household and situation.'
     : t.stopsAfter > 0 ? `Your taps run for about ${plural(t.stopsAfter, 'day')} after the power goes, then stop.` : 'Your taps stop when the power goes, so this is a water cut too.');
   if (t.state === 'unsafe') out.push('The tap still washes. Water to drink must be bottled, filled earlier, or treated.' + (p.drinkDays === Infinity ? ' Boiling it on your hob covers drinking.' : ''));
   if (scn.place === 'away') out.push(`On the move only drinking water is counted, at ${L(s.drinkMoveL ?? s.drinkHotL ?? 4)} a person a day. The bags carry the first day: ${L(p.D)}. For the days after, a filter or tablets in the bags count, with water found on the way.`);
@@ -2320,7 +2320,7 @@ function openScenario(id) {
     if (i.fresh > 0) notes.push(`About ${n1(i.freshDays)} ${i.freshDays === 1 ? 'day' : 'days'} of meals from your fridge and freezer are counted, from your own estimate. Eat them first.` +
       (scn.grid ? '' : ` Without power, fridge food is safe for about 4 hours and ${ans.freezerFull === 'full' ? 'a full freezer for about 48' : 'a freezer that is half full for about 24'} hours, with the doors kept shut.`));
     if (!h.kitchen && !away) {
-      if (h.assumed) notes.push('This assumes your hob does not work with the power off, because you have not said how you cook or whether it lights. Answer it under More, in Your household and situation.');
+      if (h.assumed) notes.push('This assumes your hob does not work with the power off, because you have not said how you cook or whether it lights. Answer it in Settings, in Your household and situation.');
       if (h.stove) notes.push('Cooking here is on your portable stove. Use it on a balcony or beside a wide-open window, never in a closed room.');
       else if (i.cook > 0) notes.push(`${n0(i.cook)} kcal of your food needs cooking and is not counted: ${h.owns ? 'you have a portable stove but nowhere ventilated to use it' : 'you have not said you own a portable stove'}.`);
     }
@@ -2343,7 +2343,7 @@ function openScenario(id) {
   const rehearsal = away ? [] : LV.steps(LV.start(scn, 'rehearsal', nowISO(), today(), ''), { answers: (s.situation || {}).answers || {}, water: wn ? wn.info : null, left: scn.days, heat: C.heatFor(scn, (s.situation || {}).answers || {}, live().filter(C.isGear)) });
   const compare = cmp.length ? `<details class="more"><summary>Compare Bare minimum, Basic and Comfortable</summary><table class="cmp"><tr><th></th>${WT.POSTURES.map(p => `<th${p[0] === pos ? ' class="cur"' : ''}>${p[1]}</th>`).join('')}</tr>
     ${cmp.map(row => `<tr><td>${row.label}</td>${row.days.map((d, i) => `<td${WT.POSTURES[i][0] === pos ? ' class="cur"' : ''}>${d === null ? '–' : d === Infinity ? 'covered' : fmtDays(d)}</td>`).join('')}</tr>`).join('')}</table>
-    <p class="note">Days each lasts in this scenario. Change how far you cut back on the Ready screen, under Scenarios.</p></details>` : '';
+    <p class="note">Days each lasts in this scenario. Change how far you cut back on State.</p></details>` : '';
   openDlg(() => {
     dlg.innerHTML = `<div class="dlg"><div class="dlg-head"><h2>${esc(scn.name)}</h2><button class="btn small" data-x="close">Close</button></div>
       <div class="conds">${cond}</div>${where ? `<p class="note">${esc(where)}</p>` : ''}
@@ -2375,7 +2375,7 @@ function openScenarioEdit(id) {
       <div class="grid2"><label class="f">Name<input id="n-name" required value="${esc(v.name)}"></label>
         <label class="f">Days to cover<input id="n-days" type="number" inputmode="numeric" min="1" step="1" required value="${esc(v.days)}"></label></div>
       <div class="grid2"><label class="f">Where you are<select id="n-place">${opt('home', 'At home', v.place)}${opt('away', 'Away from home', v.place)}</select></label>
-        <label class="f">Food ration<select id="n-ration">${opt('household', 'Follows how far you cut back, as set on Ready', v.ration)}${opt('active', `On the move (${n0(s.kcalActive)} kcal)`, v.ration)}</select></label></div>
+        <label class="f">Food ration<select id="n-ration">${opt('household', 'Follows how far you cut back, as set on State', v.ration)}${opt('active', `On the move (${n0(s.kcalActive)} kcal)`, v.ration)}</select></label></div>
       ${away ? `<p class="note">Away from home counts no tap water, mains power or shops.</p>${C_('n-pets', 'Pets come along', v.petsAlong !== false)}`
         : `<fieldset><legend>What still works</legend><label class="f">Tap water<select id="n-tapstate">${opt('on', 'Works', WT.tapOf(v))}${opt('unsafe', 'Runs, but is not safe to drink', WT.tapOf(v))}${opt('off', 'Off', WT.tapOf(v))}</select></label>
           ${C_('n-grid', 'Mains power', v.grid)}${C_('n-shops', 'Shops', v.shops)}</fieldset>`}
@@ -2498,7 +2498,7 @@ function openSituation(startAt) {
       dlg.innerHTML = `<div class="dlg">${head('Your places')}
         <p class="note">A few minutes of tapping. Skip anything; you can come back. No addresses are asked for. First, what is each of your locations?</p>
         ${s.locations.map((l, i) => `<label class="f">${esc(l)}<select data-kind="${i}">${opt('', 'Choose…', sit.kinds[l] || '')}${SIT.KINDS.map(k => opt(k[0], k[1], sit.kinds[l] || '')).join('')}</select></label>`).join('')}
-        <p class="note">Add a place from Places, on Ready. Rename one under More → Locations and categories.</p>${foot('Next')}</div>`;
+        <p class="note">Add a place from Places, on State. Rename one in Settings → Locations and categories.</p>${foot('Next')}</div>`;
     } else if (step < last) {
       const sec = SIT.SECTIONS[step - 1];
       const count = (id, label, v) => `<label class="f">${label}<input id="${id}" type="number" inputmode="numeric" min="0" step="1" value="${esc(val(v))}"></label>`;
@@ -2661,7 +2661,7 @@ async function setKind(loc, kind) {
 }
 
 /**
- * Whether a first-run screen has nothing left to ask. It goes by what the app knows, wherever it was told: an answer given under More,
+ * Whether a first-run screen has nothing left to ask. It goes by what the app knows, wherever it was told: an answer given in Settings,
  * water or a power bank logged under Supplies, a household that has been changed from the starting one. Going through the screen
  * in the first run settles it too. Deleted items still count, so a screen never comes back because something was used up.
  */
@@ -3079,7 +3079,7 @@ function openSweep() {
       <span class="mono">How it goes</span><ol class="msn-steps">${[
         'Start with food you can eat as it is: cans, crackers, cereal, nuts. That counts in every event. Food that needs cooking counts when you have a stove and fuel.',
         S.apiKey ? 'For each pack, take a photo of the front, the nutrition panel and the date. Tap Read label, then check the figures against the pack.'
-          : 'For each pack, take a photo, then type its name and the kcal for the whole pack from the label. With an API key under More, the app reads the label for you.',
+          : 'For each pack, take a photo, then type its name and the kcal for the whole pack from the label. With an API key in Settings, the app reads the label for you.',
         'Tap Save, next pack. Several of the same pack? Set how many you have.',
         'Stop whenever you like. Everything logged so far is saved.',
       ].map((t, i) => `<li><b>${String(i + 1).padStart(2, '0')}</b><span>${esc(t)}</span></li>`).join('')}</ol>
@@ -3220,7 +3220,7 @@ function openPlaces() {
             ${open === l ? `<div class="pl-edit">${tiles(k, 'data-kind')}${T ? `<button class="btn small" type="button" data-thing="${esc(T.id)}">Open its level</button>` : ''}</div>` : ''}</li>`; }).join('')}</ul>
         <div class="pl-add"><span class="mono">Add a place</span>${tiles(kind, 'data-new')}
           <div class="jadd"><input id="pl-name" maxlength="40" placeholder="Its name, for example Bag 3" aria-label="Name of the new place" value="${esc(name)}"><button class="btn primary" type="button" data-x="add">Add</button></div></div>
-        <p class="note">Rename or remove a place under More, in Locations and categories.</p></div>`;
+        <p class="note">Rename or remove a place in Settings, in Locations and categories.</p></div>`;
     };
     paint();
     dlg.onclick = async e => {
@@ -3300,7 +3300,7 @@ function openJourney(at, opts) {
         toast(out.brand || out.model ? `Read: ${[out.brand, out.model].filter(Boolean).join(' ')}. Check it against the label.` : 'No brand or model could be read. Type them in.');
       } catch (e) { toast(e && e.userMessage ? e.userMessage : 'The label could not be read. Type the brand and model.'); }
       busy = false;
-    } else toast(S.apiKey ? 'Photo kept. You are offline, so type the brand and model.' : 'Photo kept. Type the brand and model, or add an API key under More to have labels read.');
+    } else toast(S.apiKey ? 'Photo kept. You are offline, so type the brand and model.' : 'Photo kept. Type the brand and model, or add an API key in Settings to have labels read.');
     await guard(() => commit({ ...it, ...patch }, 'EDIT', 0));
     touched = true; paint(true);
   };
@@ -3384,7 +3384,7 @@ function openJourney(at, opts) {
       const stv = st.id === 'flame' ? live().filter(it => it.area === 'fuel' && it.type === 'stove') : [];
       const bl = st.id === 'c40-bags' ? bagLocs() : [];
       const sx = st.id === 'flame' ? { ...st, means: JN.flameMeans(!stv.length || stv.some(x => C.COUNTED_STOVES.includes(x.kind)), stv.some(x => !C.COUNTED_STOVES.includes(x.kind))) }
-        : st.id === 'c40-bags' ? { ...st, how: bl.length ? `Your bags are ${bl.join(' and ')}. Each is measured on its own, so log what is in each one there. Add a bag under Places, on Ready.` : 'No place is set as a bag yet. Add one under Places, on Ready.' } : st;
+        : st.id === 'c40-bags' ? { ...st, how: bl.length ? `Your bags are ${bl.join(' and ')}. Each is measured on its own, so log what is in each one there. Add a bag under Places, on State.` : 'No place is set as a bag yet. Add one under Places, on State.' } : st;
       return (st.art && (!st.artWhen || st.artWhen(sit.answers)) ? `<div class="jartbox">${JN.ART[st.art]}</div>` : '') + JN.parts(sx, answersPlus(sit)).map(factPart).join('') + effect(true);
     },
 
@@ -3466,7 +3466,7 @@ function openJourney(at, opts) {
           <div class="jsum">${rows.map(r => `<button type="button" data-goto="${r[2]}" aria-label="${esc(r[0])}: change"><span class="k">${esc(r[0])}</span><span class="v">${r[1] ? esc(r[1]) : '<span class="note">not answered</span>'}</span><i aria-hidden="true">›</i></button>`).join('')}</div></section>
           ${!checks.length ? (() => { const b = GEAR.board(live(), ''); return `<section class="jq"><p class="note">${plural(b.all, 'piece')} of gear, ${b.exact} known by brand or model. The full list is on the Gear tab.</p></section>`; })() : `<section class="jq"><h3>${esc(chap.title)}: what it takes</h3><p class="note">${!open.length ? 'Every check is met.' : `${checks.length - open.length} of ${checks.length} done. ${open.every(c => locOfThing(c.t) || c.id === 'pets') ? 'The rest is about what is in the bags: the missions take you through it.' : 'Each open line says what is left to do.'}`}</p>
           <ul class="checks">${mine.map(c => `<li class="${c.ok ? 'ok' : 'no'}"><b>${c.ok ? '✓' : '○'}</b><span>${esc(c.label)}${c.ok ? '' : `<small>${esc(c.step)}</small>`}</span></li>`).join('')}${spots.map(t => { const cs = checks.filter(c => c.t === t), n = cs.filter(c => c.ok).length, full = n === cs.length;
-            return `<li class="${full ? 'ok' : 'no'}"><b>${full ? '✓' : '○'}</b><span>${esc(thingName(t))}: packed for 3 days${full ? '' : `<small>${n} of ${cs.length} done. Its tile on Ready shows what to add.</small>`}</span></li>`; }).join('')}</ul></section>`}`;
+            return `<li class="${full ? 'ok' : 'no'}"><b>${full ? '✓' : '○'}</b><span>${esc(thingName(t))}: packed for 3 days${full ? '' : `<small>${n} of ${cs.length} done. Its tile on Home shows what to add.</small>`}</span></li>`; }).join('')}</ul></section>`}`;
       }
       const a = sit.answers, unsure = todoModel().finds.filter(x => x.f.unknown).length;
       const items = live(), stoves = items.filter(it => it.area === 'fuel' && it.type === 'stove'), lights = items.filter(it => it.area === 'power' && it.type === 'light'), banks = items.filter(it => it.area === 'power' && it.type !== 'light');
@@ -3491,7 +3491,7 @@ function openJourney(at, opts) {
             ${(() => { const cl = chaptersLeft()[0]; return cl ? `<div class="jnext"><span class="mono">The interview goes on</span><p class="note">${plural(cl.left, 'more step')} on leaving home. The jobs above can wait.</p>
               <button class="btn" type="button" data-x="chapter" data-v="${cl.n}">Keep going: ${esc(cl.title)}</button></div>` : ''; })()}</section><section class="jq">`; })()}
         ${items.some(i => i.area === 'food') ? '' : '<p class="jmeans">No food is logged yet. Add it under Supplies with a photo of each pack: the app reads the label for you.</p>'}
-        ${items.length && !S.lastBackupAt ? '<p class="jmeans warn">There is no backup yet. Everything is stored only on this device until you make one under More.</p>' : ''}</section>`; },
+        ${items.length && !S.lastBackupAt ? '<p class="jmeans warn">There is no backup yet. Everything is stored only on this device until you make one in Settings.</p>' : ''}</section>`; },
   };
 
   const paint = keep => {
@@ -3632,7 +3632,7 @@ function openJourney(at, opts) {
         }
         await save(); busy = false;
         if (x === 'finish' && chap) { dlg.close(); return; }
-        if (x === 'finish') { dlg.close(); if (S.view !== 'ready') location.hash = '#ready'; if ((s.journey || {}).finished) toast('Saved. Your rank is on Ready.'); return; }
+        if (x === 'finish') { dlg.close(); if (S.view !== 'ready') location.hash = '#ready'; if ((s.journey || {}).finished) toast('Saved. Your rank is on Home.'); return; }
         if (x === 'next' && ret) { ret = false; return go('done'); }
         if (x === 'next' && single) return dlg.close();
         go(x === 'back' ? step(-1) : onward());
@@ -3671,13 +3671,13 @@ function openAdvisor(kind) {
   const head = `<div class="dlg-head"><h2>${title}</h2><button class="btn small" type="button" data-x="close">Close</button></div>`;
   const paint = () => {
     if (!S.apiKey) {
-      dlg.innerHTML = `<div class="dlg">${head}<p class="note">This needs your Anthropic API key. Add it under More, in Claude: labels and advice.</p><div class="actions"><a class="btn primary" href="#more" data-x="close">Go to More</a></div></div>`;
+      dlg.innerHTML = `<div class="dlg">${head}<p class="note">This needs your Anthropic API key. Add it in Settings, in Claude: labels and advice.</p><div class="actions"><a class="btn primary" href="#more" data-x="close">Go to More</a></div></div>`;
     } else if (stage === 'intro') {
       dlg.innerHTML = `<div class="dlg">${head}
         <p class="note">${place ? 'Claude looks at everything you have and every location, and proposes what to move where. You choose which moves to apply.' : 'Claude reads your whole list and tells you what most needs attention.'}</p>
         <label class="f">Tell Claude about your locations and situation (saved on this phone)<textarea id="a-note" rows="4" placeholder="For example: Tank 300 is the car, parked in a hot basement. The two Osprey bags stay by the door.">${esc(s.adviceNote || '')}</textarea></label>
         <div class="banner info"><span>Sends ${plural(items.length, 'item')} (names, amounts, dates, locations), your household figures, your situation answers and this note to Anthropic with your key. No photos.</span></div>
-        ${SIT.progress((s.situation || {}).answers, (s.situation || {}).other).done ? '' : '<p class="note">Tip: answering the situation questions under More gives Claude far more to work with.</p>'}
+        ${SIT.progress((s.situation || {}).answers, (s.situation || {}).other).done ? '' : '<p class="note">Tip: answering the situation questions in Settings gives Claude far more to work with.</p>'}
         ${error ? `<div class="banner bad"><span>${esc(error)}</span></div>` : ''}
         <div class="actions"><button class="btn primary" data-x="go">Ask Claude</button></div></div>`;
     } else if (stage === 'loading') {
@@ -4162,7 +4162,7 @@ async function start() {
   }
   if (settleJourney()) guard(saveSettings);
   route(); renderBanner();
-  try { if (!S.error && S.view === 'ready' && journeyCtx().fresh && !sessionStorage.getItem('prep.noauto')) openJourney(); } catch (e) { /* the card on Ready still offers it */ }
+  try { if (!S.error && S.view === 'ready' && journeyCtx().fresh && !sessionStorage.getItem('prep.noauto')) openJourney(); } catch (e) { /* the card on Home still offers it */ }
   try { const from = sessionStorage.getItem('prep.updatedFrom'); if (from) { sessionStorage.removeItem('prep.updatedFrom'); if (from !== APP_VERSION) toast(`Updated to version ${APP_VERSION}.`); } } catch (e) { /* ignore */ }
   try {
     if (navigator.getBattery) navigator.getBattery().then(bt => {
