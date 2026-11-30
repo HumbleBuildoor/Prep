@@ -15,8 +15,9 @@ import * as LVL from './levels.js';
 import * as GEAR from './gear.js';
 import * as NEED from './needs.js';
 import * as DEV from './devices.js';
+import * as WATCH from './watch.js';
 
-const APP_VERSION = '1.36.0';
+const APP_VERSION = '1.37.0';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -71,6 +72,7 @@ async function load() {
   S.items = items;
   S.events = events.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
   S.settings = withDefaults(settings);
+  S.now = (await DB.get('meta', 'now')) || null;      // where this phone is and the forecast there: kept on this phone only, never synced
   S.scenarios = Array.isArray(scenarios) && scenarios.length ? scenarios : DEFAULT_SCENARIOS.map(x => ({ ...x }));
   S.apiKey = apiKey || '';
   S.lastBackupAt = lastBackupAt || '';
@@ -499,6 +501,87 @@ function gapAmount(g) {
   return amount(g.short, g.unit);
 }
 
+// ---------- now: where the household is, and what is coming ----------
+// With location on and a connection, Home starts with where the phone is and the next three days there: heat, rain, wind and air.
+// The position is rounded to about 10 km, kept on this phone only and never synced; it is sent to the weather service to read the
+// forecast. Offline, the last reading stays, with its age. It is a forecast, not an official warning.
+const FORECAST = 'https://api.open-meteo.com/v1/forecast', AIRQ = 'https://air-quality-api.open-meteo.com/v1/air-quality', WATCH_STALE = 3 * 3600e3;
+async function fetchWatch(lat, lon) {
+  const q = `latitude=${lat}&longitude=${lon}&timezone=auto&forecast_days=3`;
+  const [w, a] = await Promise.all([
+    fetch(`${FORECAST}?${q}&daily=weather_code,temperature_2m_max,apparent_temperature_max,precipitation_sum,wind_gusts_10m_max`).then(r => (r.ok ? r.json() : Promise.reject(new Error('forecast ' + r.status)))),
+    fetch(`${AIRQ}?${q}&hourly=us_aqi`).then(r => (r.ok ? r.json() : null)).catch(() => null),      // the air forecast is a bonus: the rest works without it
+  ]);
+  const d = w.daily || {}, at = k => i => C.num(d[k] && d[k][i]);
+  const days = (d.time || []).map((day, i) => ({ day, code: at('weather_code')(i), hi: at('temperature_2m_max')(i), feels: at('apparent_temperature_max')(i), rain: at('precipitation_sum')(i), gust: at('wind_gusts_10m_max')(i) }));
+  const aq = a && a.hourly && Array.isArray(a.hourly.us_aqi) ? a.hourly.us_aqi.map(C.num).filter(v => v !== null) : [];
+  if (!days.length) throw new Error('no forecast');
+  return { lat, lon, alt: C.num(w.elevation) === null ? null : Math.max(0, Math.round(w.elevation)), at: new Date().toISOString(), days, aqi: aq.length ? Math.max(...aq) : null };
+}
+let watchBusy = false;
+/** Reads the position and the forecast. ask: the household tapped, so the phone may ask for permission; without it, only when permission is already given. */
+async function refreshWatch(ask) {
+  if (watchBusy || !navigator.geolocation || navigator.onLine === false) return false;
+  if (!ask) { try { if ((await navigator.permissions.query({ name: 'geolocation' })).state !== 'granted') return false; } catch (e) { return false; } }
+  watchBusy = true;
+  try {
+    const pos = await new Promise((res, rej) => navigator.geolocation.getCurrentPosition(res, rej, { enableHighAccuracy: false, timeout: 20000, maximumAge: 3600000 }));
+    const r1 = v => Math.round(v * 10) / 10;
+    S.now = await fetchWatch(r1(pos.coords.latitude), r1(pos.coords.longitude));
+    await DB.put('meta', S.now, 'now');
+    return true;
+  } finally { watchBusy = false; }
+}
+const coordText = n => `${Math.abs(n.lat).toFixed(1)}°${n.lat >= 0 ? 'N' : 'S'} ${Math.abs(n.lon).toFixed(1)}°${n.lon >= 0 ? 'E' : 'W'}`;
+const dayName = iso => new Date(iso + 'T12:00:00').toLocaleDateString('en-MY', { weekday: 'short' });
+const agoText = iso => { const m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000)); return m < 2 ? 'now' : m < 60 ? `${m} min ago` : m < 2880 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
+const usualHot = () => C.num((S.settings.climate || {}).hotC);
+
+/** The strip at the top of Home: where the phone is, whether it is online, and the worst of the next three days. */
+function nowStrip() {
+  const n = S.now, online = navigator.onLine !== false;
+  if (!n) return navigator.geolocation ? `<button class="nowstrip off" type="button" data-act="watch-on">${svg(PIN_ICON)}<span><b>Turn on location</b><small>Heat, rain, wind and air where you are, for the next 3 days.</small></span><i aria-hidden="true">›</i></button>` : '';
+  if (online && Date.now() - Date.parse(n.at) > WATCH_STALE) refreshWatch(false).then(ok => { if (ok && S.view === 'ready') render(); }).catch(() => {});
+  const w = WATCH.summary(n, usualHot());
+  const cell = (k, label, big, small) => `<span class="nw lv-${w[k] ? w[k].level : 'ok'}"><span class="mono">${label}</span><b>${big}</b><small>${small}</small></span>`;
+  const said = [w.heat ? `feels like ${n0(w.heat.v)}°${w.heat.over !== null && w.heat.over >= WATCH.HEAT_WATCH ? `, ${n0(w.heat.over)}° over your usual hot day` : ''}` : '', w.rain ? `rain up to ${n0(w.rain.v)} mm${w.rain.word ? `, ${w.rain.word.toLowerCase()}` : ''}` : '', w.wind ? `gusts to ${n0(w.wind.v)} km/h` : '', w.air ? `air AQI ${n0(w.air.v)}, ${w.air.word.toLowerCase()}` : ''].filter(Boolean).join(', ');
+  return `<button class="nowstrip lv-${w.level}" type="button" data-act="watch" aria-label="Where you are: ${coordText(n)}${n.alt !== null ? `, ${n0(n.alt)} m up` : ''}. ${online ? 'Online' : 'Offline'}, read ${agoText(n.at)}. Next 3 days: ${said}. Open the forecast.">
+      <span class="now-top"><span class="mono">${svg(PIN_ICON)}${coordText(n)}${n.alt !== null ? ` · ${n0(n.alt)} m` : ''}</span><span class="mono">${online ? 'online' : 'offline'} · ${agoText(n.at)}</span></span>
+      <span class="now-grid">${cell('heat', 'Feels like', w.heat ? `${n0(w.heat.v)}°` : '–', w.heat ? `${dayName(w.heat.day)}${w.heat.over !== null && w.heat.over >= WATCH.HEAT_WATCH ? `<br>+${n0(w.heat.over)}° on usual` : w.heat.air !== null ? `<br>air ${n0(w.heat.air)}°` : ''}` : '')}
+        ${cell('rain', 'Rain', w.rain ? `${n0(w.rain.v)}<i>mm</i>` : '–', w.rain ? `${dayName(w.rain.day)}${w.rain.word ? `<br>${esc(w.rain.word)}` : ''}` : '')}
+        ${cell('wind', 'Wind', w.wind ? `${n0(w.wind.v)}<i>km/h</i>` : '–', w.wind ? `${dayName(w.wind.day)}<br>gusts` : '')}
+        ${cell('air', 'Air', w.air ? n0(w.air.v) : '–', w.air ? esc(w.air.word) : 'no reading')}</span></button>`;
+}
+
+/** The next three days, day by day, with the way to refresh the reading or to forget the position. */
+function openWatch() {
+  openDlg(() => {
+    const paint = () => {
+      const n = S.now;
+      if (!n) return dlg.close();
+      const w = WATCH.summary(n, usualHot()), hot = usualHot();
+      dlg.innerHTML = `<div class="dlg wsheet"><div class="dlg-head"><h2>Next 3 days</h2><button class="btn small" type="button" data-x="close">Close</button></div>
+        <p class="note">${svg(PIN_ICON, ' width="16" height="16"')} ${coordText(n)}${n.alt !== null ? `, ${n0(n.alt)} m up` : ''}. Read ${agoText(n.at)}.</p>
+        <div class="wdays">${n.days.map(d => { const s = WATCH.SEVERE[d.code]; return `<div class="wd${s ? ' lv-' + s[1] : ''}"><span class="mono">${dayName(d.day)}</span><b>${d.feels !== null ? n0(d.feels) : d.hi !== null ? n0(d.hi) : '–'}°</b><small>air ${d.hi !== null ? n0(d.hi) + '°' : '–'}</small><span>${d.rain !== null ? n0(d.rain) : '–'} mm</span><span>${d.gust !== null ? n0(d.gust) : '–'} km/h</span><em>${s ? esc(s[0]) : ''}</em></div>`; }).join('')}</div>
+        ${w.air ? `<div class="wair lv-${w.air.level}"><span class="mono">Air</span><b>AQI ${n0(w.air.v)}</b><span>${esc(w.air.word)}</span></div>` : ''}
+        ${w.heat && w.heat.over !== null ? `<p class="note">Your usual hot day is ${n0(hot)}°. The hottest of these days is ${n0(w.heat.air)}° in the air: ${w.heat.over >= 0.5 ? `${n0(w.heat.over)}° over it` : 'no hotter than that'}.</p>` : '<p class="note">Fit the figures to you, and heat is judged against your own usual hot day.</p>'}
+        <p class="note">A forecast, not an official warning. Feels like is the highest the day reaches; rain is the day’s total; wind is the strongest gust. Your position is rounded to about 10 km, kept on this phone only, and sent to the weather service to read this. Weather data by Open-Meteo.com.</p>
+        <div class="dlg-foot"><button class="btn small" type="button" data-x="forget">Forget my location</button><button class="btn primary grow" type="button" data-x="refresh">Refresh</button></div></div>`;
+    };
+    paint();
+    dlg.onclick = async e => {
+      const x = (e.target.closest('[data-x]') || {}).dataset;
+      if (!x) return;
+      if (x.x === 'close') return dlg.close();
+      if (x.x === 'forget') { S.now = null; await DB.put('meta', null, 'now'); dlg.close(); refresh(); return toast('Location forgotten.'); }
+      if (x.x === 'refresh') {
+        try { if (await refreshWatch(true)) { paint(); refresh(); toast('Forecast read.'); } else toast(navigator.onLine === false ? 'You are offline.' : 'Still reading. Try again in a moment.'); }
+        catch (err) { toast(err && err.code === 1 ? 'Location is switched off for this app. Allow it in your browser settings.' : 'Could not read the forecast. Try again with a connection.'); }
+      }
+    };
+  });
+}
+
 /** The scenarios, each judged against what is logged: { views, covered, weak, cls }. */
 function scenarioState() {
   const s = S.settings, items = live();
@@ -514,7 +597,7 @@ const weakLine = weak => (weak ? `Weakest: <b>${esc(weak.scn.name)}</b>, ${weak.
 // What the app knows about the household is on State; the scenarios are one tap away.
 function viewReady() {
   const items = live(), sc = scenarioState();
-  let h = levelCard();
+  let h = nowStrip() + levelCard();
   if (!items.length) {
     h += `<div class="card"><h2>Start here</h2><p class="note">Add your first item with a photo of the pack, or bring in a backup file.</p>
       <div class="actions start"><button class="btn primary" data-act="add">Add item</button><a class="btn" href="#more">Import a backup</a></div></div>`;
@@ -3761,6 +3844,11 @@ document.addEventListener('click', async e => {
     case 'sloc': S.f.loc = b.dataset.v; render(); break;
     case 'poweruse': openPowerUse(); break;
     case 'fit': openFit(); break;
+    case 'watch': openWatch(); break;
+    case 'watch-on':
+      try { if (await refreshWatch(true)) refresh(); }
+      catch (err) { toast(err && err.code === 1 ? 'Location is switched off for this app. Allow it in your browser settings.' : 'Could not read the forecast. Try again with a connection.'); }
+      break;
     case 'board': Object.assign(S.f, { area: b.dataset.v, loc: '', q: '', st: '' }); if (S.view === 'supplies') { render(); main.scrollTop = 0; } else location.hash = '#supplies'; break;
     case 'gearstep': openJourney('g-' + b.dataset.v, { chapter: 45 }); break;
     case 'chapter': openJourney(undefined, { chapter: Number(b.dataset.v) }); break;

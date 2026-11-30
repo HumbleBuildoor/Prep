@@ -792,3 +792,21 @@ details.fig > summary { display: flex; align-items: center; gap: 12px; padding: 
 .st-dot { position: absolute; top: 12px; right: 12px; width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--warn); } .st-tile.known .st-dot { background: var(--ok); border-color: var(--ok); }
 .st-ivs { display: flex; flex-direction: column; gap: 6px; }
 @media (min-width: 720px) { .st-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* 1.37: where the phone is and what is coming, at the top of Home */
+.nowstrip { display: flex; flex-direction: column; gap: 8px; width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-left: 6px solid var(--ok); border-radius: var(--r); background: var(--surface); color: var(--ink); text-align: left; }
+.nowstrip.lv-watch { border-left-color: var(--warn); } .nowstrip.lv-warn { border-left-color: var(--bad); }
+.nowstrip.off { flex-direction: row; align-items: center; gap: 12px; border-left-color: var(--line); border-style: dashed; min-height: 60px; } .nowstrip.off svg { width: 22px; height: 22px; color: var(--accent); flex: none; }
+.nowstrip.off span { flex: 1; display: flex; flex-direction: column; gap: 2px; } .nowstrip.off small { font-size: 12.5px; color: var(--muted); } .nowstrip.off > i { font-style: normal; color: var(--muted); font-size: 20px; }
+.now-top { display: flex; justify-content: space-between; gap: 8px; } .now-top .mono { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 9.5px; } .now-top svg { width: 12px; height: 12px; }
+.now-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.nw { display: flex; flex-direction: column; gap: 2px; padding: 7px 8px; border-radius: 8px; background: var(--bg); min-width: 0; }
+.nw .mono { font-size: 9px; color: var(--muted); } .nw b { font: 500 19px/1.1 var(--mono); letter-spacing: -.03em; } .nw b i { font: 500 10px var(--mono); font-style: normal; color: var(--muted); margin-left: 2px; letter-spacing: 0; }
+.nw small { font-size: 10.5px; line-height: 1.25; color: var(--muted); }
+.nw.lv-watch { background: var(--warn-soft); } .nw.lv-watch b, .nw.lv-watch small { color: var(--warn); } .nw.lv-warn { background: var(--bad-soft); } .nw.lv-warn b, .nw.lv-warn small { color: var(--bad); }
+.wdays { display: flex; flex-direction: column; gap: 6px; }
+.wd { display: grid; grid-template-columns: 44px 52px 62px 1fr 1fr; align-items: baseline; gap: 6px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); font-size: 13px; }
+.wd b { font: 500 20px var(--mono); letter-spacing: -.03em; } .wd small { color: var(--muted); font-size: 12px; } .wd span { font: 500 13px var(--mono); } .wd .mono { color: var(--muted); } .wd em { grid-column: 1 / -1; font-style: normal; font-weight: 600; font-size: 13px; } .wd em:empty { display: none; }
+.wd.lv-watch { border-color: var(--warn); } .wd.lv-watch em { color: var(--warn); } .wd.lv-warn { border-color: var(--bad); } .wd.lv-warn em { color: var(--bad); }
+.wair { display: flex; align-items: baseline; gap: 10px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; } .wair b { font: 500 18px var(--mono); } .wair.lv-watch { border-color: var(--warn); color: var(--warn); } .wair.lv-warn { border-color: var(--bad); color: var(--bad); }
+.wsheet .note { margin: 0; } .wsheet .note svg { vertical-align: -3px; }
