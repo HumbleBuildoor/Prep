@@ -22,10 +22,12 @@ An offline-first web app that takes a household from level 0 to level 100 of pre
 
 Everything is stored in the browser on the device (IndexedDB). There is no account and no analytics. This repository contains code only.
 
-Two outside connections exist, and both are optional:
+Four outside connections exist. The first three are optional, and the fourth sends nothing from the app:
 
 - **Claude.** If you save an Anthropic API key under Settings, photos go to `api.anthropic.com` when you tap **Read label**, and your list of items (never photos) when you tap **Ask Claude**. The key is stored on the device and is left out of backup files.
 - **Sync.** If you start sync, changes are encrypted on the device and passed between your devices through a relay (`relay/worker.js`, a Cloudflare Worker). The relay stores the encrypted records and cannot read them. The pairing code holds the key, so keep it private. Give the relay a secret named `CREATE_KEY` and only someone who has it can start a new household on it.
+- **Weather.** If you turn on location, the phone's position, rounded to about 10 km, goes to Open-Meteo to read the forecast and the air there. It is kept on that phone only, and never synced.
+- **Earthquakes and solar storms.** With a connection, Home downloads two public lists whole: the world's recent earthquakes (USGS) and the solar forecast (NOAA). No position and nothing from the app is sent; what they mean where you are is worked out on the phone. As with any download, the service sees the phone's internet address. Take both lights off the command centre and the lists are not read.
 
 Back up from **More → Save a backup file**. The same file restores or moves the data to another device; importing merges, it never deletes.
 

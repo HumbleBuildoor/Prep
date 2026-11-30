@@ -20,7 +20,7 @@ import { localeOf, packDates } from './region.js';
 import * as HOLD from './hold.js';
 import * as CC from './monitor.js';
 
-const APP_VERSION = '1.42.0';
+const APP_VERSION = '1.43.0';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -84,6 +84,7 @@ async function load() {
   S.events = events.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
   S.settings = withDefaults(settings);
   S.now = (await DB.get('meta', 'now')) || null;      // where this phone is and the forecast there: kept on this phone only, never synced
+  S.sky = (await DB.get('meta', 'sky')) || null;      // the world's recent earthquakes and the solar forecast: public lists, kept on this phone only
   S.scenarios = Array.isArray(scenarios) && scenarios.length ? scenarios : DEFAULT_SCENARIOS.map(x => ({ ...x }));
   S.apiKey = apiKey || '';
   S.lastBackupAt = lastBackupAt || '';
@@ -549,6 +550,48 @@ const dayName = iso => new Date(iso + 'T12:00:00').toLocaleDateString(LOC, { wee
 const agoText = iso => { const m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000)); return m < 2 ? 'now' : m < 60 ? `${m} min ago` : m < 2880 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
 const usualHot = () => C.num((S.settings.climate || {}).hotC);
 
+// Earthquakes and solar storms. Two public lists are downloaded whole: the world's earthquakes of magnitude 4.5 and over (USGS)
+// and the 3-day forecast of the planetary K index (NOAA). No position is sent; what they mean where the phone is gets worked out
+// on the phone (watch.js). Each is read when Home is in view with a connection and its last reading has aged: earthquakes after
+// 15 minutes, the solar forecast after 3 hours. A list whose light the household has taken off the command centre is not read.
+const QUAKES = 'https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/', KP = 'https://services.swpc.noaa.gov/products/noaa-planetary-k-index-forecast.json', QUAKE_STALE = 15 * 60e3;
+const SKY = { busy: false, triedAt: 0 };
+// A browser driven by a test harness has no outside network to call: there, the lists are read only when the test says so.
+const skyAllowed = () => { try { return !navigator.webdriver || sessionStorage.getItem('prep.sky') === '1'; } catch (e) { return true; } };
+const skyDue = () => {
+  const s = S.sky || {}, now = Date.now(), off = new Set(S.settings.monitorOff || []), aged = (at, ms) => !at || now - Date.parse(at) > ms;
+  return { quakes: !off.has('quake') && aged(s.quakesAt, QUAKE_STALE), kp: !off.has('space') && aged(s.kpAt, WATCH_STALE) };
+};
+async function refreshSky(due) {
+  if (SKY.busy || navigator.onLine === false || !(due.quakes || due.kp)) return false;
+  SKY.busy = true; SKY.triedAt = Date.now();
+  try {
+    const now = Date.now(), old = S.sky || {}, at = new Date(now).toISOString(), sky = { ...old };
+    const json = url => fetch(url).then(r => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))));
+    // Read within the last 20 hours: the day's list fills the gap. Otherwise the week's, cut to the 3 days that count.
+    const recent = Array.isArray(old.quakes) && !!old.quakesAt && now - Date.parse(old.quakesAt) < 20 * 3600e3;
+    const [q, k] = await Promise.allSettled([due.quakes ? json(QUAKES + (recent ? '4.5_day' : '4.5_week') + '.geojson') : Promise.reject(new Error('not due')), due.kp ? json(KP) : Promise.reject(new Error('not due'))]);
+    let got = false;
+    if (q.status === 'fulfilled' && q.value && Array.isArray(q.value.features)) {
+      const fresh = WATCH.parseQuakes(q.value, now), ids = new Set(fresh.map(x => x.id));
+      // The day's list is the truth for its day, so only older earthquakes are carried over from the last reading.
+      sky.quakes = fresh.concat((recent ? old.quakes : []).filter(x => x && !ids.has(x.id) && now - x.time > 23 * 3600e3 && now - x.time <= WATCH.QUAKE_HOURS * 3600e3));
+      sky.quakesAt = at; got = true;
+    }
+    if (k.status === 'fulfilled') { const rows = WATCH.parseKp(k.value); if (rows.length) { sky.kp = rows; sky.kpAt = at; got = true; } }
+    if (!got) return false;
+    sky.at = at; S.sky = sky; await DB.put('meta', sky, 'sky');
+    return true;
+  } finally { SKY.busy = false; }
+}
+/** Reads what is due, quietly: at most one try every 10 minutes, so a service that does not answer is not asked over and over. */
+function maybeSky() {
+  if (!skyAllowed() || navigator.onLine === false || Date.now() - SKY.triedAt < 600e3) return;
+  const due = skyDue();
+  if (!due.quakes && !due.kp) return;
+  refreshSky(due).then(ok => { if (ok && S.view === 'ready') render(); }).catch(() => {});
+}
+
 /** The strip at the top of Home: where the phone is, whether it is online, and the worst of the next three days. */
 function nowStrip() {
   const n = S.now, online = navigator.onLine !== false;
@@ -609,6 +652,7 @@ const weakLine = weak => (weak ? `Weakest: <b>${esc(weak.scn.name)}</b>, ${weak.
 // What the app knows about the household is on State; the scenarios are one tap away.
 function viewReady() {
   const items = live(), sc = scenarioState();
+  maybeSky();
   let h = nowStrip() + levelCard();
   if (!items.length) {
     h += `<div class="card"><h2>Start here</h2><p class="note">Add your first item with a photo of the pack, or bring in a backup file.</p>
@@ -3150,7 +3194,7 @@ const readDays = d => (d === null || d === undefined ? '–' : d >= READ_MAX ? R
 // scan is the forecast: green when it shows nothing, amber or red when it shows something, and none when there is no reading,
 // because the app must not call clear what it cannot see. Two lines under the dial say it in words. Which systems are watched is
 // the household's own choice (settings.monitorOff).
-const SWEEP_S = 7, LIGHT_R = 80;
+const SWEEP_S = 7, LIGHT_R = 80, HIT_R = [63, 97], HIT_DEG = 7;
 const SYS_ICON = { water: AREA_ICON.water, food: AREA_ICON.food, power: AREA_ICON.power, gas: AREA_ICON.fuel, pets: AREA_ICON.pets, leave: ICON.bags };
 const sysIcon = x => SYS_ICON[x.id] || x.icon;
 const LEVEL_WORD = { ok: 'Green', watch: 'Amber', warn: 'Red', off: 'Not known' };
@@ -3165,6 +3209,7 @@ function monitorNow(r) {
     leave: { done: lv.filter(c => c.ok).length, of: lv.length },
     dates: { none: !items.length, over: d.over.length, due: d.checks.length + d.d30.length },
     outside: { state: rd.state, w: rd.w }, online: navigator.onLine !== false,
+    quake: WATCH.shake(S.sky, S.now ? S.now.lat : null, S.now ? S.now.lon : null, Date.now()), space: WATCH.storm(S.sky, Date.now()),
     backup: { items: items.length, days: S.lastBackupAt ? C.daysLeft(today(), S.lastBackupAt.slice(0, 10)) : null },
     sync: { on: !!S.sync.code, status: S.sync.status },
   });
@@ -3194,6 +3239,24 @@ function sysWords(id, st) {
       : { value: 'No reading', say: none, rule: `Amber from gusts of ${WATCH.WIND_WATCH} km/h, red from ${WATCH.WIND_WARN} km/h.`, go: out };
     case 'air': return x ? { value: `AQI ${n0(x.v)}`, say: `${x.word}: the worst hour of air in the days ahead, on the United States air quality index.`, rule: 'Amber from 101, red from 151.', go: out }
       : { value: 'No reading', say: st.state === 'on' ? 'The forecast came without an air reading.' : none, rule: 'Amber from 101 on the air quality index, red from 151.', go: out };
+    case 'quake': {
+      const base = 'Amber from light shaking (felt indoors by many), red from strong (felt by all, slight damage). An estimate from size and distance alone: it can be a level out.';
+      if (!st.x) return st.state === 'noloc' ? { value: 'Needs location', say: 'The world’s earthquakes are read, but the app does not know where this phone is, so it cannot say what reached you. The position stays on this phone.', rule: base, go: navigator.geolocation ? ['Turn on location', 'act', 'watch-on'] : null }
+        : { value: 'No reading', say: st.state === 'old' ? 'The list of earthquakes is over 6 hours old, so the app does not say that nothing reached you. It reads again with a connection.' : 'The list of earthquakes has not been read yet. It needs a connection.', rule: base, go: null };
+      const q = st.x.top, a = S.settings.situation.answers || {}, high = a.homeType === 'highrise' && (a.floor === 'mid' || a.floor === 'high');
+      const rule = base + (q && q.rough ? ' This one is less sure: the method was made for magnitude 5 to 7.9, within 300 km.' : '')
+        + (q && high ? ' On a high floor you can feel more than this when a large earthquake is far away.' : '') + ` List read ${agoText(st.x.at)}.`;
+      return q ? { value: `M${n1(q.mag)} · ${n0(q.km)} km`, say: `${q.place ? q.place + ', ' : ''}${agoText(new Date(q.time).toISOString())}. Estimate where you are: ${WATCH.mmiWord(q.mmi)} shaking.${q.tsunami ? ' The USGS marks it as one that could raise a tsunami: check the official warnings for your coast.' : ''}`, rule, go: null }
+        : { value: 'Nothing felt', say: `No earthquake of magnitude 4.5 or more reached you in the last 3 days. ${plural(st.x.n, 'earthquake')} read worldwide.`, rule, go: null };
+    }
+    case 'space': {
+      const base = 'Amber for a severe storm (G4 on NOAA’s scale), red for an extreme one (G5), from NOAA’s 3-day forecast. Smaller storms are common and are shown in green.';
+      if (!st.x) return { value: 'No reading', say: st.state === 'old' ? 'The solar forecast is over a day old or no longer reaches today. It reads again with a connection.' : 'The solar forecast has not been read yet. It needs a connection.', rule: base, go: null };
+      const x = st.x, days = Math.round((new Date(new Date(x.t).toDateString()) - new Date(new Date().toDateString())) / 86400000), day = days <= 0 ? 'today' : days === 1 ? 'tomorrow' : new Date(x.t).toLocaleDateString(LOC, { weekday: 'short' });
+      const means = x.g >= 5 ? ' At this level some power grids can collapse or black out, satellite navigation can be degraded for days, and radio may not work in many areas.' : x.g === 4 ? ' At this level power grids can have widespread voltage problems, and satellite navigation can be degraded for hours.' : '';
+      return { value: x.g ? `G${x.g} · ${day}` : 'Quiet', say: x.g ? `${x.g === 5 ? 'An' : 'A'} ${WATCH.G_WORDS[x.g]} geomagnetic storm is forecast ${day}: the planetary K index reaches ${n1(x.kp)}.${means}` : `No geomagnetic storm is forecast for the next 3 days. The planetary K index stays at ${n1(x.kp)} or under.`,
+        rule: `${base} Forecast read ${agoText(x.at)}.`, go: x.g >= WATCH.G_WATCH ? ['Open the power board', 'board', 'power'] : null };
+    }
     case 'link': return { value: st.online ? 'Online' : 'Offline', say: st.online ? 'This phone has a connection, so the forecast and sync can update.' : 'This phone has no connection. The app works as it is; the forecast and sync wait.', rule: 'Green online, amber offline.', go: null };
     case 'backup': return { value: st.days === null ? 'Never' : st.days <= 0 ? 'Today' : `${n0(st.days)} d ago`, say: 'A backup file is the only copy of your list outside your own devices.',
       rule: 'Green within 30 days, amber after that. Grey until there are 5 items to lose.', go: ['Open backup', 'hash', '#more'] };
@@ -3202,21 +3265,38 @@ function sysWords(id, st) {
     default: return { value: '', say: '', rule: '', go: null };
   }
 }
-/** The two lines under the dial: how the systems stand, and what the forecast shows. Each with its colour and the words for a screen reader. */
+/**
+ * The two lines under the dial: how the systems stand, and what is coming from outside. Each with its colour and the words for
+ * a screen reader. Only the lights the household keeps on the command centre count. ping: the colour of the pulse from the centre,
+ * or null for none. It is green only when the weather is watched and shows nothing, or when the household watches no weather and
+ * what it does watch outside is read and quiet.
+ */
 function monitorWords(mon) {
-  const t = mon.t, rd = mon.rd, n = S.now;
+  const t = mon.t, rd = mon.rd, n = S.now, RANK = { ok: 0, watch: 1, warn: 2 }, shown = new Set(mon.list.map(x => x.id));
   const parts = [[t.ok, 'green'], [t.watch, 'to watch'], [t.warn, 'red'], [t.off, 'not known']].filter(p => p[0]).map(p => `${p[0]} ${p[1]}`);
   const sys = { cls: !t.n ? 'off' : t.warn ? 'warn' : t.watch ? 'watch' : t.ok ? 'ok' : 'off', line: !t.n ? 'Nothing is watched' : t.ok === t.n ? `All ${t.n} systems green` : parts.join(' · ') };
   const when = b => (b.ahead === 0 ? 'today' : b.ahead === 1 ? 'tomorrow' : dayName(b.day));
   const what = b => (b.kind === 'heat' ? `Heat${b.over !== null && b.over >= 0.5 ? ` +${n0(b.over)}°` : ''}` : b.kind === 'air' ? `Air ${String(b.word || '').toLowerCase()}` : b.kind === 'wind' ? `Gusts ${n0(b.v)} km/h` : b.word || 'Rain');
-  const out = { cls: rd.state !== 'on' ? 'off' : rd.level,
-    line: rd.state === 'off' ? 'Not watching outside' : rd.state === 'old' ? `Not watching · read ${agoText(n.at)}` : rd.top ? `${what(rd.top)} · ${when(rd.top)}${rd.found.length > 1 ? ` · +${rd.found.length - 1}` : ''}` : `No threat in the forecast · ${plural(rd.span, 'day')}` };
+  // What stands at watch or warning: in the forecast, an earthquake that reached the household, a solar storm. The worst first, then the soonest.
+  const found = rd.found.filter(b => shown.has(b.kind)).map(b => ({ level: b.level, ahead: b.ahead, text: `${what(b)} · ${when(b)}`, say: `${what(b).toLowerCase()} ${when(b)}` }));
+  const q = mon.states.quake, sp = mon.states.space, live = id => shown.has(id) && !!mon.states[id].x;
+  if (live('quake') && q.x.top && q.level !== 'ok') found.push({ level: q.level, ahead: 0, text: `Earthquake M${n1(q.x.top.mag)} · ${n0(q.x.top.km)} km`, say: `an earthquake of magnitude ${n1(q.x.top.mag)}, ${n0(q.x.top.km)} km away` });
+  if (live('space') && sp.level !== 'ok') found.push({ level: sp.level, ahead: Math.max(0, Math.round((sp.x.t - Date.now()) / 86400000)), text: `Solar storm G${sp.x.g}`, say: `a solar storm of level G${sp.x.g}` });
+  found.sort((a, b) => RANK[b.level] - RANK[a.level] || a.ahead - b.ahead);
+  const top = found[0] || null, weather = ['heat', 'rain', 'wind', 'air'].some(id => shown.has(id)), sky = ['quake', 'space'].filter(id => shown.has(id));
+  // With no weather light kept, the line speaks for the earthquake and solar lights alone: green only when each one kept is read.
+  const quiet = !weather && sky.length && sky.every(live) ? (sky.length === 2 ? 'No earthquake, no solar storm' : sky[0] === 'quake' ? 'No earthquake reached you' : 'No solar storm in the forecast') : '';
+  const calm = weather ? (rd.state === 'on' ? `No threat in the forecast · ${plural(rd.span, 'day')}` : '') : quiet;
+  const idle = !weather ? 'Not watching outside' : rd.state === 'old' ? `Weather not watched · read ${agoText(n.at)}` : 'Weather not watched · location off';
+  const ping = top ? top.level : calm ? 'ok' : null;
+  const out = { cls: ping || 'off', line: top ? `${top.text}${found.length > 1 ? ` · +${found.length - 1}` : ''}` : calm || idle };
   const said = (!t.n ? 'Nothing is watched' : t.ok === t.n ? `All ${t.n} systems green` : `Of ${plural(t.n, 'system')}: ${parts.join(', ')}`) + '. '
-    + (rd.state === 'off' ? 'Not watching outside: location is off' : rd.state === 'old' ? `Not watching outside: the forecast was read ${agoText(n.at)}` : rd.found.length ? 'In the forecast: ' + rd.found.map(b => `${what(b).toLowerCase()} ${when(b)}`).join(', ') : `No threat in the forecast for the next ${plural(rd.span, 'day')}`);
-  return { sys, out, said };
+    + (top ? 'From outside: ' + found.map(b => b.say).join(', ') : calm ? (weather ? `No threat in the forecast for the next ${plural(rd.span, 'day')}` : quiet)
+      : !weather ? 'Nothing outside is watched' : rd.state === 'old' ? `The weather is not watched: the forecast was read ${agoText(n.at)}` : 'The weather is not watched: location is off');
+  return { sys, out, said, ping };
 }
-/** The gauge: a 270 degree dial with a tick every 2.5 points, on a radar that sweeps while the look is Prep season. mon: what the command centre watches. */
-function gauge(score, mon) {
+/** The gauge: a 270 degree dial with a tick every 2.5 points, on a radar that sweeps while the look is Prep season. mon: what the command centre watches. ping: the colour of the pulse, or null for none. */
+function gauge(score, mon, ping) {
   const R = 104, X = 150, Y = 128, L = 2 * Math.PI * R, arc = L * 0.75, on = arc * Math.max(0, Math.min(100, score)) / 100, P = Math.PI / 180;
   let ticks = '';
   for (let i = 0; i <= 40; i++) {
@@ -3227,10 +3307,11 @@ function gauge(score, mon) {
   // A light brightens as the sweep passes its bearing: its own turn of the same clock, started that far ahead.
   const lights = !mon ? '' : mon.list.map(x => {
     const lv = mon.states[x.id].level, cx = X + LIGHT_R * Math.cos(x.at * P), cy = Y + LIGHT_R * Math.sin(x.at * P), c = `cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}"`;
-    return `<g class="sys lv-${lv}" data-sys="${x.id}" style="--d:${(x.at / 360 * SWEEP_S - SWEEP_S).toFixed(2)}s"><circle class="hit" ${c} r="11"/><circle class="halo" ${c} r="7.6" style="transform-origin:${cx.toFixed(1)}px ${cy.toFixed(1)}px"/>${lv === 'warn' ? `<circle class="lock" ${c} r="9.4"/>` : ''}<svg class="ico" x="${(cx - 6.5).toFixed(1)}" y="${(cy - 6.5).toFixed(1)}" width="13" height="13" viewBox="0 0 24 24">${sysIcon(x)}</svg></g>`; }).join('');
+    const pt = (r, a) => `${(X + r * Math.cos(a * P)).toFixed(1)} ${(Y + r * Math.sin(a * P)).toFixed(1)}`, a1 = x.at - HIT_DEG, a2 = x.at + HIT_DEG;
+    return `<g class="sys lv-${lv}" data-sys="${x.id}" style="--d:${(x.at / 360 * SWEEP_S - SWEEP_S).toFixed(2)}s"><path class="hit" d="M${pt(HIT_R[0], a1)}L${pt(HIT_R[1], a1)}A${HIT_R[1]} ${HIT_R[1]} 0 0 1 ${pt(HIT_R[1], a2)}L${pt(HIT_R[0], a2)}A${HIT_R[0]} ${HIT_R[0]} 0 0 0 ${pt(HIT_R[0], a1)}Z"/><circle class="halo" ${c} r="7.6" style="transform-origin:${cx.toFixed(1)}px ${cy.toFixed(1)}px"/>${lv === 'warn' ? `<circle class="lock" ${c} r="9.4"/>` : ''}<svg class="ico" x="${(cx - 6.5).toFixed(1)}" y="${(cy - 6.5).toFixed(1)}" width="13" height="13" viewBox="0 0 24 24">${sysIcon(x)}</svg></g>`; }).join('');
   return `<svg class="gauge" viewBox="0 0 300 236" aria-hidden="true">
-    <g class="radar${rd ? ` rs-${rd.state !== 'on' ? 'off' : rd.level}` : ''}"><circle cx="${X}" cy="${Y}" r="34" stroke-dasharray="1 5"/><circle cx="${X}" cy="${Y}" r="58"/><circle cx="${X}" cy="${Y}" r="82" stroke-dasharray="1 5"/><path d="M${X - 82} ${Y}H${X + 82}M${X} ${Y - 82}V${Y + 82}"/>
-      <g class="sweep"><path class="wedge" d="M${X} ${Y}L${X + 82} ${Y}A82 82 0 0 0 ${wx} ${wy}Z"/><line x1="${X}" y1="${Y}" x2="${X + 82}" y2="${Y}"/></g>${rd && rd.state === 'on' ? `<circle class="ping" cx="${X}" cy="${Y}" r="82"/>` : ''}${lights}</g>
+    <g class="radar${rd ? ` rs-${ping || 'off'}` : ''}"><circle cx="${X}" cy="${Y}" r="34" stroke-dasharray="1 5"/><circle cx="${X}" cy="${Y}" r="58"/><circle cx="${X}" cy="${Y}" r="82" stroke-dasharray="1 5"/><path d="M${X - 82} ${Y}H${X + 82}M${X} ${Y - 82}V${Y + 82}"/>
+      <g class="sweep"><path class="wedge" d="M${X} ${Y}L${X + 82} ${Y}A82 82 0 0 0 ${wx} ${wy}Z"/><line x1="${X}" y1="${Y}" x2="${X + 82}" y2="${Y}"/></g>${ping ? `<circle class="ping" cx="${X}" cy="${Y}" r="82"/>` : ''}${lights}</g>
     <circle class="g-track" cx="${X}" cy="${Y}" r="${R}" stroke-dasharray="${arc.toFixed(1)} ${L.toFixed(1)}" transform="rotate(135 ${X} ${Y})"/>
     ${on > 0.5 ? `<circle class="g-arc" cx="${X}" cy="${Y}" r="${R}" stroke-dasharray="${on.toFixed(1)} ${L.toFixed(1)}" style="--full:${L.toFixed(1)}" transform="rotate(135 ${X} ${Y})"/>` : ''}
     <g class="g-ticks">${ticks}</g></svg>`;
@@ -3277,8 +3358,8 @@ function openMonitor(choose) {
         return `<li><button class="pdev" type="button" data-sys="${x.id}" aria-label="${esc(x.name)}: ${esc(w.value)}. ${LEVEL_WORD[st.level]}. Open it."><span class="pd-ico lv-${st.level}">${svg(sysIcon(x))}</span><span class="pd-main"><b>${esc(x.name)}</b><small>${esc(w.value)}</small></span><i class="led lv-${st.level}" aria-hidden="true"></i><i aria-hidden="true">›</i></button></li>`; };
       dlg.innerHTML = `<div class="dlg puse mon"><div class="dlg-head"><h2>${edit ? 'What Home watches' : 'Command centre'}</h2><button class="btn small" type="button" data-x="close">Close</button></div>
         ${edit ? '<p class="note">Tick what you want a light for on the dial. What you leave out is still counted everywhere else.</p>' : `<div class="mon-top"><span class="sc-line sc-${mw.sys.cls}"><i aria-hidden="true"></i>${esc(mw.sys.line)}</span><span class="sc-line sc-${mw.out.cls}"><i aria-hidden="true"></i>${esc(mw.out.line)}</span></div>`}
-        ${CC.GROUPS.map(([g, name]) => { const rows = CC.SYSTEMS.filter(x => x.group === g).map(row).join(''); return rows ? `<span class="mono">${name}${g === 'outside' && S.now && !edit ? ` · read ${agoText(S.now.at)}` : ''}</span><ul class="pdevs">${rows}</ul>` : ''; }).join('')}
-        ${edit ? '' : '<p class="note">Each has a light on the dial that brightens as the sweep passes: green is fine, amber is worth a look, red cannot wait, grey is not known. The pulse from the centre is the forecast, green when it shows nothing. A forecast is not an official warning, and green is not a promise.</p>'}
+        ${CC.GROUPS.map(([g, name]) => { const rows = CC.SYSTEMS.filter(x => x.group === g).map(row).join(''); return rows ? `<span class="mono">${name}${g === 'outside' && S.now && !edit ? ` · forecast read ${agoText(S.now.at)}` : ''}</span><ul class="pdevs">${rows}</ul>` : ''; }).join('')}
+        ${edit ? '' : '<p class="note">Each has a light on the dial that brightens as the sweep passes: green is fine, amber is worth a look, red cannot wait, grey is not known. The pulse from the centre is what comes from outside: green when the forecast shows nothing. A forecast is not an official warning, and green is not a promise.</p>'}
         <div class="dlg-foot">${edit ? '<button class="btn primary grow" type="button" data-x="view">Done</button>' : '<button class="btn grow" type="button" data-x="edit">Choose what is watched</button>'}</div></div>`;
     };
     paint();
@@ -3335,7 +3416,7 @@ function levelCard() {
   let h = `<section class="coach${intro}"><div class="coach-top"><div class="seg skin" role="group" aria-label="Look"><button data-act="skin" data-v="" aria-pressed="${!tac}">Prep season</button><button data-act="skin" data-v="tac" aria-pressed="${tac}">SHTF</button></div></div>`;
   if (S.lowBattery && !tacManual()) h += '<p class="note">Battery is low, so the app is on the SHTF look: black and still.</p>';
   // The dial is the rank: its arc is the way to the next one.
-  h += `<button class="lvl" data-act="levels" aria-label="Rank ${rank.n}, ${esc(rank.name)}. ${R.nxt ? `${R.pct}% of the way to ${esc(R.nxt.name)}: ${esc(v.next.name)}.` : 'The top rank.'} ${done ? `${esc(done)} is done.` : 'Nothing passed yet.'} Open the ladder."><span class="dial">${gauge(R.nxt ? R.pct : 100, mon)}
+  h += `<button class="lvl" data-act="levels" aria-label="Rank ${rank.n}, ${esc(rank.name)}. ${R.nxt ? `${R.pct}% of the way to ${esc(R.nxt.name)}: ${esc(v.next.name)}.` : 'The top rank.'} ${done ? `${esc(done)} is done.` : 'Nothing passed yet.'} Open the ladder."><span class="dial">${gauge(R.nxt ? R.pct : 100, mon, mw.ping)}
       <span class="lvl-n">${CHEVRONS(rank.n)}<b>${esc(rank.name)}</b><small>Rank ${rank.tag}</small></span>
       <span class="lvl-rank"><span class="mono">${R.nxt ? `<b>${R.pct}%</b> to ${esc(R.nxt.name)}` : 'Top rank'}</span></span></span></button>
     <button class="lvl-scan" type="button" data-act="monitor" aria-label="Command centre. ${esc(mw.said)}. Open it."><span class="sc-line sc-${mw.sys.cls}"><i aria-hidden="true"></i>${esc(mw.sys.line)}</span><span class="sc-line sc-${mw.out.cls}"><i aria-hidden="true"></i>${esc(mw.out.line)}</span></button>`;
@@ -4366,6 +4447,7 @@ window.addEventListener('online', () => scheduleSync(500));
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return;
   scheduleSync(500);
+  if (S.view === 'ready') maybeSky();
   // An installed app can sit open for days. Coming back to it is the moment to look for a new version, and to take one that is waiting.
   if (S.updateReady) maybeApply(); else if (Date.now() - UP.checkedAt > 10 * 60000) checkUpdate(false);
 });
