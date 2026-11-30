@@ -196,11 +196,29 @@ export function elsewhere(item, s) {
   return !!(k && item && item.location && (k[item.location] === 'safehouse' || k[item.location] === 'gethome'));
 }
 
+// What is used up by being used: water (not a filter or tablets), food, pet food, cooking fuel (not the stove) and stored power (not a light).
+const SUPPLY = { water: t => t !== 'treatment', food: () => true, pets: () => true, fuel: t => t !== 'stove', power: t => t !== 'light' };
+let bagAt = (loc, s) => { const k = s && s.situation && s.situation.kinds; return !!(k && k[loc] === 'bag'); };
+/** The app knows more ways a location can be a grab bag than its recorded kind (its starting name, a leaving scenario). It says so here. */
+export function bagsAre(fn) { bagAt = fn; }
+/**
+ * Whether an item is held back in a grab bag as a reserve for leaving. Only once the household has said its bags are a reserve
+ * (bagReserve): then the supplies in a bag are the bag's own and are not counted at home, so the same litre is not counted once
+ * for staying and once for leaving. Gear in a bag (a light, a filter, a stove) is not used up by being used, and still counts at home.
+ */
+export function reserved(item, s) {
+  if (!s || s.bagReserve !== true || !item || !item.location) return false;
+  const f = SUPPLY[item.area];
+  return !!f && f(item.type) && bagAt(item.location, s);
+}
+/** Whether an item is at hand at home: not kept somewhere else, and not held back in a grab bag. */
+export const atHome = (item, s) => !elsewhere(item, s) && !reserved(item, s);
+
 function usable(item, scn, s, today) {
   if (item.deleted) return false;
   if (!((num(item.qty) || 0) > 0)) return false;
   if (Array.isArray(scn.locations) && scn.locations.length) { if (!scn.locations.includes(item.location)) return false; }
-  else if (elsewhere(item, s)) return false;      // kept at a safe house: only a scenario that names the place counts it
+  else if (elsewhere(item, s) || reserved(item, s)) return false;      // kept at a safe house, or held back in a grab bag: only a scenario that names the place counts it
   const d = daysLeft(item.bestBefore, today);
   if (d !== null && d < 0) {
     if (item.area === 'medical') return false;       // medicine past its expiry never counts
@@ -517,7 +535,7 @@ export function planMeals(items, s, today, opts) {
     const q = num(it.qty) || 0, k = num(it.kcal) || 0;
     if (q <= 0 || k <= 0) continue;
     if (Array.isArray(o.locations) && o.locations.length) { if (!o.locations.includes(it.location)) continue; }
-    else if (elsewhere(it, s)) continue;
+    else if (elsewhere(it, s) || reserved(it, s)) continue;
     const d = daysLeft(it.bestBefore, today);
     if (d !== null && d < 0 && !s.countExpired) continue;
     if (it.needsCooking && !o.canCook) continue;

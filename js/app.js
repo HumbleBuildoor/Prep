@@ -23,7 +23,7 @@ import * as WAYS from './ways.js';
 import * as PROOF from './proof.js';
 import * as LO from './loadout.js';
 
-const APP_VERSION = '1.50.0';
+const APP_VERSION = '1.51.0';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -1222,7 +1222,7 @@ function waterDay() {
 }
 /** Litres that could still be filled: what the containers hold, less what an event has already put in them. */
 function fillLeft(list) {
-  const sums = HOLD.fillSums(list || []), its = live().filter(i => i.area === 'water' && !C.elsewhere(i, S.settings));
+  const sums = HOLD.fillSums(list || []), its = live().filter(i => i.area === 'water' && C.atHome(i, S.settings));
   const inThem = name => its.reduce((x, i) => x + (i.name === name ? (C.num(i.qty) || 0) * (C.num(i.cap) || 0) : 0), 0);
   return { drink: Math.max(0, sums.drink - inThem(WT.FILLED.drink)), wash: Math.max(0, sums.wash - inThem(WT.FILLED.wash)), all: sums.drink + sums.wash };
 }
@@ -1249,7 +1249,7 @@ function openHold() {
     };
     dlgCleanup = () => { const was = dirty; persist('Saved.').then(() => { if (was) refresh(); }); };
     const pic = () => {
-      const w = homeCeiling().water, stored = C.totals(live().filter(i => i.area === 'water' && !C.elsewhere(i, s))).water, sums = fillLeft(h.fill), day = waterDay();
+      const w = homeCeiling().water, stored = C.totals(live().filter(i => i.area === 'water' && C.atHome(i, s))).water, sums = fillLeft(h.fill), day = waterDay();
       const room = Math.max(0, w.limit - stored), bonus = sums.drink + sums.wash, total = Math.max(1, Math.max(w.limit, stored) + bonus), pc = v => (v / total * 100).toFixed(1);
       const adds = [sums.drink > 0 && day.D > 0 ? `${fmtDays(sums.drink / day.D)} d to drink` : '', sums.wash > 0 && day.W > 0 ? `${fmtDays(sums.wash / day.W)} d to wash` : ''].filter(Boolean).join(' · ');
       const p = el('hd-pic'), n = el('hd-space');
@@ -1798,7 +1798,8 @@ function viewMore() {
         ${N('s-bagg', 'One pack, g', s.bagMaxG ?? 500, 1)}${N('s-bagl', 'One water bottle, L', s.bagMaxL ?? 1.5)}
         ${N('s-bagk', 'Food must give at least, kcal per 100 g', s.bagMinKcal100 ?? 300, 1)}</div>
       <label class="c"><input id="s-protlim" type="checkbox"${s.proteinLimits !== false ? ' checked' : ''}><span>Protein can limit the days of food</span></label>
-      <label class="c"><input id="s-expired" type="checkbox"${s.countExpired ? ' checked' : ''}><span>Count stock that is past its best-before date</span></label>${save}`) +
+      <label class="c"><input id="s-expired" type="checkbox"${s.countExpired ? ' checked' : ''}><span>Count stock that is past its best-before date</span></label>
+      <label class="c"><input id="s-bagres" type="checkbox"${s.bagReserve === true ? ' checked' : ''}><span>Keep what is in the grab bags as a reserve for leaving: its water, food, fuel and power are not counted at home</span></label>${save}`) +
     fold('lists', 'Locations and categories', `${s.locations.length} / ${s.foodCategories.length}`, `<div class="grid2"><label class="f">Locations, one per line<textarea id="s-locs" rows="6">${esc(s.locations.join('\n'))}</textarea></label>
       <label class="f">Food categories, one per line<textarea id="s-fcats" rows="6">${esc(s.foodCategories.join('\n'))}</textarea></label></div>
       <p class="note">Oil is the category named "${esc(s.oilCategory)}" and sweeteners the one named "${esc(s.sweetCategory)}".</p>${save}`) + '</form>' +
@@ -2935,6 +2936,7 @@ function kindOf(loc) {
   return d === 'bag' && !lists.length ? d : '';      // a starting bag the household has taken out of its leaving scenarios is no longer a bag
 }
 const locsOf = kind => S.settings.locations.filter(l => kindOf(l) === kind);
+C.bagsAre(loc => kindOf(loc) === 'bag');
 /** The locations that are part of the home: every one that is not a bag, a vehicle or a safe house. */
 const atHomeLocs = () => S.settings.locations.filter(l => !PLACE_KINDS.includes(kindOf(l)));
 /** The locations that are grab bags. */
@@ -3033,6 +3035,7 @@ function settleJourney() {
   const s = S.settings, j = s.journey || {};
   if (S.error || j.finished || !journeyState().finished) return false;
   s.journey = { ...j, started: j.started || nowISO(), finished: nowISO(), seen: { ...(j.seen || {}) } };
+  if (s.bagReserve == null) s.bagReserve = true;      // a new household keeps its grab bags as a reserve from the start; an older one is asked
   return true;
 }
 
@@ -3085,7 +3088,7 @@ const CAN = TEMPLATES.fuel[0].set;
 function waysCtx() {
   const s = S.settings, sit = s.situation || {}, a = sit.answers || {}, bare = yardSettings('bare'), t0 = today();
   const good = i => { const d = C.daysLeft(i.bestBefore, t0); return d === null || d >= 0 || !!s.countExpired; };
-  const items = live().filter(i => (C.num(i.qty) || 0) > 0 && good(i)), hand = items.filter(i => !C.elsewhere(i, s));
+  const items = live().filter(i => (C.num(i.qty) || 0) > 0 && good(i)), hand = items.filter(i => C.atHome(i, s));
   const t = C.totals(hand), pp = C.peopleOf(s), pets = (C.num(s.dogs) || 0) + (C.num(s.cats) || 0), seconds = locsOf('safehouse');
   const heat = C.heatFor({ place: 'home', grid: false }, a, hand.filter(i => i.area === 'fuel' && i.type === 'stove'));
   const how = loc => { const mine = placeFacts(loc).reach; return [].concat(mine !== undefined ? mine : (seconds.length === 1 && a.reach) || []); };
@@ -3184,6 +3187,8 @@ function levelChecks() {
   }
   if (passed >= 40 && lo.step >= 1) add(40, { id: 'needgh', topic: 'needgh', short: 'A get-home bag', t: 'you', opt: true, have: locsOf('gethome').length ? 1 : 0, of: 1, label: 'A get-home bag, at work or in the car', ok: locsOf('gethome').length > 0, share: 0, act: 'places',
     add: 'One bag, one person, one day', hint: 'kept at work or in the car', step: 'Add a bag you keep at work or in the car as a place, and say it is a get-home bag.' });
+  if (S.settings.bagReserve == null && (S.settings.journey || {}).finished && bagStock().length) add(40, { id: 'bagrule', topic: 'bagrule', short: 'Grab bags', t: 'you', opt: true, have: 0, of: 1, label: 'Say what the grab bags are for', ok: false, share: 0, act: 'reserve',
+    add: 'A reserve, or counted at home', hint: 'your choice', step: 'Your grab bags hold water, food or power. Say whether it is kept back for leaving, or counted at home as well.' });
   if (passed >= 40) add(40, { id: 'skill', topic: 'skill', short: 'First aid', t: 'you', opt: true, have: pr.trained ? 1 : 0, of: 1, label: 'Someone trained in first aid', ok: pr.trained, share: 0, act: 'proof:skills',
     add: 'A first-aid class', hint: 'one adult is the start', step: pr.skills.some(k => k.aid) ? 'Your first-aid class is out of date. Take it again, and log the new one.' : 'Take a first-aid class, and log it with the date on its certificate. One adult is the start.' });
   return all;
@@ -3196,7 +3201,7 @@ function baseChecks() {
   const bare = yardSettings('bare');
   const pets = (C.num(s.dogs) || 0) + (C.num(s.cats) || 0);
   // Level 20: dry taps for 3 days, power on. Only water that is in the home counts: no empty containers, no river or pool.
-  const wp = WT.plan({ id: 'level-20', place: 'home', grid: true, tap: false, shops: true, days: 3 }, items.filter(i => i.area === 'water' && !C.elsewhere(i, s)), bare, { ...a, containersL: 0, tubL: 0, source: [] }, { pets, target: 3 });
+  const wp = WT.plan({ id: 'level-20', place: 'home', grid: true, tap: false, shops: true, days: 3 }, items.filter(i => i.area === 'water' && C.atHome(i, s)), bare, { ...a, containersL: 0, tubL: 0, source: [] }, { pets, target: 3 });
   const hold = Math.max(0, C.num(s.reserveDays) ?? 1) * C.peopleOf(s).water * bare.drinkL, gap = Math.max(0, 3 * wp.D + hold - wp.stock.sealed - wp.stock.filled);
   const wdays = Number.isFinite(wp.drinkDays) ? wp.drinkDays : 3;
   // Level 30: a 3-day power cut at home, with the taps doing whatever this home's taps do in a power cut. Shops are not counted on at all,
@@ -3270,7 +3275,7 @@ function baseChecks() {
   // Water. A home is never asked for more than it can hold: its own figure once it has given one, and until then the working rule of 3 days.
   const hold5 = Math.max(0, C.num(s.reserveDays) ?? 1) * C.peopleOf(s).water * basic.drinkL;
   const gap5 = short7(wl5) > 0.05 ? short7(wl5) + Math.max(0, hold5 - (w5.info ? w5.info.stock.reserve : 0)) : 0;      // litres to add: the days still short, and the day held back
-  const stored = C.totals(items.filter(i => i.area === 'water' && !C.elsewhere(i, s))).water, limit = storeLimit(), limitSet = C.num(s.storeL) !== null, room = Math.max(0, limit - stored);
+  const stored = C.totals(items.filter(i => i.area === 'water' && C.atHome(i, s))).water, limit = storeLimit(), limitSet = C.num(s.storeL) !== null, room = Math.max(0, limit - stored);
   const brim = room > 0.05 ? items.concat({ id: '\u0000', area: 'water', type: 'drinking', name: '', location: home, qty: 1, cap: room, confirmed: true }) : items;
   const wd5 = d7(w5), wcap = !w5 ? WEEK : d7(C.evaluate(weekScn, brim, basic, today(), typeLabel).needs.find(n => n.id === 'water'));      // the days of water with the home full
   const wMaxed = !!w5 && limitSet && wcap < WEEK - 1e-6, weekL = stored + gap5;       // its own figure is short of a week, whatever is added
@@ -3298,7 +3303,7 @@ function baseChecks() {
   })()];
   // Food. What needs cooking counts only for the days there is a way to cook it, and gas indoors is never asked for past the safe line.
   const fd5 = d7(f5), kK5 = short7(kl5), fi = (f5 && f5.info) || {}, raw = Math.max(0, (fi.cook || 0) - (fi.cookUsable || 0));
-  const cans = Math.floor(Math.max(0, gasMax() - gasG(items.filter(i => !C.elsewhere(i, s)))) / (C.num(CAN.unitSize) || 250));
+  const cans = Math.floor(Math.max(0, gasMax() - gasG(items.filter(i => !C.elsewhere(i, s)))) / (C.num(CAN.unitSize) || 250));      // a safety limit: a can in a grab bag is still in the home
   const food5 = !f5 ? [] : [{ id: 'food', topic: 'food', t: 'home', loc: home, have: fd5, of: WEEK, unit: 'days', label: `Food for ${W.a}`, ok: fd5 >= WEEK, share: fd5 / WEEK, act: 'add-food',
     add: kl5 && kl5.days < WEEK ? `+ ${n0(kK5)} kcal` : '+ protein', hint: kl5 && kl5.days < WEEK ? `${fmtDays(kK5 / kl5.perDay)} more ${fmtDays(kK5 / kl5.perDay) === '1' ? 'day' : 'days'}` : 'canned fish, meat or beans',
     step: !items.some(i => i.area === 'food') ? 'Log the food you already have. The cupboard sweep takes it one pack at a time.'
@@ -3652,7 +3657,7 @@ function levelCard() {
   const done = v.passed ? LVL.LEVELS.find(L => L.n === v.passed).name : '';
   const intro = S.intro ? ' intro' : ''; S.intro = false;
   const tac = document.body.classList.contains('tac');
-  const all = stopEval(), stops = stopDays(null, all), mon = monitorNow(all), mw = monitorWords(mon), pf = proofNow(v.passed);
+  const all = stopEval(), stops = stopDays(null, all), held = S.settings.bagReserve === true && bagStock().length ? stopDays({ bagReserve: false }) : null, mon = monitorNow(all), mw = monitorWords(mon), pf = proofNow(v.passed);
   let h = `<section class="coach${intro}"><div class="coach-top"><div class="seg skin" role="group" aria-label="Look"><button data-act="skin" data-v="" aria-pressed="${!tac}">Prep season</button><button data-act="skin" data-v="tac" aria-pressed="${tac}">SHTF</button></div></div>`;
   if (S.lowBattery && !tacManual()) h += '<p class="note">Battery is low, so the app is on the SHTF look: black and still.</p>';
   // The dial is the rank: its arc is the way to the next one.
@@ -3660,8 +3665,8 @@ function levelCard() {
       <span class="lvl-n">${CHEVRONS(rank.n)}<b>${esc(rank.name)}</b><small>Rank ${rank.tag}${pf.of ? `<span class="pv${pf.proven ? ' all' : ''}" aria-hidden="true">${pf.held.map(x => `<i class="${x.fresh ? 'on' : ''}"></i>`).join('')}</span>` : ''}</small></span>
       <span class="lvl-rank"><span class="mono">${v.passed >= LVL.ESSENTIAL ? `<b class="ess">Essentials covered</b>${R.nxt && v.built ? ` · ${R.pct}% to ${esc(R.nxt.name)}` : ''}` : R.nxt ? `<b>${R.pct}%</b> to ${esc(R.nxt.name)}` : 'Top rank'}</span></span></span></button>
     <button class="lvl-scan" type="button" data-act="monitor" aria-label="Command centre. ${esc(mw.said)}. Open it."><span class="sc-line sc-${mw.sys.cls}"><i aria-hidden="true"></i>${esc(mw.sys.line)}</span><span class="sc-line sc-${mw.out.cls}"><i aria-hidden="true"></i>${esc(mw.out.line)}</span></button>`;
-  h += `<div class="reads-top mono">If everything stopped today<span>Bare minimum</span></div><div class="reads">${stops.map((r, i) => { const d = r.days, cls = d === null ? 'none' : d < 1 ? 'bad' : d < 3 ? 'low' : 'ok';
-      return `<button class="read r-${cls}" type="button" data-act="board" data-v="${r.id}" aria-label="${r.label}: ${d === null ? 'not logged' : `${readDays(d)} days`}. Open the ${r.label.toLowerCase()} board."><span class="mono">${areaIcon(r.id)}${r.label}</span><span class="read-n"><b>${readDays(d)}</b><small>${d === null ? 'not logged' : r.id === 'power' && ownUse() ? 'days at your use' : 'days'}</small></span><span class="bar"><i style="width:${d === null ? 0 : Math.round(Math.min(1, d / 14) * 100)}%;animation-delay:${0.4 + i * 0.15}s"></i></span></button>`; }).join('')}</div>`;
+  h += `<div class="reads-top mono">If everything stopped today<span>Bare minimum</span></div><div class="reads">${stops.map((r, i) => { const d = r.days, x = held ? Math.max(0, (held[i].days ?? 0) - (d ?? 0)) : 0, cls = d === null ? 'none' : d < 1 ? 'bad' : d < 3 ? 'low' : 'ok';
+      return `<button class="read r-${cls}" type="button" data-act="board" data-v="${r.id}" aria-label="${r.label}: ${d === null ? 'not logged' : `${readDays(d)} days`}${x >= 0.05 ? `, and ${fmtDays(x)} more held back in the grab bags` : ''}. Open the ${r.label.toLowerCase()} board."><span class="mono">${areaIcon(r.id)}${r.label}</span><span class="read-n"><b>${readDays(d)}</b><small>${d === null ? 'not logged' : r.id === 'power' && ownUse() ? 'days at your use' : 'days'}</small></span><span class="bar${x >= 0.05 ? ' has-res' : ''}"><i style="width:${d === null ? 0 : Math.round(Math.min(1, d / 14) * 100)}%;animation-delay:${0.4 + i * 0.15}s"></i>${x >= 0.05 ? `<i class="res" style="width:${Math.max(2, Math.round(Math.min(1, x / 14) * 100))}%"></i>` : ''}</span></button>`; }).join('')}</div>${held && stops.some((r, i) => (held[i].days ?? 0) - (r.days ?? 0) >= 0.05) ? '<button class="reads-res mono" type="button" data-act="reserve"><i></i>more in the grab bags, held back for leaving</button>' : ''}`;
   if (m) {
     const first = v.next ? ms.filter(x => !x.c.ok).map(x => x.b.title).join(', ') : '';
     const note = m.off ? 'All skipped for now. This is still first.' : m.c.opt ? 'A side mission. Your rank does not wait for it.' : v.next && m.n > v.next.n ? `Counts toward ${LVL.rankOf(m.n).name}. First: ${first}.` : '';
@@ -3704,6 +3709,7 @@ function goAct(go, key) {
   }
   else if (act === 'fit') openFit();
   else if (act === 'hold') openHold();
+  else if (act === 'reserve') openReserve();
   else if (act === 'journey') openJourney(arg || undefined, { mission: key });
   else if (act === 'add-water') openJourney('water', { mission: key });
   else if (act === 'add-food') openSweep();
@@ -4032,7 +4038,7 @@ function placeReads(loc) {
  */
 function homeCeiling() {
   const s = S.settings, a = (s.situation || {}).answers || {}, items = live(), basic = yardSettings('basic');
-  const stored = C.totals(items.filter(i => i.area === 'water' && !C.elsewhere(i, s))).water, limit = storeLimit(), room = Math.max(0, limit - stored);
+  const stored = C.totals(items.filter(i => i.area === 'water' && C.atHome(i, s))).water, limit = storeLimit(), room = Math.max(0, limit - stored);
   const brim = room > 0.05 ? items.concat({ id: '\u0000', area: 'water', type: 'drinking', name: '', location: homeLoc(), qty: 1, cap: room, confirmed: true }) : items;
   const n = C.evaluate({ id: 'ceiling', name: '', place: 'home', grid: false, tap: false, shops: false, days: READ_MAX, ration: 'household' }, brim, basic, today(), typeLabel).needs.find(x => x.id === 'water');
   const flame = gasFlame(basic), canG = C.num(CAN.unitSize) || 250, canMin = C.num(CAN.cap) || 0;
@@ -4071,7 +4077,7 @@ function openThing(id) {
           return `<li class="trung lv-${st}"><div class="tr-h"><span class="lv-n">${r.n}</span><b>${esc(r.name)}</b><span class="mono lv-count">${r.done} of ${r.of} done${r.checks.every(c => c.opt) ? '' : ` · counts for ${esc(LVL.rankOf(r.from).name)}`}</span></div>
             <ul class="tchecks">${r.checks.map(c => row(c, r.from)).join('')}</ul></li>`; }).join('')}</ol>
         ${loc && there.length ? `<details class="why"><summary class="mono">What is in it · ${there.length}</summary><ul class="rows">${there.map(rowHTML).join('')}</ul></details>` : ''}
-        <details class="why"><summary class="mono">What this level means</summary><p class="note">${esc(T.what)} Its level climbs in order, from the same checks as your rank, so nothing is counted twice.${T.opt ? ' It never holds your rank back.' : ''}${T.kind === 'bag' && bags.length > 1 ? ` Each bag is measured on its own, for 1 of ${bags.length} shares of the household, so whoever carries it can manage alone.` : ''}${T.kind === 'vehicle' ? ' The kit is from Ready.gov’s list for the car, without the pieces for snow and ice.' : ''}</p></details>
+        <details class="why"><summary class="mono">What this level means</summary><p class="note">${esc(T.what)} Its level climbs in order, from the same checks as your rank, so nothing is counted twice.${T.opt ? ' It never holds your rank back.' : ''}${T.kind === 'bag' && bags.length > 1 ? ` Each bag is measured on its own, for 1 of ${bags.length} shares of the household, so whoever carries it can manage alone.` : ''}${T.kind === 'bag' && S.settings.bagReserve === true ? ' What it holds is kept for leaving: its water, food, fuel and power are not counted at home.' : ''}${T.kind === 'vehicle' ? ' The kit is from Ready.gov’s list for the car, without the pieces for snow and ice.' : ''}</p></details>
         <div class="dlg-foot"><button class="btn grow" type="button" data-x="ladder">Ranks</button></div></div>`;
     };
     paint();
@@ -4137,6 +4143,39 @@ function openPlaces() {
         if (!ok) return;
         open = ''; kind = ''; refresh(); paint(''); toast(`${name} added.`);
       }
+    };
+  });
+}
+
+/** The supplies kept in the grab bags: what is used up by being used. Gear in a bag is not in this list. */
+const bagStock = () => { const on = { ...S.settings, bagReserve: true }; return live().filter(i => (C.num(i.qty) || 0) > 0 && C.reserved(i, on)); };
+
+/**
+ * What the grab bags are for. Their water, food, fuel and power can be kept back as a reserve for leaving, or counted at home as
+ * well. The household chooses with its own figures in front of it: the days at home either way, and the rank either way.
+ */
+function openReserve() {
+  openDlg(() => {
+    const under = (on, fn) => { const keep = S.settings; S.settings = { ...keep, bagReserve: on }; try { return fn(); } finally { S.settings = keep; } };
+    const read = on => under(on, () => ({ days: stopDays(), rank: LVL.rankOf(LVL.assess(levelChecks()).passed) }));
+    const A = read(false), B = read(true), now = S.settings.bagReserve, drop = B.rank.n < A.rank.n;
+    const cell = (d, on) => `<span class="rs-n${on ? ' on' : ''}"><b>${readDays(d)}</b><small>${d === null ? 'not logged' : 'days'}</small></span>`;
+    dlg.innerHTML = `<div class="dlg res"><div class="dlg-head"><h2>What the grab bags are for</h2><button class="btn small" type="button" data-x="close">Close</button></div>
+      <p class="note">Your grab bags hold water, food or power. The same litre cannot be drunk at home and carried out of the door, so say which it is for.</p>
+      <div class="rs-grid" role="table" aria-label="Days at home, counted either way">
+        <div class="rs-row rs-head mono" role="row"><span role="columnheader"></span><span role="columnheader">Counted at home</span><span role="columnheader">Kept as a reserve</span></div>
+        ${A.days.map((r, i) => `<div class="rs-row" role="row" aria-label="${r.label}: ${readDays(r.days)} days counted at home, ${readDays(B.days[i].days)} days kept as a reserve"><span class="mono" role="rowheader">${areaIcon(r.id)}${r.label}</span>${cell(r.days, now === false)}${cell(B.days[i].days, now === true)}</div>`).join('')}
+        <div class="rs-row rs-rank" role="row" aria-label="Rank: ${esc(A.rank.name)} counted at home, ${esc(B.rank.name)} kept as a reserve"><span class="mono" role="rowheader">Rank</span><span class="rs-n${now === false ? ' on' : ''}"><b>${esc(A.rank.name)}</b></span><span class="rs-n${now === true ? ' on' : ''}${drop ? ' drop' : ''}"><b>${esc(B.rank.name)}</b></span></div></div>
+      <p class="note">${drop ? `Kept as a reserve, your rank is ${esc(B.rank.name)} until the home holds this itself. The missions say what to add. ` : ''}Gear in a bag counts at home either way: a torch, a filter or a stove is not used up by being used. You can change this later under Rations and rules.</p>
+      <div class="dlg-foot"><button class="btn grow" type="button" data-x="home" aria-pressed="${now === false}">Count at home</button><button class="btn primary grow" type="button" data-x="keep" aria-pressed="${now === true}">Keep as a reserve</button></div></div>`;
+    dlg.onclick = async e => {
+      const x = (e.target.closest('[data-x]') || { dataset: {} }).dataset.x;
+      if (x === 'close') return void dlg.close();
+      if (x !== 'keep' && x !== 'home') return;
+      S.settings.bagReserve = x === 'keep';
+      if (!(await guard(saveSettings))) return;
+      dlg.close(); refresh();
+      toast(x === 'keep' ? (drop ? `Kept as a reserve. Your rank is now ${B.rank.name}.` : 'Kept as a reserve.') : 'Counted at home.');
     };
   });
 }
@@ -4287,7 +4326,7 @@ function openJourney(at, opts) {
       // Opened from a mission past the 3-day ranks, the screen works to that mission's target: a week, at the rank's own yardstick.
       const mc = mkey ? checkOf(mkey) : null, goal = mc && mc.goal ? mc.goal : null, target = goal ? goal.days : 3, ys = goal ? yardSettings('basic') : s;
       const tpl = TEMPLATES.water.filter(t => t.set.type === 'drinking'), scn = goal ? { id: 'mission', place: 'home', grid: false, tap: false, shops: false, days: target } : { id: 'first-run', place: 'home', grid: true, tap: false, shops: true, days: 3 };
-      const water = live().filter(it => it.area === 'water' && !C.elsewhere(it, s)), plan = list => WT.plan(scn, list, ys, { ...sit.answers, containersL: 0, tubL: 0, source: [] }, { pets: pets(), target });
+      const water = live().filter(it => it.area === 'water' && C.atHome(it, s)), plan = list => WT.plan(scn, list, ys, { ...sit.answers, containersL: 0, tubL: 0, source: [] }, { pets: pets(), target });
       const adding = tpl.map((t, i) => ({ area: 'water', type: 'drinking', qty: pend[i] || 0, cap: t.set.cap })).filter(x => x.qty > 0), addL = adding.reduce((x, y) => x + y.qty * y.cap, 0);
       const p = plan(water.concat(adding)), have = p.stock.sealed + p.stock.filled;
       const hold = Math.max(0, C.num(s.reserveDays) ?? 1) * C.peopleOf(s).water * (C.num(ys.drinkL) ?? 3), gap = goal ? Math.max(0, goal.gapL - addL) : Math.max(0, 3 * p.D + hold - have);
@@ -4754,6 +4793,7 @@ document.addEventListener('click', async e => {
     case 'sloc': S.f.loc = b.dataset.v; render(); break;
     case 'poweruse': openPowerUse(); break;
     case 'hold': openHold(); break;
+    case 'reserve': openReserve(); break;
     case 'fit': openFit(); break;
     case 'watch': openWatch(); break;
     case 'watch-on':
@@ -4911,7 +4951,7 @@ main.addEventListener('submit', async e => {
       petWaterEach: g('s-petw') ?? 0, flameMinPerDay: g('s-flame'), flameSet: g('s-flame') !== null, phones: g('s-phones') === null ? null : Math.max(0, Math.round(g('s-phones'))), phoneWh: g('s-phonewh') ?? 18, otherWh: g('s-otherwh') ?? 10, boilMinPerL: g('s-boil') ?? 4, noResupplyDays: Math.round(g('s-noshop') ?? 3), gasMaxG: g('s-gasmax') === null ? null : Math.max(0, Math.round(g('s-gasmax'))),
       oilCap: Math.min(0.95, (g('s-oil') ?? 0) / 100), sweetCap: Math.min(0.95, (g('s-sweet') ?? 0) / 100),
       eatFirstDays: Math.round(g('s-eat') ?? 90), soonDays: Math.round(g('s-soon') ?? 180), bagMaxG: g('s-bagg') ?? 500, bagMaxL: g('s-bagl') ?? 1.5, bagMinKcal100: g('s-bagk') ?? 300,
-      proteinLimits: $('#s-protlim').checked, countExpired: $('#s-expired').checked,
+      proteinLimits: $('#s-protlim').checked, countExpired: $('#s-expired').checked, bagReserve: $('#s-bagres').checked ? true : S.settings.bagReserve == null ? null : false,
       storeL: g('s-store') === null ? undefined : Math.round(g('s-store')),
       locations: locs.length ? locs : DEFAULT_SETTINGS.locations.slice(), foodCategories: cats.length ? cats : DEFAULT_SETTINGS.foodCategories.slice(),
     });

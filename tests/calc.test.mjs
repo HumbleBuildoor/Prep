@@ -1011,3 +1011,26 @@ test('cooking time is worked out from the meals the food held makes', () => {
   assert.deepEqual(C.flameFrom([rice, tuna], { ...A, flameMinPerDay: 45, flameSet: true }, T, 2100), { min: 45, from: 'own', days: 0 });
   assert.equal(C.flameOwn({ flameMinPerDay: 30 }), null); assert.equal(C.flameOwn({ flameMinPerDay: 30, flameSet: true }), 30); assert.equal(C.flameOwn({ flameMinPerDay: 20 }), 20); assert.equal(C.flameOwn({}), null);
 });
+
+test('grab bags as a reserve: supplies in a bag are not counted at home once the household says so; gear always is', () => {
+  const it = (area, type, loc, o) => ({ id: area + type + loc, area, type, name: 'x', location: loc, qty: 1, confirmed: true, ...o });
+  const kinds = { 'Bag 1': 'bag', Cabin: 'safehouse' }, on = { ...DEFAULT_SETTINGS, bagReserve: true, situation: { kinds } }, off = { ...on, bagReserve: false }, unsaid = { ...on, bagReserve: undefined };
+  // what is used up is held back; what is used again is not
+  for (const [a, t] of [['water', 'drinking'], ['water', 'filled'], ['food', ''], ['pets', 'dogfood'], ['fuel', 'butane'], ['power', 'powerbank'], ['power', 'station']]) assert.equal(C.reserved(it(a, t, 'Bag 1'), on), true, a + t);
+  for (const [a, t] of [['water', 'treatment'], ['fuel', 'stove'], ['power', 'light'], ['kit', 'tools'], ['medical', 'firstaid'], ['hygiene', 'soap']]) assert.equal(C.reserved(it(a, t, 'Bag 1'), on), false, a + t);
+  // only in a grab bag, and only once the household has said so
+  assert.equal(C.reserved(it('water', 'drinking', 'Home'), on), false); assert.equal(C.reserved(it('water', 'drinking', 'Cabin'), on), false);
+  assert.equal(C.reserved(it('water', 'drinking', 'Bag 1'), off), false); assert.equal(C.reserved(it('water', 'drinking', 'Bag 1'), unsaid), false); assert.equal(C.reserved(it('water', 'drinking', 'Bag 1'), null), false);
+  assert.equal(C.atHome(it('water', 'drinking', 'Bag 1'), on), false); assert.equal(C.atHome(it('water', 'treatment', 'Bag 1'), on), true); assert.equal(C.atHome(it('water', 'drinking', 'Cabin'), on), false); assert.equal(C.atHome(it('water', 'drinking', 'Home'), on), true);
+  // a scenario at home leaves the bag's water and food out; one that names the bag counts them
+  const items = [it('water', 'drinking', 'Home', { qty: 2, cap: 10 }), it('water', 'drinking', 'Bag 1', { qty: 1, cap: 5 }), it('food', '', 'Home', { qty: 10, kcal: 400, protein: 20 }), it('food', '', 'Bag 1', { qty: 10, kcal: 400, protein: 20 })];
+  const home = { id: 'h', name: '', place: 'home', grid: false, tap: false, shops: false, days: 3, ration: 'household' }, have = (r, id, key) => r.needs.find(n => n.id === id).lines.find(l => l.key === key).have;
+  const rOn = C.evaluate(home, items, on, '2026-12-01', () => ''), rOff = C.evaluate(home, items, off, '2026-12-01', () => '');
+  assert.equal(have(rOff, 'food', 'kcal') - have(rOn, 'food', 'kcal'), 4000);
+  assert.ok(have(rOff, 'water', 'water') - have(rOn, 'water', 'water') > 4.99 && have(rOff, 'water', 'water') - have(rOn, 'water', 'water') < 5.01);
+  const away = C.evaluate({ ...home, place: 'away', locations: ['Bag 1'] }, items, on, '2026-12-01', () => '');
+  assert.equal(have(away, 'food', 'kcal'), 4000);
+  // the app can tell the engine what a grab bag is, beyond the recorded kind
+  C.bagsAre(loc => loc === 'Go bag'); assert.equal(C.reserved(it('food', '', 'Go bag'), on), true); assert.equal(C.reserved(it('food', '', 'Bag 1'), on), false);
+  C.bagsAre((loc, s) => !!(s && s.situation && s.situation.kinds && s.situation.kinds[loc] === 'bag'));
+});
