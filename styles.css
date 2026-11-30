@@ -810,3 +810,21 @@ details.fig > summary { display: flex; align-items: center; gap: 12px; padding: 
 .wd.lv-watch { border-color: var(--warn); } .wd.lv-watch em { color: var(--warn); } .wd.lv-warn { border-color: var(--bad); } .wd.lv-warn em { color: var(--bad); }
 .wair { display: flex; align-items: baseline; gap: 10px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; } .wair b { font: 500 18px var(--mono); } .wair.lv-watch { border-color: var(--warn); color: var(--warn); } .wair.lv-warn { border-color: var(--bad); color: var(--bad); }
 .wsheet .note { margin: 0; } .wsheet .note svg { vertical-align: -3px; }
+
+/* 1.40: the water a home can hold */
+.st-tile.wide { grid-column: 1 / -1; min-height: 0; }
+.hbar { display: flex; height: 24px; border-radius: 8px; overflow: hidden; border: 1px solid var(--line); background: var(--surface); margin-bottom: 8px; }
+.hbar i { display: block; height: 100%; min-width: 0; }
+.hb-have { background: var(--accent); }
+.hb-room { background: repeating-linear-gradient(90deg, transparent 0 5px, var(--line) 5px 6px); }
+.hb-drink { background: repeating-linear-gradient(135deg, var(--accent) 0 3px, transparent 3px 8px); border-left: 2px solid var(--ink); opacity: .75; }
+.hb-wash { background: repeating-linear-gradient(135deg, var(--muted) 0 3px, transparent 3px 8px); border-left: 1px solid var(--line); opacity: .75; }
+.hfigs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.hfig { display: flex; flex-direction: column; gap: 2px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); min-width: 0; }
+.hfig b { font: 500 18px var(--mono); letter-spacing: -.03em; white-space: nowrap; } .hfig span { font-size: 12px; color: var(--muted); line-height: 1.3; }
+.hfig.bonus { border-style: dashed; } .hfig.bonus b { color: var(--accent); }
+.hold label.jrow { cursor: text; } .hold .jrow .numrow { flex: none; display: flex; flex-direction: row; align-items: center; gap: 6px; font-size: 15px; font-weight: 400; color: var(--muted); } .hold .jrow .numrow input { width: 92px; min-height: 44px; text-align: right; font: 500 18px var(--mono); }
+.hold .q { margin: 0; } .hold .note { margin: 0; } .hold > .link { align-self: flex-start; }
+.hsafe { padding: 8px 10px; border-left: 3px solid var(--warn); background: var(--surface); border-radius: 0 8px 8px 0; color: var(--ink) !important; }
+.pd-ico.wash { background: var(--surface); border: 1px solid var(--line); color: var(--muted); }
+.fillrows label.pdev { cursor: pointer; } .fillrows input { flex: none; width: 22px; height: 22px; accent-color: var(--accent); }

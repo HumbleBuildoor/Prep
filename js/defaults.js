@@ -93,6 +93,9 @@ export const DEFAULT_SETTINGS = {
   // The devices the household would run in a cut (js/devices.js): [{ id, kind, name, w, h, duty?, wh?, n, keep, usb }]. While there
   // are any, they take the place of useWh, which is then kept equal to their total (useFrom: 'devices') for older versions.
   devices: [], useFrom: null,
+  // The water the home can hold, as the household counts it (js/hold.js): { v, space: { c10, c20, extra } | null, fill: [containers] | null }.
+  // The engine reads the numbers these add up to: storeL here, and the answers containersL and tubL.
+  hold: null,
   powerWhPerDay: 50,          // the single figure used before power was counted by the phone; kept for older versions
   noResupplyDays: 3,           // shops that are open are still not counted on for this many days at the start of an event
   gasMaxG: null,               // the most gas, in grams, the app will ask a household to keep indoors; null means a month of its own cooking (see SOURCES)
@@ -159,8 +162,11 @@ export const SOURCES = [
     why: 'Under a boil-water notice the CDC says tap water is for washing hands and bodies, taking care not to swallow it, and that teeth are brushed with boiled or bottled water. A “do not use” notice is different: no contact at all, so set the taps to Off.',
     url: 'https://www.cdc.gov/water-emergency/about/drinking-water-advisories-an-overview.html', from: 'CDC' },
   { what: 'Stored drinking water is capped at 3 days and the reserve',
-    why: 'A working rule, not a published figure: the app does not ask a home to hold more water than it reasonably can. The 3 days are counted at the power-off rate, the most a 3-day level asks for. Past the cap it looks for containers to fill, a way to make water safe, and a source nearby. Set your own limit under Rations and rules.',
-    url: '', from: 'Working rule. Change it under Rations and rules.' },
+    why: 'A working rule, not a published figure: the app does not ask a home to hold more water than it reasonably can. The 3 days are counted at the power-off rate, the most a 3-day level asks for. Past the cap it looks for containers to fill, a way to make water safe, and a source nearby. Say what really fits in Water your home holds, on State: the app then uses your figure.',
+    url: '', from: 'Working rule. Replace it with your own in Water your home holds.' },
+  { what: 'Water to fill when a cut is coming: clean, closed containers to drink from; the tub and buckets to wash with',
+    why: 'The CDC says to keep drinking water in food-grade containers, or failing that in one that closes tightly, and never in one that has held a toxic chemical; to label it with the date, keep it out of the sun, and replace it every six months. A bathtub is not such a container: a city water department that tells residents to fill it before a storm says the water is for flushing toilets. So the app counts a tub, buckets and basins as washing water. It counts washing water for drinking only when everything else is gone, and only for what you can boil or treat. That kills germs but takes out no soap or cleaner, so rinse the tub first. The USGS gives 36 US gallons, about 136 L, as a good average for a full tub; the other sizes are the app’s own starting figures, to be corrected from your own containers. Water you could fill never counts toward your rank, or toward what happens if everything stopped today, because it needs warning and running taps. A scenario counts it only when you say a cut usually comes with warning, or that your taps keep running for a while in a power cut. Kept filled, it is stored water, and counts everywhere.',
+    url: 'https://cdc.gov/water-emergency/about/how-to-create-and-store-an-emergency-water-supply.html', from: 'CDC; City of Tampa Water Department; USGS Water Science School' },
   { what: 'One sealed day of drinking water held back',
     why: 'A working rule, not a published figure: at home the plan never uses the last sealed day per person, so there is water to leave with. Set it to 0 to count everything.',
     url: '', from: 'Working rule. Change it under Rations and rules.' },

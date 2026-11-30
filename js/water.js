@@ -43,6 +43,9 @@ export function peopleOf(s) {
 /** The household's posture. Older data only has the food switch (Survival or Standard), which maps onto it. */
 export const postureOf = s => (POSTURES.some(p => p[0] === s.posture) ? s.posture : s.rationLevel === 'standard' ? 'basic' : 'bare');
 
+/** The names water is logged under when the household fills its containers in an event: to drink, and to wash. */
+export const FILLED = { drink: 'Filled containers', wash: 'Filled tub and buckets' };
+
 /** on | unsafe | off. Away from home there is no tap. */
 export const tapOf = scn => (scn.place === 'away' ? 'off' : scn.tapState === 'unsafe' ? 'unsafe' : scn.tap ? 'on' : 'off');
 
@@ -117,7 +120,9 @@ export function plan(scn, items, s, a, o) {
 
   // Containers the household can fill: counted when there is time to fill them (taps that keep running for a while in a power cut,
   // or cuts that usually come with warning). Without that, filling stays a first move that the days do not rely on.
-  const cont = Math.max(0, num(a.containersL) || 0), tub = Math.max(0, num(a.tubL) || 0);
+  // What an event already put into them (logged under FILLED's names when the fill step is ticked) cannot be filled a second time.
+  const inThem = name => items.reduce((x, it) => x + (it.name === name ? (num(it.qty) || 0) * (num(it.cap) || 0) : 0), 0);
+  const cont = Math.max(0, (num(a.containersL) || 0) - inThem(FILLED.drink)), tub = Math.max(0, (num(a.tubL) || 0) - inThem(FILLED.wash));
   const way = away || state === 'unsafe' || cont + tub <= 0 ? null
     : tap.byPower ? (tap.assumed ? 'maybe' : a.tapInCut === 'no' || a.tapRun === 'once' ? 'no' : 'running')
     : a.warning === 'never' ? 'no' : a.warning === 'usually' ? 'warning' : 'maybe';

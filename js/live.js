@@ -76,7 +76,7 @@ export function steps(live, c) {
   }
 
   if (st.tap === 'off' || tapsMayStop) {
-    const what = [cont ? `your containers (${L(cont)})` : '', tub ? `the tub (${L(tub)})` : ''].filter(Boolean).join(' and ');
+    const what = [cont ? `your clean containers (${L(cont)})` : '', tub ? `the tub and buckets (${L(tub)})` : ''].filter(Boolean).join(' and ');
     out.push({ key: 'fill', act: 'fill', text: `Fill ${what || 'every clean container you have'} while water still comes out`,
       detail: (tapsMayStop ? 'Your taps may stop while the power is off. ' : 'If the taps still run, the building is on its tank. ') + 'Fill what you will drink first, then the tub and buckets for washing.' });
   }

@@ -573,7 +573,7 @@ test('live: the steps follow what is working, and say how much', () => {
   const a = { containersL: 60, tubL: 150, heaterL: 30 };
   const cut = LV.steps(liveOf(), ctx(liveOf(), a));
   assert.deepEqual(cut.map(x => x.key), ['fill', 'heater', 'news', 'buy', 'washless']);
-  assert.equal(cut[0].act, 'fill'); assert.match(cut[0].text, /your containers \(60 L\) and the tub \(150 L\)/);
+  assert.equal(cut[0].act, 'fill'); assert.match(cut[0].text, /your clean containers \(60 L\) and the tub and buckets \(150 L\)/);
   assert.match(cut[3].text, /Buy drinking water today: 36\.3 L more covers the 7 days still expected/);   // 7 × 6.9 − (18 − 6)
   assert.deepEqual(keys(liveOf({ shops: false }), a), ['fill', 'heater', 'news', 'stretch', 'hidden', 'washless']);      // shops shut: the clean water a home already holds
   assert.deepEqual(keys(liveOf(), { ...a, source: ['pool'] }), ['fill', 'heater', 'news', 'buy', 'fetch']);
@@ -705,6 +705,17 @@ test('gear: a listed stove is a stove, is never counted as fuel, and never asks 
   near(fuel.lines[0].have, 280); assert.equal(fuel.logged, true);
   assert.equal(C.evaluate(power, [{ ...cassette, location: 'Home' }], s, TODAY).needs.find(n => n.id === 'fuel').logged, false);   // a stove with no fuel logged
   const pw = C.evaluate(power, [{ ...torch, location: 'Home' }], s, TODAY).needs.find(n => n.id === 'power'); assert.equal(pw.logged, false);   // a torch is not stored power
+});
+
+test('water: what an event already put into the containers cannot be filled a second time', () => {
+  const cut = { id: 'w', place: 'home', grid: true, tap: false, shops: true, days: 7 }, s = { ...S, dogs: 0, cats: 0 }, a = { containersL: 60, tubL: 150, warning: 'usually' };
+  const full = [{ area: 'water', type: 'filled', name: WT.FILLED.drink, qty: 60, cap: 1 }, { area: 'water', type: 'washing', name: WT.FILLED.wash, qty: 100, cap: 1 }];
+  const empty = WT.plan(cut, [], s, a, { target: 7 }), after = WT.plan(cut, full, s, a, { target: 7 });
+  assert.deepEqual([empty.fill.drink, empty.fill.wash], [60, 150]);
+  assert.deepEqual([after.fill.drink, after.fill.wash], [0, 50]);                  // the drinking containers are full; 50 L of the tub is not
+  near(after.drinkDays, empty.drinkDays);                                          // the same 60 L, counted once
+  const other = WT.plan(cut, [{ area: 'water', type: 'filled', name: 'Jerry can kept full', qty: 2, cap: 20 }], s, a, { target: 7 });
+  assert.equal(other.fill.drink, 60);                                              // water kept in other containers takes nothing from what could be filled
 });
 
 test('water routes: containers count when there is time to fill them, and only then', () => {
