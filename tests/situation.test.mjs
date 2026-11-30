@@ -12,7 +12,7 @@ test('every question belongs to the household, the plan or one kind of place', (
   assert.deepEqual(ids('bag'), ['bagWhere', 'bagCarried', 'bagChecked', 'bagClothes']);
   assert.deepEqual(ids('away'), ['distance', 'reach', 'stocked', 'landWater']);
   assert.deepEqual(ids('plan'), ['hasCar', 'bagEach', 'elsewhere', 'rally', 'outContact', 'trigger', 'practised', 'whoDoes']);
-  assert.equal(ids('stay').length, 29); assert.equal(ids('house').length, 20);        // what each adult carries every day is asked of the people
+  assert.equal(ids('stay').length, 29); assert.equal(ids('house').length, 19);
   assert.equal(S.scopeOf('nope'), '');
   // a question that depends on another is asked of the same place as the one it depends on
   for (const q of all.filter(x => x.when)) assert.equal(S.scopeOf(q.id), 'stay');

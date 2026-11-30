@@ -21,8 +21,9 @@ import * as HOLD from './hold.js';
 import * as CC from './monitor.js';
 import * as WAYS from './ways.js';
 import * as PROOF from './proof.js';
+import * as LO from './loadout.js';
 
-const APP_VERSION = '1.48.0';
+const APP_VERSION = '1.49.0';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -90,6 +91,7 @@ async function load() {
   S.scenarios = Array.isArray(scenarios) && scenarios.length ? scenarios : DEFAULT_SCENARIOS.map(x => ({ ...x }));
   S.apiKey = apiKey || '';
   S.lastBackupAt = lastBackupAt || '';
+  S.me = C.num(await DB.get('meta', 'me'));      // which of the household's operators this phone belongs to: kept on this phone only, never synced
   S.deviceId = deviceId || uid();
   if (!deviceId) await DB.put('meta', S.deviceId, 'deviceId');
   const [code, since, pushed, lastAt, settingsAt, scenariosAt, liveAt, liveRec] = await Promise.all(['syncCode', 'syncSince', 'syncPushed', 'syncLastAt', 'settingsAt', 'scenariosAt', 'liveAt', 'live'].map(k => DB.get('meta', k)));
@@ -758,6 +760,9 @@ function viewYou() {
       <span class="ws-h"><span class="mono">Proof</span><b>${pf.of ? `${pf.done}<small>/${pf.of}</small>` : '<small>none yet</small>'}</b></span>
       <span class="ws-jobs">${pf.all.map(x => `<span class="ws-j${x.fresh ? ' ok' : held(x.drill.level) ? '' : ' dim'}">${svg(DRILL_ICON[x.drill.id])}<span class="wdots"><i class="${x.fresh ? 'on' : held(x.drill.level) ? 'ask' : ''}"></i></span></span>`).join('')}
         <span class="ws-j${pf.trained ? ' ok' : held(40) ? '' : ' dim'}">${svg(ICON.skill)}<span class="wdots"><i class="${pf.trained ? 'on' : held(40) ? 'ask' : ''}"></i></span></span></span></button>`)(proofNow(), (p => n => n <= p)(levelNow().passed)) : ''}
+    ${iv.js.finished ? (lo => `<button class="wstrip lstrip" type="button" data-act="loadout" aria-label="Loadout: ${lo.step ? `${LO.STEPS[lo.step]}, step ${lo.step} of 4` : 'not started'}. ${lo.filled} of ${LO.SLOTS.length} slots full${lo.each.length > 1 ? ', for the operator with the least' : ''}. Open it.">
+      <span class="ws-h"><span class="mono">Loadout</span><b>${lo.step}<small>/4</small></b></span>
+      <span class="lo-mini" aria-hidden="true">${lo.worst.slots.map(sl => `<i class="${sl.full ? 'on' : sl.have ? 'part' : ''}"></i>`).join('')}</span></button>`)(loadoutNow()) : ''}
     ${postureBlock()}`;
   // The interviews: what is left to answer, then the way back into each.
   const dots = (done, total) => `<span class="dots">${Array.from({ length: Math.min(12, total) }, (_, i) => `<i class="${i < Math.round(done / total * Math.min(12, total)) ? 'on' : ''}"></i>`).join('')}</span>`;
@@ -3107,6 +3112,26 @@ function settleLadder() {
   return true;
 }
 
+// ---------- the loadout ----------
+/** What an operator is called: the name the household gave, or its number. An operator is one adult of the household. */
+const opName = i => String((S.settings.opNames || [])[i] || '').trim() || `Operator ${i + 1}`;
+/**
+ * The household's loadouts (js/loadout.js): one for each adult. An adult with no list of their own takes what the household once
+ * said it carries every day. A tourniquet counts once a bleeding-control class is in date.
+ */
+function loadoutNow() {
+  const s = S.settings, trained = PROOF.read(s.proof, 0, today()).skills.some(k => k.kind === 'bleed' && k.fresh);
+  return { ...LO.household(s.loadout, s.adults, [].concat(((s.situation || {}).answers || {}).edc || []), trained), trained };
+}
+// Where each slot sits on the figure (in its 96 by 364 box), and which side its pane is on, top to bottom.
+const LO_LEFT = ['head', 'eyes', 'face', 'body', 'hands', 'feet'], LO_RIGHT = ['carry', 'medical', 'tool', 'pockets', 'wrist'];
+const LO_AT = { head: [48, 31], eyes: [48, 45], face: [48, 57], body: [43, 126], hands: [13, 197], feet: [35, 347], carry: [65, 90], medical: [57, 114], tool: [61, 177], pockets: [58, 197], wrist: [82, 184] };
+const LO_ICON = { head: '<path d="M4.500 14a7.500 7.500 0 0 1 15 0M3 14h18v2.500H3z"/>', eyes: '<circle cx="7.500" cy="13" r="3.500"/><circle cx="16.500" cy="13" r="3.500"/><path d="M11 13h2M4 12 2.500 9M20 12l1.500-3"/>',
+  face: '<path d="M5 9.500c4-2 10-2 14 0v5c-4 3-10 3-14 0zM5 11H2.500M19 11h2.500M9 12h6M9 14.500h6"/>', hands: '<path d="M7 12V6.500a1.500 1.500 0 0 1 3 0V11M10 11V5a1.500 1.500 0 0 1 3 0v6M13 11V6a1.500 1.500 0 0 1 3 0v8l1.500-2a1.500 1.500 0 0 1 2.500 1.700L17 19.500H9.500L7 16z"/>',
+  body: '<path d="M8.500 4 4 6.500 5.500 10.500 7.500 9.500V20h9V9.500l2 1L20 6.500 15.500 4a3.500 3.500 0 0 1-7 0z"/>', feet: '<path d="M8 4v9l-4 3v3.500h16V17c0-2-2-3-5-3.500V4z"/>',
+  wrist: '<circle cx="12" cy="12" r="5"/><path d="M12 9.500V12l1.500 1M9.500 7.500 10 3.500h4l.5 4M9.500 16.500l.5 4h4l.5-4"/>', pockets: '<path d="M5 5h14v9a7 7 0 0 1-14 0zM5 9h14"/>',
+  tool: ICON.fix, medical: ICON.skill, carry: ICON.bags };
+
 // ---------- proof ----------
 /** The household's drills and classes against the rank it holds (js/proof.js). passed is given by the ladder itself, which cannot ask for its own rank. */
 const proofNow = passed => PROOF.read(S.settings.proof, passed === undefined ? levelNow().passed : passed, today());
@@ -3132,7 +3157,7 @@ function levelChecks() {
       add: f.text, hint: x.open.length > 1 ? `and ${x.open.length - 1} more` : `from ${fdate(f.at)}`, step: `From the drill on ${fdate(f.at)}: ${f.text}.${x.open.length > 1 ? ` And ${x.open.length - 1} more.` : ''}` });
   }
   // Away from home. A get-home bag is measured for one adult for one day, from what is logged in it: nobody else's share, no pets.
-  const s = S.settings, a = (s.situation || {}).answers || {}, items = live(), solo = { ...yardSettings('bare'), adults: 1, kids: {}, dogs: 0, cats: 0 };
+  const items = live(), solo = { ...yardSettings('bare'), adults: 1, kids: {}, dogs: 0, cats: 0 };
   for (const loc of locsOf('gethome')) {
     const r = C.evaluate({ id: 'gethome', name: '', place: 'away', days: 1, ration: 'household', tap: false, grid: false, shops: false, petsAlong: false, locations: [loc] }, items, solo, today(), typeLabel);
     const need = id => r.needs.find(n => n.id === id), day = n => (!n ? 1 : !n.logged ? 0 : Math.min(1, C.cover(n, 1))), line = (n, key) => (n ? n.lines.find(l => l.key === key) : null);
@@ -3147,11 +3172,17 @@ function levelChecks() {
     row({ id: 'power' + k, topic: 'power', brief: 'gh-power', short: 'Phone power', have: day(p), unit: 'day', add: `+ ${n0(pWh)} Wh`, hint: 'one small power bank', label: `${loc}: phone power for a day`, ok: day(p) >= 1, share: day(p), act: 'bag:power',
       step: `Put a power bank in ${loc}: ${n0(pWh)} Wh covers one phone for a day.` });
   }
-  // What leads there: what each adult carries every day, then a get-home bag. One is asked for at a time, from Holder.
-  const edc = [].concat(a.edc || []).filter(x => FACT_OPTS.edc.opts.some(o => o[0] === x));
-  if (passed >= 30) add(40, { id: 'edc', topic: 'edc', short: 'Everyday carry', t: 'you', opt: true, have: edc.length, of: 3, unit: 'carried', label: 'A light, phone power and cash, carried every day', ok: edc.length >= 3, share: edc.length / 3, act: 'thing',
-    ask: 'edc', value: edc, add: FACT_OPTS.edc.opts.filter(o => !edc.includes(o[0])).map(o => o[1].toLowerCase()).join(', '), step: edc.length ? `Still to carry every day: ${FACT_OPTS.edc.opts.filter(o => !edc.includes(o[0])).map(o => o[1].toLowerCase()).join(', ')}.` : 'Say what each adult carries every day: a light, phone power, some cash.' });
-  if (passed >= 40 && edc.length >= 3) add(40, { id: 'needgh', topic: 'needgh', short: 'A get-home bag', t: 'you', opt: true, have: locsOf('gethome').length ? 1 : 0, of: 1, label: 'A get-home bag, at work or in the car', ok: locsOf('gethome').length > 0, share: 0, act: 'places',
+  // What leads there: the loadout, then a get-home bag. Core is what each adult carries every day; the steps above it are the ceiling.
+  // One step is offered at a time, each from a rank the household holds, and none of them is waited for.
+  const lo = loadoutNow(), GATE = [0, 30, 40, 50, 50];
+  for (let n = 1; n < LO.STEPS.length; n++) {
+    if (passed < GATE[n] || lo.step < n - 1) break;
+    const tier = LO.ITEMS.filter(x => x.tier === n), w = lo.worst, miss = tier.filter(x => !w.has(x.id)), who = lo.each.length > 1 ? `${opName(lo.each.indexOf(w))}: ` : '', names = miss.map(x => (/^[A-Z]{2}/.test(x.name) ? x.name : x.name.charAt(0).toLowerCase() + x.name.slice(1)));
+    add(40, { id: n === 1 ? 'edc' : 'edc' + n, topic: 'edc', brief: n === 1 ? 'edc' : 'edc' + n, short: n === 1 ? 'Everyday carry' : `Loadout: ${LO.STEPS[n].toLowerCase()}`, t: 'you', opt: true, have: tier.length - miss.length, of: tier.length, unit: 'carried',
+      label: n === 1 ? 'A light, phone power and cash, carried every day' : `The loadout at ${LO.STEPS[n]}`, ok: lo.step >= n, share: (tier.length - miss.length) / tier.length, act: 'loadout',
+      add: names.slice(0, 3).join(', '), hint: miss.length > 3 ? `and ${miss.length - 3} more` : '', step: miss.length ? `${who}still to carry: ${names.join(', ')}.` : '' });
+  }
+  if (passed >= 40 && lo.step >= 1) add(40, { id: 'needgh', topic: 'needgh', short: 'A get-home bag', t: 'you', opt: true, have: locsOf('gethome').length ? 1 : 0, of: 1, label: 'A get-home bag, at work or in the car', ok: locsOf('gethome').length > 0, share: 0, act: 'places',
     add: 'One bag, one person, one day', hint: 'kept at work or in the car', step: 'Add a bag you keep at work or in the car as a place, and say it is a get-home bag.' });
   if (passed >= 40) add(40, { id: 'skill', topic: 'skill', short: 'First aid', t: 'you', opt: true, have: pr.trained ? 1 : 0, of: 1, label: 'Someone trained in first aid', ok: pr.trained, share: 0, act: 'proof:skills',
     add: 'A first-aid class', hint: 'one adult is the start', step: pr.skills.some(k => k.aid) ? 'Your first-aid class is out of date. Take it again, and log the new one.' : 'Take a first-aid class, and log it with the date on its certificate. One adult is the start.' });
@@ -3658,6 +3689,7 @@ function goAct(go, key) {
   if (act === 'thing') openThing(String(go).length > 6 ? String(go).slice(6) : c ? c.t : '');
   else if (act === 'places') openPlaces();
   else if (act === 'ways') openWays(arg || '');
+  else if (act === 'loadout') openLoadout(arg);
   else if (act === 'proof') { if (arg && arg !== 'skills') openDrill(arg); else openProof(arg || ''); }
   else if (act === 'gear') openJourney('g-' + arg, { chapter: 45 });
   else if (act === 'situation') openSituation(SIT.SECTIONS.findIndex(x => x.id === arg) + 1);
@@ -3727,6 +3759,67 @@ function openMission(key) {
       if (e.target.closest('[data-x="close"]')) return dlg.close();
       if (e.target.closest('[data-x="skip"]')) { dlg.close(); return void (await skipMission(m.key)); }
       if (e.target.closest('[data-x="go"]')) { dlg.close(); goAct(m.c.act, m.key); }
+    };
+  });
+}
+
+/**
+ * The loadout: one operator's figure, with a pane for each slot joined to where it sits on the body. A pane is dashed while empty,
+ * amber when part full, green when full. Tapping a pane shows what goes in it, to tick. The step reached is the highest whose things,
+ * and those of every step below, are all carried. Each adult has a figure of their own, and a phone can say which one is its owner's.
+ */
+function openLoadout(at) {
+  openDlg(() => {
+    const s = S.settings, n = Math.max(1, Math.round(C.num(s.adults) || 1)), ROW = 54, GAP = 8, H = LO_LEFT.length * ROW + (LO_LEFT.length - 1) * GAP;
+    let i = Math.max(0, Math.min(n - 1, at === undefined || at === null || at === '' ? (S.me ?? 0) : Number(at) || 0)), slot = '';
+    const yL = k => k * (ROW + GAP) + ROW / 2, yR = k => k * (ROW + (H - LO_RIGHT.length * ROW) / (LO_RIGHT.length - 1)) + ROW / 2;
+    const paint = () => {
+      const lo = loadoutNow(), me = lo.each[i], st = sl => (sl.full ? 'full' : sl.have ? 'part' : 'empty');
+      if (!slot) slot = (me.next[0] || {}).slot || 'pockets';
+      const of = id => me.slots.find(x => x.id === id), cur = of(slot);
+      const pane = id => { const sl = of(id);
+        return `<button class="lo-pane s-${st(sl)}" type="button" data-slot="${id}" aria-pressed="${slot === id}" aria-label="${esc(sl.name)}: ${sl.have} of ${sl.of} carried. ${slot === id ? 'Shown below.' : 'Show what goes here.'}">${svg(LO_ICON[id])}<span><b>${esc(sl.name)}</b><span class="wdots" aria-hidden="true">${sl.items.map(x => `<i class="${me.has(x.id) ? 'on' : ''}"></i>`).join('')}</span></span></button>`; };
+      const link = (id, x, y) => { const [ax, ay] = LO_AT[id]; return `<line class="s-${st(of(id))}" x1="${x}" y1="${y.toFixed(1)}" x2="${ax}" y2="${ay}"/><circle class="s-${st(of(id))}" cx="${ax}" cy="${ay}" r="3"/>`; };
+      const mine = Array.isArray((s.loadout || [])[i]) ? s.loadout[i] : [].concat(((s.situation || {}).answers || {}).edc || []);
+      dlg.innerHTML = `<div class="dlg lo"><div class="dlg-head"><span class="thg-h"><span class="th-ico">${svg(ICON.you)}</span><h2>${esc(opName(i))}</h2></span><button class="btn small" type="button" data-x="close">Close</button></div>
+        ${n > 1 ? `<div class="lo-ops"><div class="seg" role="group" aria-label="Whose loadout">${Array.from({ length: n }, (_, k) => `<button type="button" data-op="${k}" aria-pressed="${k === i}">${esc(opName(k))}</button>`).join('')}</div>
+          <button class="chip" type="button" data-x="me" aria-pressed="${S.me === i}" aria-label="${S.me === i ? 'This phone is this operator’s' : 'Say this phone is this operator’s'}">${S.me === i ? 'This is me' : 'This is me?'}</button></div>` : ''}
+        <div class="lo-step" role="img" aria-label="${me.step ? `Step ${me.step} of 4: ${LO.STEPS[me.step]}` : 'No step reached yet'}. ${me.filled} of ${LO.SLOTS.length} slots full.">
+          <span class="segs">${LO.STEPS.slice(1).map((nm, k) => `<i style="--f:${k < me.step ? 1 : 0}"></i>`).join('')}</span>
+          <span class="lo-step-t"><b>${me.step ? esc(LO.STEPS[me.step]) : 'Not started'}</b><span class="mono">${me.filled} / ${LO.SLOTS.length} slots</span></span>
+          <span class="lo-names mono" aria-hidden="true">${LO.STEPS.slice(1).map((nm, k) => `<span class="${k + 1 === me.step ? 'now' : ''}">${esc(nm)}${k === 0 ? ' · essentials' : ''}</span>`).join('')}</span></div>
+        <div class="lo-fig"><div class="lo-col">${LO_LEFT.map(pane).join('')}</div>
+          <svg class="lo-svg" width="96" height="${H}" viewBox="0 0 96 ${H}" aria-hidden="true">
+            <g class="lo-sil"><circle cx="48" cy="46" r="15"/><path class="limb" d="M31 85 17 142l-3 52M65 85l14 57 3 52M40 190l-4 150M56 190l4 150M31 345h8M57 345h8"/><path d="M28 77q20-10 40 0l-3 117H31z"/></g>
+            ${LO_LEFT.map((id, k) => link(id, 0, yL(k))).join('')}${LO_RIGHT.map((id, k) => link(id, 96, yR(k))).join('')}</svg>
+          <div class="lo-col">${LO_RIGHT.map(pane).join('')}</div></div>
+        <div class="lo-items"><span class="mono">${esc(cur.name)} · ${cur.have} of ${cur.of}</span>
+          <div class="chipwrap" role="group" aria-label="${esc(cur.name)}: what goes here">${cur.items.map(x => `<button class="chip" type="button" data-item="${x.id}" aria-pressed="${mine.includes(x.id)}">${esc(x.name)}<small class="mono">${esc(LO.STEPS[x.tier])}</small></button>`).join('')}</div>
+          ${cur.items.some(x => x.needs === 'class') && !lo.trained ? '<p class="note">A tourniquet counts once a bleeding-control class is in date. <button class="link" type="button" data-x="proof">Log a class</button></p>' : ''}</div>
+        <p class="note lo-next">${me.step >= 4 ? 'Fully decked out. Every slot is full.' : `${me.step ? 'Next' : 'First'}: ${esc(LO.STEPS[me.step + 1])}. ${plural(me.next.length, 'thing')} to go.${me.step >= 1 ? ' Past Core this is extra: it shows how far a loadout can go.' : ''}`}</p>
+        <label class="f">A name for this operator <small>(optional)</small><input id="lo-name" type="text" maxlength="24" autocomplete="off" value="${esc(String((s.opNames || [])[i] || ''))}"></label>
+        <div class="dlg-foot"><button class="btn grow" type="button" data-x="levels">Operator levels</button></div></div>`;
+    };
+    paint();
+    dlg.onchange = async e => {
+      if (e.target.id !== 'lo-name') return;
+      const names = Array.from({ length: n }, (_, k) => String((s.opNames || [])[k] || '')); names[i] = e.target.value.trim().slice(0, 24);
+      s.opNames = names; if (await guard(saveSettings)) { refresh(); paint(); }
+    };
+    dlg.onclick = async e => {
+      const x = (e.target.closest('[data-x]') || { dataset: {} }).dataset.x, op = e.target.closest('[data-op]'), sl = e.target.closest('[data-slot]'), it = e.target.closest('[data-item]');
+      if (x === 'close') return dlg.close();
+      if (x === 'levels') { dlg.close(); return openThing('you'); }
+      if (x === 'proof') { dlg.close(); return openProof('skills'); }
+      if (x === 'me') { S.me = S.me === i ? null : i; await guard(() => (S.me === null ? DB.del('meta', 'me') : DB.put('meta', S.me, 'me'))); return paint(); }
+      if (op) { i = Number(op.dataset.op); slot = ''; return paint(); }
+      if (sl) { slot = sl.dataset.slot; return paint(); }
+      if (it) {
+        // An adult who leaned on the household's older answer gets a list of their own the first time anything is ticked.
+        const legacy = [].concat(((s.situation || {}).answers || {}).edc || []), all = Array.from({ length: n }, (_, k) => (Array.isArray((s.loadout || [])[k]) ? s.loadout[k] : legacy.slice()));
+        all[i] = LO.toggle(all[i], it.dataset.item); s.loadout = all;
+        if (await guard(saveSettings)) { refresh(); paint(); }
+      }
     };
   });
 }
@@ -3910,8 +4003,7 @@ function openWays(at) {
 }
 
 /** What a place can be asked about itself. The words are the questionnaire's own. */
-const FACT_OPTS = { tank: { multi: false, opts: [['half', 'Above half'], ['varies', 'It varies'], ['low', 'Often low']] }, reach: { multi: true, opts: [['car', 'Car'], ['foot', 'On foot'], ['public', 'Public transport']] },
-  edc: { multi: true, opts: [['light', 'A light'], ['power', 'Phone power'], ['cash', 'Some cash']] } };
+const FACT_OPTS = { tank: { multi: false, opts: [['half', 'Above half'], ['varies', 'It varies'], ['low', 'Often low']] }, reach: { multi: true, opts: [['car', 'Car'], ['foot', 'On foot'], ['public', 'Public transport']] } };
 async function setFact(loc, key, v, shown) {
   const s = S.settings, sit = s.situation = Object.assign({ answers: {}, notes: {}, kinds: {}, other: {} }, s.situation || {});
   // A fact of a place is kept under the place's name. A fact asked on the people's own sheet is the household's own answer.
@@ -3965,7 +4057,7 @@ function openThing(id) {
       const share = T.kind === 'bag' && bags.length > 1 ? `<div class="pshare" role="img" aria-label="Carries for 1 of ${bags.length} shares of the household"><span class="mono">Carries for</span><span class="pips">${bags.map(b => `<i class="${b === loc ? 'on' : ''}"></i>`).join('')}</span><span class="mono">1 of ${bags.length}</span></div>` : '';
       dlg.innerHTML = `<div class="dlg thg"><div class="dlg-head"><span class="thg-h"><span class="th-ico">${thingIcon(T.id)}</span><h2>${esc(T.name)}</h2></span><button class="btn small" type="button" data-x="close">Close</button></div>
         <div class="thg-lv" role="img" aria-label="Level ${T.level}${T.opt ? ', a side level: it never holds your rank back' : ''}"><b>${T.level}</b><span class="mono">Level${T.opt ? ' · side' : ''}</span><span class="bar"><i style="width:${Math.round(T.share * 100)}%"></i></span></div>
-        ${loc ? placeReads(loc) : ''}${share}${(ab => (ab ? (p => `<button class="about-row" type="button" data-go="about:${esc(ab.id)}" aria-label="About ${ab.id === 'house' ? 'you' : 'this place'}: ${p.done} of ${p.total} answered. Open the questions.">${svg(ICON.papers)}<b>${p.done} / ${p.total}</b><span>${ab.id === 'house' ? 'about you' : 'about this place'}, answered</span><i aria-hidden="true">›</i></button>`)(aboutProgress(ab.id)) : ''))(aboutOf(T.id === 'you' ? 'house' : T.id))}${T.id === 'home' ? (() => { const k = homeCeiling(), w = k.water;
+        ${loc ? placeReads(loc) : ''}${share}${(ab => (ab ? (p => `<button class="about-row" type="button" data-go="about:${esc(ab.id)}" aria-label="About ${ab.id === 'house' ? 'you' : 'this place'}: ${p.done} of ${p.total} answered. Open the questions.">${svg(ICON.papers)}<b>${p.done} / ${p.total}</b><span>${ab.id === 'house' ? 'about you' : 'about this place'}, answered</span><i aria-hidden="true">›</i></button>`)(aboutProgress(ab.id)) : ''))(aboutOf(T.id === 'you' ? 'house' : T.id))}${T.id === 'you' ? (lo => `<button class="about-row" type="button" data-go="loadout" aria-label="Loadout: ${lo.step ? `${LO.STEPS[lo.step]}, step ${lo.step} of 4` : 'not started'}. Open it.">${svg(ICON.edc)}<b>${lo.step} / 4</b><span>loadout${lo.step ? `: ${LO.STEPS[lo.step].toLowerCase()}` : ', not started'}</span><i aria-hidden="true">›</i></button>`)(loadoutNow()) : ''}${T.id === 'home' ? (() => { const k = homeCeiling(), w = k.water;
           return `<div class="ceil"><span class="mono">Ceiling · what this home can hold</span>
             <button class="ceil-row" type="button" data-go="hold" aria-label="Water: ${w.set ? `holds ${n0(w.limit)} litres` : `not set, taken as ${n0(w.limit)} litres`}${w.days === null ? '' : `, which reaches ${readDays(w.days)} days`}. Change it.">${areaIcon('water')}<b>${n0(w.limit)} L</b><span>${w.set ? '' : 'assumed · '}${w.days === null ? 'the taps cover it' : `reaches ${readDays(w.days)} d`}</span><i aria-hidden="true">›</i></button>
             <div class="ceil-row" role="img" aria-label="Cooking gas: the app asks for no more than ${n1(k.gas.g / 1000)} kilograms indoors, ${plural(k.gas.cans, 'can')}${k.gas.days === null ? '' : `, about ${fmtDays(k.gas.days)} days of cooking`}.">${svg(ICON.fuel)}<b>${n1(k.gas.g / 1000)} kg</b><span>gas indoors${k.gas.days === null ? '' : ` · ${fmtDays(k.gas.days)} d of cooking`}</span></div>
@@ -4651,6 +4743,7 @@ document.addEventListener('click', async e => {
     case 'thing': openThing(b.dataset.v); break;
     case 'places': openPlaces(); break;
     case 'ways': openWays(b.dataset.v || ''); break;
+    case 'loadout': openLoadout(b.dataset.v); break;
     case 'proof': goAct('proof:' + (b.dataset.v || '')); break;
     case 'gloc': S.f.gloc = b.dataset.v; render(); break;
     case 'sloc': S.f.loc = b.dataset.v; render(); break;

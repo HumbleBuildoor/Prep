@@ -791,6 +791,26 @@ details.fig > summary { display: flex; align-items: center; gap: 12px; padding: 
 .st-tile .mono { color: var(--muted); font-size: 9.5px; } .st-tile b { font-weight: 600; font-size: 15px; line-height: 1.25; overflow-wrap: anywhere; } .st-tile small { font-size: 12px; color: var(--muted); line-height: 1.3; }
 .st-dot { position: absolute; top: 12px; right: 12px; width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--warn); } .st-tile.known .st-dot { background: var(--ok); border-color: var(--ok); }
 .st-ivs { display: flex; flex-direction: column; gap: 6px; }
+/* The loadout: a figure with a pane for each slot. Dashed while empty, amber when part full, green when full. */
+.lo-ops { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; } .lo-ops .seg button { min-height: 40px; padding: 0 12px; }
+.lo-step { display: grid; grid-template-columns: 1fr; gap: 6px; } .lo-step .segs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; } .lo-step .segs i { height: 6px; }
+.lo-step-t { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; } .lo-step-t b { font-weight: 600; font-size: 19px; } .lo-step-t .mono { color: var(--muted); font-size: 10.5px; }
+.lo-names { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; color: var(--muted); font-size: 8.500px; letter-spacing: .04em; } .lo-names .now { color: var(--accent); }
+.lo-fig { display: grid; grid-template-columns: minmax(0, 1fr) 96px minmax(0, 1fr); align-items: stretch; }
+.lo-col { display: grid; align-content: space-between; gap: 8px; }
+.lo-pane { display: grid; grid-template-columns: 20px minmax(0, 1fr); align-items: center; gap: 8px; height: 54px; padding: 0 8px; border: 1px dashed var(--line); background: var(--surface); color: var(--muted); font: inherit; text-align: left; min-width: 0; }
+.lo-pane svg { width: 19px; height: 19px; } .lo-pane b { display: block; font-weight: 500; font-size: 13.500px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lo-pane .wdots { gap: 3px; margin-top: 5px; } .lo-pane .wdots i { width: 6px; height: 6px; border-width: 1px; }
+.lo-pane.s-part { border-style: solid; border-color: var(--accent); color: var(--ink); } .lo-pane.s-part svg { color: var(--accent); }
+.lo-pane.s-full { border-style: solid; border-color: var(--ok); color: var(--ink); } .lo-pane.s-full svg { color: var(--ok); }
+.lo-pane[aria-pressed="true"] { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.lo-svg { display: block; } .lo-sil { fill: color-mix(in srgb, var(--muted) 38%, var(--surface)); stroke: none; } .lo-sil .limb { fill: none; stroke: color-mix(in srgb, var(--muted) 38%, var(--surface)); stroke-width: 11; stroke-linecap: round; stroke-linejoin: round; }
+.lo-svg line, .lo-svg circle { stroke-width: 1.200; } .lo-svg .s-empty { stroke: var(--line); fill: var(--surface); stroke-dasharray: 3 3; } .lo-svg circle.s-empty { stroke-dasharray: none; }
+.lo-svg .s-part { stroke: var(--accent); fill: var(--accent); } .lo-svg .s-full { stroke: var(--ok); fill: var(--ok); }
+.lo-items { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); background: var(--surface); } .lo-items > .mono { color: var(--muted); font-size: 10.5px; }
+.lo-items .chip { flex-direction: column; align-items: flex-start; gap: 1px; padding: 6px 12px; border-radius: 12px; } .lo-items .chip small { font-size: 8.500px; opacity: .7; }
+.lo-next { margin: 0; }
+.lstrip { align-items: center; } .lo-mini { display: grid; grid-template-columns: repeat(11, 9px); gap: 4px; } .lo-mini i { width: 9px; height: 9px; border-radius: 2px; border: 1px dashed var(--line); } .lo-mini i.part { border: 1px solid var(--accent); } .lo-mini i.on { border: 1px solid var(--ok); background: var(--ok); }
 /* The line in the ladder: essentials below it, Mastery above. */
 .lv-line { display: flex !important; flex-direction: column; gap: 4px; padding: 10px 0; border-top: 1px dashed var(--accent); border-bottom: 1px dashed var(--accent); } .lv-line .mono { font-size: 10px; color: var(--accent); } .lv-line .mono + .mono { color: var(--ok); }
 .lv-ess { margin-left: 6px; font-size: 9.5px; color: var(--ok); font-weight: 400; }
