@@ -100,12 +100,14 @@ export function things(checks, list) {
       const cs = ((checks || {})[L.n] || []).filter(c => c.t === T.id);
       if (!cs.length) continue;
       const r = RUNGS[(T.kind || T.id) + ':' + L.n] || L;
-      rungs.push({ n: rungs.length + 1, from: L.n, name: r.name, can: r.can, checks: cs, ok: cs.every(c => c.ok), done: cs.filter(c => c.ok).length });
+      // A side check on a thing that the rank does wait for is an extra: it is shown, and never holds the thing's own level back.
+      const must = cs.filter(c => !c.opt), count = must.length ? must : cs;
+      rungs.push({ n: rungs.length + 1, from: L.n, name: r.name, can: r.can, checks: cs, count, ok: count.every(c => c.ok), done: count.filter(c => c.ok).length, of: count.length });
     }
     let level = 0;
     for (const r of rungs) { if (!r.ok) break; level = r.n; }
     const next = rungs[level] || null;
-    return { ...T, level, rungs, next, share: next ? next.checks.reduce((x, c) => x + part(c), 0) / next.checks.length : 1, opt: rungs.length > 0 && rungs.every(r => r.checks.every(c => c.opt)) };
+    return { ...T, level, rungs, next, share: next ? next.count.reduce((x, c) => x + part(c), 0) / next.count.length : 1, opt: rungs.length > 0 && rungs.every(r => r.checks.every(c => c.opt)) };
   }).filter(T => T.rungs.length);
 }
 
@@ -122,6 +124,10 @@ export const BRIEF = {
     why: 'Every plan in this app is worked out for your home: who lives in it, what stops when the water or power stops, and what you already own. Without that, the numbers would be guesses.',
     how: ['Answer one or two questions a screen. It takes about 5 minutes.', 'List the stoves, lights and power banks you own, by name.', 'Finish, and your rank is worked out.'],
     proof: 'The first run is finished.' },
+  '10:fit': { title: 'Fit the figures to you', go: 'Fit to you',
+    why: 'The app starts with standard figures: 3 litres of water and 2,100 kcal for anyone anywhere. Your bodies and your climate are not standard. Fitted, every count of days in the app is yours.',
+    how: ['Pick your climate.', 'For each adult: sex, age and weight.', 'For each pet: weight, and whether it is still growing.'],
+    proof: 'The climate, every adult and every pet are filled in.' },
   '20:water': { title: 'Water for 3 days', go: 'Log water',
     why: 'When the taps stop, drinking water is the first thing you run short of. Sealed bottles need no treatment and no power, so they are the simplest place to start. It is measured with the taps dry and the power still on.',
     how: ['{step}', 'Keep the bottles sealed, in a cool place out of direct sun.', 'Log them under Water. A count is enough.'],

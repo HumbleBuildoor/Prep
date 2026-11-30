@@ -77,9 +77,13 @@ export const MODELS = [
 
 export const DEFAULT_SETTINGS = {
   adults: 2, kids: {}, dogs: 0, cats: 0,
+  // Who the household is, so its figures can be fitted to it (js/needs.js). people: one { sex, age, kg, state } for each adult.
+  // petsBy: { dog: [{ kg, stage }], cat: [...] }. climate: { id, hotC, rh }. fit: { v, figs }, the figures the last fit set.
+  people: [], petsBy: {}, climate: null, fit: null,
   rationLevel: 'survival', kcalSurvival: 1600, kcalStandard: 2100, kcalActive: 2700, proteinPerDay: 60, proteinLimits: true,
   // Water, in litres per person a day. Washing follows the posture: bare minimum, basic or comfortable.
-  drinkL: 3, drinkHotL: 4, washBareL: 2, washBasicL: 5, washComfortL: 12, reserveDays: 1, waterAlertDays: 2, petWaterEach: 0.3,
+  // drinkMoveL is the figure on the move; null means the power-off figure, drinkHotL.
+  drinkL: 3, drinkHotL: 4, drinkMoveL: null, washBareL: 2, washBasicL: 5, washComfortL: 12, reserveDays: 1, waterAlertDays: 2, petWaterEach: 0.3,
   waterPerPerson: 4,          // the single figure used before water was split into drinking and washing; kept for older versions
   flameMinPerDay: 30, boilMinPerL: 4,
   // Power: counted for each phone, and less at Bare minimum. phones: null means one for each adult.
@@ -109,6 +113,27 @@ export const DEFAULT_SCENARIOS = [
 ];
 
 export const SOURCES = [
+  { what: 'Figures fitted to you take the place of the standard ones',
+    why: 'A standard figure is one answer for anyone anywhere. Once you say your climate and each adult’s sex, age and weight, the app works your own figures out from published equations and uses those. Each standard figure below stays as the reference, and is used until then. Your rank is measured with your fitted figures. Fit them on Ready, or under Rations and rules.',
+    from: 'The app’s own rule' },
+  { what: 'Fitted food: what a body burns at rest, times how active the day is',
+    why: 'Resting burn comes from the Oxford equations, by weight, age and sex. They were built from 10,552 measurements, with far more people from the tropics than the older equations, and predict as well from weight alone as from weight and height. It is multiplied by 1.27 at Bare minimum, which the FAO, WHO and UNU called the survival requirement: minimal movement, and not for long. By 1.53 at Basic or Comfortable, their example of a light day. By 2.0 on the move, the bottom of their vigorous range: by the app’s arithmetic, about six hours on foot with a load. Under 18 the equations do not apply, so the standard figure stays.',
+    url: 'https://doi.org/10.1079/PHN2005801', from: 'Henry, Public Health Nutrition (2005); FAO/WHO/UNU, Human energy requirements (2001) and Energy and protein requirements (1985)' },
+  { what: 'Fitted protein: 0.83 g for each kg of body weight',
+    why: 'The safe level set by the WHO, FAO and UNU, and Europe’s reference intake: enough for 97.5% of healthy adults, older adults included.',
+    url: 'https://iris.who.int/handle/10665/43411', from: 'WHO/FAO/UNU, Protein and amino acid requirements in human nutrition (2007)' },
+  { what: 'Fitted drinking water: the water a body turns over in your climate, of which 85% is drunk or eaten',
+    why: 'A study measured how much water 5,604 people, from 8 days to 96 years old, turn over in a day, and gave an equation from weight, age, sex, activity, air temperature and humidity. It explains 47% of the difference between people, so the figure is rough. About 10% of turnover the body makes itself and about 5% comes in through skin and lungs; the app plans the other 85% as water to drink or eat. With the power on it is counted at the average temperature of the day. With the power off or on the move it is counted at the high of a hot day, because there is no cooling. Nobody is planned under Europe’s adequate intake for a mild climate: 2.5 L for a man, 2.0 L for a woman. On the move the figure is on the low side for hours of walking in heat: walk early and late.',
+    url: 'https://doi.org/10.1126/science.abm8668', from: 'Yamada and others, Science (2022); EFSA, Dietary reference values for water (2010)' },
+  { what: 'A pregnancy or breastfeeding adds to the fitted figures',
+    why: 'Europe’s food safety authority adds 500 kcal a day in the last three months of a pregnancy and in the first six months of breastfeeding; 28 g and 19 g of protein; and 0.3 L and 0.7 L of water. The app plans for the last three months of a pregnancy, the highest figures.',
+    url: 'https://www.efsa.europa.eu/en/press/news/130110', from: 'EFSA, Dietary reference values for energy (2013), protein (2012) and water (2010)' },
+  { what: 'Fitted pets: energy from weight and life stage, water 60 ml for each kg',
+    why: 'A pet’s resting need is 70 × its weight in kg to the power 0.75, in kcal a day. The MSD Veterinary Manual multiplies it by 1.6 for a neutered adult dog and 1.2 for a neutered adult cat, 2 for a puppy over four months, 3 for a younger one and 2.5 for a kitten, and calls any such figure a starting point. Water: pet-food makers’ guidelines give 50 to 60 ml for each kg a day, and the manual 44 to 66 ml in mild air. The app uses 60, and half again where a hot day reaches 30°C. That extra is the app’s own estimate, because panting uses water.',
+    url: 'https://www.msdvetmanual.com/multimedia/table/daily-maintenance-energy-requirements-for-dogs-and-cats', from: 'MSD Veterinary Manual; FEDIAF nutritional guidelines' },
+  { what: 'Climate: the high of a hot day, and the humidity',
+    why: 'Each climate starts from typical figures you can change: 32°C and 80% for hot and humid, which is Kuala Lumpur’s average daily high and humidity; 38°C and 25% for hot and dry; 25°C and 60% for mild; 15°C and 70% for cold. The day’s average is taken as 4°C under the high where the air is humid, 6 in between and 7.5 where it is dry. That gap is an estimate.',
+    from: 'Estimate. Change the figures under Fit to you.' },
   { what: 'Drinking water, 3 litres per person a day, 4 in heat or on the move',
     why: 'Sphere gives 2.5 to 3 L a day for drinking and food as a survival need, more in a hot climate. A WHO technical note gives 3 to 4 L. The app uses 4 L when the power is off or you are on the move.',
     url: 'https://sphereprototype.conted.ox.ac.uk/standards/watersupply/accessAndWaterQuantity.html', from: 'Sphere standards' },

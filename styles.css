@@ -361,8 +361,8 @@ h2.sect + .note { margin: -4px 0 2px; }
 /* Posture: one switch for how far you would cut back */
 .posture { display: flex; flex-direction: column; gap: 8px; }
 .posture .seg { display: flex; } .posture .seg button { flex: 1; padding: 0 6px; font-size: 14px; white-space: nowrap; }
-.posture-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.posture-line .note { flex: 1; min-width: 0; }
+.posture-line { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; }
+.posture-line .note { flex: 1 1 100%; min-width: 0; }
 .cond.warn { color: var(--warn); border-color: transparent; background: var(--warn-soft); }
 .needblock li.l-short > b { color: var(--warn); }
 .needblock > .note { margin: 0; }
@@ -720,3 +720,31 @@ button.read { background: none; border: 0; padding: 0; color: inherit; font: inh
 button.ceil-row { cursor: pointer; }
 .tc-done.max { font: 600 11px var(--mono); letter-spacing: .08em; color: var(--accent); border: 1px solid var(--accent); padding: 3px 6px; align-self: center; }
 .jlimit { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--accent); } .jlimit .jmeans { margin: 0; }
+
+/* 1.33: figures fitted to the household */
+.fitchip { min-height: 36px; font-size: 13px; padding: 0 12px; } .fitchip.on { border-color: var(--ok); color: var(--ok); background: var(--ok-soft); font-weight: 600; }
+.fitbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; } .fitbar .note { flex: 1; min-width: 180px; margin: 0; }
+.fit > .mono { margin-top: 4px; color: var(--muted); }
+.ftiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.ftile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 10px 4px; min-height: 84px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--muted); font-size: 12.5px; line-height: 1.2; text-align: center; }
+.ftile svg { width: 28px; height: 28px; } .ftile b { font-weight: 500; color: var(--ink); }
+.ftile[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); } .ftile[aria-pressed="true"] b { font-weight: 600; }
+.fclim { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.fper { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.fper-h { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; min-height: 20px; } .fper-h b { font-weight: 600; }
+.fper-out { font: 500 13px var(--mono); color: var(--accent); text-align: right; }
+.fper-in { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); gap: 8px; align-items: end; } .fper-in.pet { grid-template-columns: minmax(84px, 1fr) auto; }
+.fper-in .seg button { padding: 0 12px; min-height: 46px; font-size: 14px; }
+.fit-out { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; } .fit-out > .mono { color: var(--muted); }
+details.fig { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); overflow: hidden; }
+details.fig > summary { display: flex; align-items: center; gap: 12px; padding: 12px; list-style: none; cursor: pointer; min-height: 64px; } details.fig > summary::-webkit-details-marker { display: none; }
+.fig-ico { flex: none; width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); } .fig-ico svg { width: 20px; height: 20px; }
+.fig-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; } .fig-main b { font: 500 24px/1.1 var(--mono); letter-spacing: -.03em; } .fig-main small { font-size: 12.5px; color: var(--muted); }
+.fig-main b i { font: 500 13px var(--mono); font-style: normal; letter-spacing: 0; color: var(--muted); margin-left: -4px; }
+.fig-std { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font: 500 12px var(--mono); color: var(--muted); text-align: right; } .fig-std small { font-size: 9.5px; letter-spacing: .14em; text-transform: uppercase; } .fig-std.plain { padding: 3px 8px; border: 1px dashed var(--muted); border-radius: 999px; font-size: 11px; }
+.fig-chev { flex: none; color: var(--muted); font-size: 20px; line-height: 1; transition: transform .15s; } details.fig[open] .fig-chev { transform: rotate(90deg); }
+.fig-body { display: flex; flex-direction: column; gap: 8px; padding: 0 12px 12px; font-size: 14px; line-height: 1.45; color: var(--muted); } .fig-body p { margin: 0; } .fig-body p b { color: var(--ink); font-weight: 600; }
+.fig-rows { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 6px; } .fig-rows span { display: flex; flex-direction: column; gap: 2px; padding: 8px; border-radius: 8px; background: var(--bg); } .fig-rows small { font-size: 11.5px; } .fig-rows b { font: 500 14px var(--mono); color: var(--ink); }
+.fit .err { margin: 0; color: var(--bad); font-size: 14px; } .fit .link { align-self: flex-start; }
+@media (max-width: 420px) { .fper-in { grid-template-columns: 1fr 1fr; } .fper-in > .seg { grid-column: 1 / -1; justify-self: start; } .fper-in.pet { grid-template-columns: 1fr; } .ftile { font-size: 11.5px; } }
+@media (prefers-reduced-motion: reduce) { .fig-chev { transition: none; } }

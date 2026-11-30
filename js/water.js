@@ -52,7 +52,7 @@ export function washLitres(s, posture) {
 /**
  * scn      the scenario
  * items    water items within reach in this scenario
- * s        settings: adults, kids, drinkL, drinkHotL, wash*L, reserveDays, petWaterEach
+ * s        settings: adults, kids, drinkL, drinkHotL, drinkMoveL, wash*L, reserveDays, petWaterEach
  * a        the questionnaire's answers (tapInCut, tapRun, heaterL, source, carryL, floor, homeType, boilOk, containersL, tubL, warning)
  * o        { pets: how many animals drink from this stock, target: days the scenario runs, posture?: override,
  *            boil?: litres that can be boiled (Infinity on a hob that works, a number on a stove's fuel, 0 with no way to boil).
@@ -68,8 +68,8 @@ export function plan(scn, items, s, a, o) {
   const part = num(o.share) > 0 && num(o.share) < 1 ? num(o.share) : 1;                                    // a bag that carries its own share of the household
   const away = scn.place === 'away', pp = peopleOf(s), people = pp.water * part, target = num(o.target) || 0;     // drinking by adult shares, washing by head
   const posture = o.posture || postureOf(s), hot = away || !scn.grid;
-  const drink = num(s.drinkL) ?? 3, drinkHot = num(s.drinkHotL) ?? 4;
-  const D = people * (hot ? drinkHot : drink) + (num(o.pets) || 0) * (num(s.petWaterEach) || 0);
+  const drink = num(s.drinkL) ?? 3, drinkHot = num(s.drinkHotL) ?? 4, drinkMove = num(s.drinkMoveL) ?? drinkHot;    // on the move: its own figure when the household has one
+  const D = people * (away ? drinkMove : hot ? drinkHot : drink) + (num(o.pets) || 0) * (num(s.petWaterEach) || 0);
   const W = away ? 0 : pp.heads * washLitres(s, posture);
 
   // The tap: what the scenario says, then what a power cut does to it in this building.

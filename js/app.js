@@ -13,8 +13,9 @@ import * as LV from './live.js';
 import * as JN from './journey.js';
 import * as LVL from './levels.js';
 import * as GEAR from './gear.js';
+import * as NEED from './needs.js';
 
-const APP_VERSION = '1.32.0';
+const APP_VERSION = '1.33.0';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -127,7 +128,23 @@ async function commit(item, type, delta) {
   scheduleSync();
 }
 
-async function saveSettings() { await DB.put('meta', S.settings, 'settings'); await stampMeta('settings'); }
+/**
+ * Keeps the figures fitted to the household in step with who is in it (js/needs.js). A fitted figure is written into the setting
+ * every calculation already reads, so the whole app and older versions on other devices use it. A figure the household has
+ * since changed by hand is left alone, unless force is set (saving the Fit to you sheet). Settings fitted by a newer version
+ * are not refitted here.
+ */
+function applyFit(force) {
+  const s = S.settings, was = (s.fit && s.fit.figs) || {};
+  if (s.fit && C.num(s.fit.v) > NEED.FIT_V) return;
+  const figs = NEED.fit(s).figs, same = (a, b) => (a ?? null) === (b ?? null);
+  for (const k of NEED.KEYS) {
+    if (figs[k] !== undefined) { if (force || same(s[k], was[k]) || (was[k] === undefined && same(s[k], DEFAULT_SETTINGS[k]))) s[k] = figs[k]; }
+    else if (was[k] !== undefined && same(s[k], was[k])) s[k] = DEFAULT_SETTINGS[k];      // no longer fitted: back to the standard figure
+  }
+  s.fit = Object.keys(figs).length ? { v: NEED.FIT_V, figs } : null;
+}
+async function saveSettings() { applyFit(); await DB.put('meta', S.settings, 'settings'); await stampMeta('settings'); }
 async function saveScenarios() { await DB.put('meta', S.scenarios, 'scenarios'); await stampMeta('scenarios'); }
 async function saveLive() { await DB.put('meta', S.live, 'live'); await stampMeta('live'); }
 // Settings and scenarios carry the time they last changed, so the newest version wins when devices sync.
@@ -339,7 +356,7 @@ const ICON = {
   fuel: '<path d="M5 20V6a2 2 0 0 1 2-2h5a2 2 0 0 1 2 2v14M4 20h11M7.500 8h4v3.500h-4z"/><path d="M14 10h2a2 2 0 0 1 2 2v4.500a1.500 1.500 0 0 0 3 0V9l-2.500-2.500"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
 };
-ICON.more = ICON.second; ICON.bag = ICON.bags; ICON.vehicle = ICON.carkit = ICON.car; ICON.safehouse = ICON.second; ICON.storage = ICON.other = ICON.store; ICON.reach = ICON.place; ICON.nobag = ICON.bags;
+ICON.fit = ICON.you; ICON.more = ICON.second; ICON.bag = ICON.bags; ICON.vehicle = ICON.carkit = ICON.car; ICON.safehouse = ICON.second; ICON.storage = ICON.other = ICON.store; ICON.reach = ICON.place; ICON.nobag = ICON.bags;
 /** The picture for a mission: what it is about, at a glance. */
 const missionIcon = c => { const k = c.topic || c.id; return svg(ICON[k] || AREA_ICON[k === 'stock' ? 'water' : k] || AREA_ICON.kit); };
 const thingIcon = t => { const k = thingKind(t); return svg(ICON[k] || AREA_ICON[k] || AREA_ICON.kit); };
@@ -498,6 +515,7 @@ function viewReady() {
   h += `<div class="posture"><span class="mono">How far you would cut back</span><div class="seg" role="group" aria-label="How far you would cut back">${WT.POSTURES.map(p =>
       `<button data-act="posture" data-v="${p[0]}" aria-pressed="${pos === p[0]}">${p[1]}</button>`).join('')}</div>
       <div class="posture-line"><span class="note">A person a day: ${n0(C.kcalFor({}, s))} kcal, ${n1(s.drinkL ?? 3)} L to drink, ${n1(WT.washLitres(s))} L to wash and cook.</span>
+      <button class="chip fitchip${s.fit ? ' on' : ''}" data-act="fit">${s.fit ? 'Fitted to you' : 'Fit to you'}</button>
       ${items.some(i => i.area === 'food') ? '<button class="btn small" data-act="meals">Plan meals</button>' : ''}</div></div>`;
   h += '<ul class="tilegrid">' + views.map(({ scn, v }) =>
     `<li><button class="scn t-${v.cls}" data-act="scn" data-id="${esc(scn.id)}"><span class="ringbox">${ring(v.ratio, v.cls, v.days === null ? '–' : v.days === Infinity ? '✓' : fmtDays(v.days))}</span>
@@ -575,6 +593,151 @@ function viewGear() {
 const ownUse = () => { const n = C.num(S.settings.useWh); return n !== null && n > 0 ? n : 0; };
 
 /** Sets the daily power figure: one number, with a small sum beside it for anyone who knows watts and hours. */
+// ---------- fit to you ----------
+// Who the household is and where it lives, so that its figures are worked out for it (js/needs.js) instead of taken from a rule.
+const CLIM_ICON = {
+  tropic: '<circle cx="9" cy="9" r="3.5"/><path d="M9 2v1.5M9 14.5V16M2 9h1.5M14.5 9H16M4.1 4.1l1 1M12.9 12.9l1 1M4.1 13.9l1-1M12.9 5.1l1-1"/><path d="M18.5 13s2.6 3 2.6 5a2.6 2.6 0 0 1-5.2 0c0-2 2.6-5 2.6-5z"/>',
+  dry: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  mild: '<path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.2 11.1 3.5 3.5 0 0 0 7 18z"/>',
+  cold: '<path d="M12 2v20M3.3 7l17.4 10M20.7 7 3.3 17M9.5 3.5 12 6l2.5-2.5M9.5 20.5 12 18l2.5 2.5"/>',
+};
+const r10 = v => Math.round(v / 10) * 10, n2 = v => (Math.round(Number(v) * 100) / 100).toLocaleString('en-MY', { maximumFractionDigits: 2 });
+const petName = p => `${p.kind === 'dog' ? 'Dog' : 'Cat'} ${p.i + 1}`;
+
+/**
+ * The figures in view, for the settings as they would be: what the household needs a day, the number first. Behind a tap on each:
+ * the working, how sure it is, and the standard figure it takes the place of.
+ */
+function fitFigures(d) {
+  const f = NEED.fit(d), D = DEFAULT_SETTINGS, pp = C.peopleOf(d), g = f.figs, L = v => n1(v) + ' L', K = v => n0(r10(v)) + ' kcal';
+  const unit = x => { const i = x.lastIndexOf(' '); return `${x.slice(0, i)} <i>${x.slice(i + 1)}</i>`; };      // the number big, its unit small
+  const tile = (key, icon, big, label, fitted, std, body) => `<details class="fig" data-fig="${key}"><summary><span class="fig-ico">${svg(icon)}</span><span class="fig-main"><b>${unit(big)}</b><small>${label}</small></span>` +
+    `<span class="fig-std${fitted ? '' : ' plain'}">${fitted ? `<small>standard</small>${std}` : 'standard'}</span><span class="fig-chev" aria-hidden="true">›</span></summary><div class="fig-body">${body}</div></details>`;
+  const rows = list => `<div class="fig-rows">${list.map(([k, v]) => `<span><small>${k}</small><b>${v}</b></span>`).join('')}</div>`;
+  const P = (h, text) => `<p><b>${h}</b> ${text}</p>`;
+  const rest = f.of - f.fitted, left = rest > 0 && f.fitted ? ` ${plural(rest, 'adult')} still at the standard figure.` : '';
+
+  const wFit = g.drinkL !== undefined, wOn = g.drinkL ?? D.drinkL, wOff = g.drinkHotL ?? D.drinkHotL, wMove = g.drinkMoveL ?? wOff;
+  const turns = f.adults.map((a, i) => (a && a.turn ? `adult ${i + 1} about ${n1(a.turn.on / 1000)} L` : '')).filter(Boolean).join(', ');
+  const water = tile('water', AREA_ICON.water, L(pp.water * wOn), 'water to drink', wFit, L(pp.water * D.drinkL),
+    rows([['Power on', L(pp.water * wOn)], ['Power off', L(pp.water * wOff)], ['On the move', L(pp.water * wMove)]]) +
+    (wFit ? P('Working.', `A body turns water over every day: more when it is bigger, male or active, and when the air is hot or humid. Here, on a normal day: ${turns}. About 85% of that is drunk or eaten. The body makes the rest.${left}`) +
+        P('How sure.', 'Rough. Body, age and climate explain about half of the difference between people. Drink to thirst and keep urine pale. Never ration water. On the move it is on the low side for hours of walking in heat: walk early and late.')
+      : P('Not fitted yet.', f.climate ? 'Fill in an adult above.' : 'Pick your climate above, and fill in an adult.')) +
+    P('The standard figure.', '3 L a person, 4 L with the power off or on the move. It is the same for anyone anywhere.'));
+
+  const kFit = g.kcalStandard !== undefined, kB = g.kcalSurvival ?? D.kcalSurvival, kS = g.kcalStandard ?? D.kcalStandard, kA = g.kcalActive ?? D.kcalActive, pr = g.proteinPerDay ?? D.proteinPerDay;
+  const burns = f.adults.map((a, i) => (a ? `adult ${i + 1} ${n0(r10(a.bmr))} kcal` : '')).filter(Boolean).join(', ');
+  const food = tile('food', AREA_ICON.food, K(pp.food * kS), 'food', kFit, K(pp.food * D.kcalStandard),
+    rows([['Bare minimum', K(pp.food * kB)], ['Basic or Comfortable', K(pp.food * kS)], ['On the move', K(pp.food * kA)], ['Protein', n0(pp.food * pr) + ' g']]) +
+    (kFit ? P('Working.', `What a body burns at rest, from weight, age and sex: ${burns}. Times how active the day is: 1.27 to get by, 1.53 for a light day at home, 2.0 for about six hours on foot with a pack. Protein is 0.83 g for each kg of body weight.${left}`) +
+        P('How sure.', 'Good at rest: within about a tenth for most adults. How active you are is the bigger unknown. Bare minimum is for days, not weeks.')
+      : P('Not fitted yet.', 'Fill in an adult above.')) +
+    P('The standard figure.', '2,100 kcal an adult, 1,600 at Bare minimum, 2,700 on the move, and 60 g of protein: an average across a whole population.'));
+
+  let pets = '';
+  if (f.pets.length) {
+    const pFit = g.petWaterEach !== undefined, pw = g.petWaterEach ?? D.petWaterEach;
+    pets = tile('pets', AREA_ICON.pets, n2(f.pets.length * pw) + ' L', 'water for pets', pFit, n2(f.pets.length * D.petWaterEach) + ' L',
+      (pFit ? rows(f.pets.filter(p => p.fit).map(p => [petName(p), `${n0(r10(p.fit.kcal))} kcal · ${n2(p.fit.waterL)} L`])) +
+          P('Working.', `A pet’s resting need is 70 × its weight in kg to the power 0.75, in kcal. An adult dog eats 1.6 times that, an adult cat 1.2, a growing animal 2 to 3 times. Water is 60 ml for each kg${f.pets.some(p => p.fit && p.fit.hot) ? ', and half again in your heat' : ''}.`) +
+          P('Pet food.', 'Divide the kcal in a pack by the kcal a day here. That is how many days one pack feeds that pet.') +
+          P('How sure.', 'Rough: a starting point. Watch the animal’s weight and how fast the bowl empties. The extra for heat is an estimate.')
+        : P('Not fitted yet.', 'Type a weight above.')) +
+      P('The standard figure.', '0.3 L of water a pet.'));
+  }
+  return `<span class="mono">Your household, a day</span>${water}${food}${pets}`;
+}
+
+function openFit() {
+  const s = S.settings, count = k => Math.max(0, Math.round(C.num(s[k]) || 0)), nP = { dog: count('dogs'), cat: count('cats') };
+  // A working copy: nothing changes until Save.
+  const w = {
+    climate: s.climate ? { ...s.climate } : null,
+    people: Array.from({ length: count('adults') }, (_, i) => ({ ...((s.people || [])[i] || {}) })),
+    petsBy: Object.fromEntries(['dog', 'cat'].map(k => [k, Array.from({ length: nP[k] }, (_, i) => ({ ...(((s.petsBy || {})[k] || [])[i] || {}) }))])),
+  };
+  const draft = () => ({ ...s, climate: w.climate, people: w.people, petsBy: w.petsBy });
+  const v = x => esc(x === undefined || x === null ? '' : x), young = p => C.num(p.age) !== null && C.num(p.age) >= 10 && C.num(p.age) < 18;
+  openDlg(() => {
+    const err = m => { const e = $('#fit-err', dlg); e.textContent = m || ''; e.hidden = !m; };
+    // A figure opened for its working stays open while the answers above it change.
+    const openFigs = new Set(), remember = () => { const box = $('#fit-out', dlg); if (box && box.children.length) { openFigs.clear(); box.querySelectorAll('details.fig[open]').forEach(e => openFigs.add(e.dataset.fig)); } };
+    const out = () => {
+      const d = draft(), f = NEED.fit(d);
+      f.adults.forEach((a, i) => { const el = $('#fo-' + i, dlg); if (el) el.textContent = a ? `${n0(r10(a.kcal.home))} kcal · ${a.water ? n1(a.water.on) + ' L · ' : ''}${n0(a.protein)} g` : young(w.people[i]) ? 'Under 18: standard figure' : ''; });
+      f.pets.forEach(p => { const el = $(`#fp-${p.kind}-${p.i}`, dlg); if (el) el.textContent = p.fit ? `${n0(r10(p.fit.kcal))} kcal · ${n2(p.fit.waterL)} L` : ''; });
+      remember();
+      $('#fit-out', dlg).innerHTML = fitFigures(d);
+      openFigs.forEach(k => { const e = dlg.querySelector(`details.fig[data-fig="${k}"]`); if (e) e.open = true; });
+    };
+    const paint = () => {
+      const c = w.climate;
+      remember();
+      dlg.innerHTML = `<div class="dlg fit"><div class="dlg-head"><h2>Fit to you</h2><button class="btn small" type="button" data-x="close">Close</button></div>
+        <span class="mono">Your climate</span>
+        <div class="ftiles" role="group" aria-label="Your climate">${NEED.CLIMATES.map(k => `<button class="ftile" type="button" data-clim="${k.id}" aria-pressed="${!!c && c.id === k.id}"><span class="ft-ico">${svg(CLIM_ICON[k.id])}</span><b>${esc(k.name)}</b></button>`).join('')}</div>
+        ${c ? `<div class="fclim"><label class="f">A hot day, °C<input id="ft-hot" type="number" inputmode="decimal" min="-20" max="50" step="1" value="${v(c.hotC)}"></label><label class="f">Humidity, %<input id="ft-rh" type="number" inputmode="decimal" min="5" max="100" step="5" value="${v(c.rh)}"></label></div>` : ''}
+        <span class="mono">Adults</span>
+        ${w.people.map((p, i) => `<div class="fper"><div class="fper-h"><b>Adult ${i + 1}</b><span class="fper-out" id="fo-${i}"></span></div>
+          <div class="fper-in"><div class="seg" role="group" aria-label="Adult ${i + 1}, sex">${[['m', 'Male'], ['f', 'Female']].map(([id, label]) => `<button type="button" data-sex="${id}" data-i="${i}" aria-pressed="${p.sex === id}">${label}</button>`).join('')}</div>
+            <label class="f">Age<input type="number" inputmode="numeric" min="10" max="110" step="1" data-pa="${i}" value="${v(p.age)}" aria-label="Adult ${i + 1}, age"></label>
+            <label class="f">Weight, kg<input type="number" inputmode="decimal" min="30" max="300" step="0.5" data-pk="${i}" value="${v(p.kg)}" aria-label="Adult ${i + 1}, weight in kg"></label></div>
+          ${p.sex === 'f' ? `<div class="chips">${[['preg', 'Pregnant'], ['nurse', 'Breastfeeding']].map(([id, label]) => `<button class="chip" type="button" data-st="${id}" data-i="${i}" aria-pressed="${p.state === id}">${label}</button>`).join('')}</div>` : ''}</div>`).join('')}
+        ${['dog', 'cat'].some(k => nP[k]) ? '<span class="mono">Pets</span>' : ''}
+        ${['dog', 'cat'].map(k => w.petsBy[k].map((p, i) => `<div class="fper"><div class="fper-h"><b>${petName({ kind: k, i })}</b><span class="fper-out" id="fp-${k}-${i}"></span></div>
+          <div class="fper-in pet"><label class="f">Weight, kg<input type="number" inputmode="decimal" min="0.3" max="120" step="0.1" data-wk="${k}:${i}" value="${v(p.kg)}" aria-label="${petName({ kind: k, i })}, weight in kg"></label>
+            <div class="seg" role="group" aria-label="${petName({ kind: k, i })}, age">${NEED.PET_STAGES[k].map(([id, label]) => `<button type="button" data-stage="${id}" data-pet="${k}:${i}" aria-pressed="${(p.stage || 'adult') === id}">${label}</button>`).join('')}</div></div></div>`).join('')).join('')}
+        <button class="link" type="button" data-x="who">Change who lives here</button>
+        <div id="fit-out" class="fit-out"></div>
+        <p class="note">Kept on your devices. Clear a box to go back to the standard figure. Any figure can still be changed under Rations and rules.</p>
+        <p class="err" id="fit-err" hidden></p>
+        <div class="dlg-foot"><button class="btn primary grow" type="button" data-x="save">Save</button></div></div>`;
+      out();
+    };
+    paint();
+    dlg.oninput = e => {
+      const t = e.target, n = C.num(t.value), set = (o, k) => { if (n === null) delete o[k]; else o[k] = n; };
+      if (t.id === 'ft-hot' && w.climate) w.climate.hotC = n;
+      else if (t.id === 'ft-rh' && w.climate) w.climate.rh = n;
+      else if (t.dataset.pa !== undefined) set(w.people[+t.dataset.pa], 'age');
+      else if (t.dataset.pk !== undefined) set(w.people[+t.dataset.pk], 'kg');
+      else if (t.dataset.wk) { const [k, i] = t.dataset.wk.split(':'); set(w.petsBy[k][+i], 'kg'); }
+      else return;
+      err(''); out();
+    };
+    dlg.onclick = async e => {
+      const b = e.target.closest('button'), x = b && b.dataset;
+      if (!x) return;
+      if (x.x === 'close') return dlg.close();
+      if (x.x === 'who') { dlg.close(); return openJourney('who'); }
+      if (x.clim) { const k = NEED.CLIMATES.find(c => c.id === x.clim); w.climate = w.climate && w.climate.id === k.id ? null : { id: k.id, hotC: k.hotC, rh: k.rh }; return paint(); }
+      if (x.sex) { const p = w.people[+x.i]; if (p.sex === x.sex) delete p.sex; else p.sex = x.sex; if (p.sex !== 'f') delete p.state; return paint(); }
+      if (x.st) { const p = w.people[+x.i]; if (p.state === x.st) delete p.state; else p.state = x.st; return paint(); }
+      if (x.stage) { const [k, i] = x.pet.split(':'); w.petsBy[k][+i].stage = x.stage; return paint(); }
+      if (x.x !== 'save') return;
+      if (w.climate && (C.num(w.climate.hotC) === null || C.num(w.climate.rh) === null)) return err('Type a hot day’s temperature and the humidity.');
+      for (const [i, p] of w.people.entries()) {
+        const any = p.sex || C.num(p.age) !== null || C.num(p.kg) !== null;
+        if (any && !young(p) && !NEED.personOk(p)) return err(`Adult ${i + 1}: pick a sex, and type an age and a weight in kg. Or clear them to keep the standard figure.`);
+      }
+      for (const k of ['dog', 'cat']) for (const [i, p] of w.petsBy[k].entries()) {
+        if (C.num(p.kg) !== null && !NEED.pet(k, p, null)) return err(`${petName({ kind: k, i })}: type its weight in kg, from 0.3 to 120.`);
+      }
+      s.climate = w.climate ? { id: w.climate.id || '', hotC: C.num(w.climate.hotC), rh: C.num(w.climate.rh) } : null;
+      s.people = w.people.map(p => (NEED.personOk(p) ? { sex: p.sex, age: C.num(p.age), kg: C.num(p.kg), ...(p.sex === 'f' && p.state ? { state: p.state } : {}) } : young(p) ? { age: C.num(p.age) } : {}));
+      s.petsBy = Object.fromEntries(['dog', 'cat'].map(k => [k, w.petsBy[k].map(p => (C.num(p.kg) !== null ? { kg: C.num(p.kg), stage: p.stage || 'adult' } : {}))]));
+      const before = LVL.assess(levelChecks()).passed;
+      applyFit(true);
+      if (!(await guard(saveSettings))) return;
+      // The rank is measured with the fitted figures, so it can move. Say so, and why.
+      const after = LVL.assess(levelChecks()).passed, rank = LVL.rankOf(after).name;
+      dlg.close(); refresh();
+      toast(!s.fit ? 'Back to the standard figures.' : after < before ? `Fitted to you. You need more than the standard figures, so your rank is now ${rank}.` : after > before ? `Fitted to you. You need less than the standard figures: your rank is now ${rank}.` : 'Fitted to you.');
+    };
+  });
+}
+
 function openPowerUse() {
   const s = S.settings, floor = C.powerFloor({ ...s, posture: 'bare' });
   openDlg(() => {
@@ -761,10 +924,10 @@ function viewTodo() {
   const any = m.now.length + m.gaps.length + m.bags.length + m.finds.length + m.flags.length + d.d30.length + d.first.length + d.soon.length + d.later.length + m.off.length + (af ? 1 : 0);
   const allM = missionsAll(), openL = openMissions(), doneL = allM.filter(x => x.c.ok), lv = levelNow();
   const msnRow = x => `<li class="row msnrow ${x.c.ok ? 's-ok' : 's-plain'}"><button class="row-main" data-act="mission" data-k="${esc(x.key)}"><span class="thumb sm t-msn">${x.c.ok ? '<b>✓</b>' : missionIcon(x.c)}</span>
-      <span class="row-text"><span class="nm">${esc(x.b.title)}${locOfThing(x.c.t) ? `<small class="mono mtag">${esc(thingName(x.c.t))}${x.c.opt ? ' · side' : ''}</small>` : ''}</span><span class="mt">${esc(x.c.ok ? 'Done' : (x.off ? `Skipped until ${fdate(x.off)} · ` : '') + x.c.step)}</span></span></button>
+      <span class="row-text"><span class="nm">${esc(x.b.title)}${locOfThing(x.c.t) ? `<small class="mono mtag">${esc(thingName(x.c.t))}${x.c.opt ? ' · side' : ''}</small>` : x.c.opt ? '<small class="mono mtag">side</small>' : ''}</span><span class="mt">${esc(x.c.ok ? 'Done' : (x.off ? `Skipped until ${fdate(x.off)} · ` : '') + x.c.step)}</span></span></button>
       ${x.off && !x.c.ok ? `<button class="qty" data-act="todo-back" data-k="mission:${esc(x.key)}"><b>↩</b><small>bring back</small></button>` : ''}</li>`;
   // One list, in the order to do them. The number on each row is the level it belongs to: a later level's mission can be done now, and counts when that level is reached.
-  const mine = lv.next ? openL.filter(x => x.n === lv.next.n).map(x => x.b.title) : [];
+  const mine = lv.next ? openL.filter(x => x.n === lv.next.n && !x.c.opt).map(x => x.b.title) : [];      // a side mission never holds the rank back
   const msn = allM.length ? `<div class="card msncard"><div class="askrow"><h2>Missions</h2><span class="state">${doneL.length} of ${doneL.length + openL.length} done</span></div>
       <p class="note">In order.${mine.length ? ` ${esc(LVL.rankOf(lv.next.n).name)} needs: ${esc(mine.join(', '))}.` : ''} Any of them can be done now.</p>
       <ul class="rows">${openL.slice(0, 5).map(msnRow).join('')}</ul>
@@ -1014,16 +1177,23 @@ function viewLog() {
 // The working figures: the built-in default of each, and the published floor where there is one.
 const FIGS = {
   's-ksurv': { def: 1600 }, 's-kstd': { def: 2100 }, 's-kact': { def: 2700 }, 's-prot': { def: 60 },
-  's-drink': { def: 3, floor: 2.5, why: 'Under 2.5 L. Sphere gives 2.5 to 3 L as the least for drinking and food.' }, 's-drinkhot': { def: 4 },
+  's-drink': { def: 3, floor: 2.5, why: 'Under 2.5 L. Sphere gives 2.5 to 3 L as the least for drinking and food.' }, 's-drinkhot': { def: 4 }, 's-drinkmove': { def: null },
   's-wbare': { def: 2, floor: 2, why: 'Under 2 L. Sphere gives 2 L as the least for basic hygiene.' }, 's-wbasic': { def: 5 }, 's-wcomf': { def: 12 },
   's-petw': { def: 0.3 }, 's-reserve': { def: 1 }, 's-walert': { def: 2 }, 's-flame': { def: 30 }, 's-phonewh': { def: 18 }, 's-otherwh': { def: 10 }, 's-boil': { def: 4 }, 's-noshop': { def: 3 }, 's-gasmax': { def: 900 },
   's-oil': { def: 10 }, 's-sweet': { def: 0 }, 's-eat': { def: 90 }, 's-soon': { def: 180 }, 's-bagg': { def: 500 }, 's-bagl': { def: 1.5 }, 's-bagk': { def: 300 },
 };
+// The figures a fit can set (js/needs.js), by the box that shows each under Rations and rules.
+const FIG_KEY = { 's-ksurv': 'kcalSurvival', 's-kstd': 'kcalStandard', 's-kact': 'kcalActive', 's-prot': 'proteinPerDay', 's-drink': 'drinkL', 's-drinkhot': 'drinkHotL', 's-drinkmove': 'drinkMoveL', 's-petw': 'petWaterEach' };
+/** What a figure goes back to: the one fitted to this household when there is one, else the app's standard figure. */
+const figBase = id => { const fitted = FIG_KEY[id] && S.settings.fit ? S.settings.fit.figs[FIG_KEY[id]] : undefined; return fitted !== undefined ? { v: fitted, fitted: true } : { v: FIGS[id].def, fitted: false }; };
 function figNote(id, value) {
   const f = FIGS[id], v = C.num(value);
   if (!f) return '';
   const low = f.floor !== undefined && v !== null && v < f.floor ? `<span class="d-expired">${esc(f.why)}</span> ` : '';
-  return low + (v === f.def ? 'Default' : `Yours. The default is ${n1(f.def)}. <button class="link" type="button" data-act="fig-reset" data-id="${id}">Reset</button>`);
+  const b = figBase(id), reset = ` <button class="link" type="button" data-act="fig-reset" data-id="${id}">Reset</button>`;
+  if (b.v === null) return low + (v === null ? 'Blank means the same as with the power off.' : 'Yours.' + reset);
+  if (b.fitted) return low + (v === b.v ? (f.def === null ? 'Fitted to you.' : `Fitted to you. The standard figure is ${n1(f.def)}.`) : `Yours. Fitted to you it is ${n1(b.v)}.` + reset);
+  return low + (v === f.def ? 'Default' : `Yours. The default is ${n1(f.def)}.` + reset);
 }
 
 function viewMore() {
@@ -1044,11 +1214,12 @@ function viewMore() {
       <p class="note">Protected from automatic clean-up by the browser: ${persisted}.</p>`) +
 
     `<form id="set-form" class="stack">` +
-    fold('rules', 'Rations and rules', `${n0(s.kcalSurvival)} / ${n0(s.kcalStandard)} kcal`, `<p class="note">The figures every calculation uses. Each starts at a default that is explained under Where the figures come from; change any to suit your household. Your level is always measured with at least the defaults.</p>
+    fold('rules', 'Rations and rules', `${n0(s.kcalSurvival)} / ${n0(s.kcalStandard)} kcal`, `<div class="fitbar"><button class="btn small${s.fit ? '' : ' primary'}" type="button" data-act="fit">${s.fit ? 'Fitted to you: change' : 'Fit the figures to you'}</button><span class="note">${s.fit ? 'Food, water and pet figures are worked out from who you are and your climate.' : 'One minute: your climate, and each adult’s sex, age and weight.'}</span></div>
+      <p class="note">The figures every calculation uses. Each starts at a standard figure that is explained under Where the figures come from; change any to suit your household. Your level is always measured with at least the figures fitted to you, or the standard ones until then.</p>
       <h3>Food, per adult a day</h3><div class="grid2">
         ${N('s-ksurv', 'At Bare minimum, kcal', s.kcalSurvival, 1)}${N('s-kstd', 'At Basic or Comfortable, kcal', s.kcalStandard, 1)}${N('s-kact', 'On the move, kcal', s.kcalActive, 1)}${N('s-prot', 'Protein, g', s.proteinPerDay, 1)}</div>
       <h3>Water to drink, litres per person a day</h3><div class="grid2">
-        ${N('s-drink', 'Normally', s.drinkL ?? 3)}${N('s-drinkhot', 'Power off, or on the move', s.drinkHotL ?? 4)}</div>
+        ${N('s-drink', 'Normally', s.drinkL ?? 3)}${N('s-drinkhot', 'Power off', s.drinkHotL ?? 4)}${N('s-drinkmove', 'On the move', s.drinkMoveL)}</div>
       <h3>Water to wash and cook, litres per person a day</h3><div class="grid3">
         ${N('s-wbare', 'Bare minimum', s.washBareL ?? 2)}${N('s-wbasic', 'Basic', s.washBasicL ?? 5)}${N('s-wcomf', 'Comfortable', s.washComfortL ?? 12)}</div>
       <h3>Other water figures</h3><div class="grid2">
@@ -1800,7 +1971,7 @@ function waterNotes(p, scn, r) {
   if (t.byPower) out.push(t.assumed ? 'This assumes your taps stop when the power goes, because you have not said. Answer it under More, in Your household and situation.'
     : t.stopsAfter > 0 ? `Your taps run for about ${plural(t.stopsAfter, 'day')} after the power goes, then stop.` : 'Your taps stop when the power goes, so this is a water cut too.');
   if (t.state === 'unsafe') out.push('The tap still washes. Water to drink must be bottled, filled earlier, or treated.' + (p.drinkDays === Infinity ? ' Boiling it on your hob covers drinking.' : ''));
-  if (scn.place === 'away') out.push(`On the move only drinking water is counted, at ${L(s.drinkHotL ?? 4)} a person a day. The bags carry the first day: ${L(p.D)}. For the days after, a filter or tablets in the bags count, with water found on the way.`);
+  if (scn.place === 'away') out.push(`On the move only drinking water is counted, at ${L(s.drinkMoveL ?? s.drinkHotL ?? 4)} a person a day. The bags carry the first day: ${L(p.D)}. For the days after, a filter or tablets in the bags count, with water found on the way.`);
   if (p.hot && scn.place !== 'away') out.push(`Drinking is counted at ${L(s.drinkHotL ?? 4)} a person, the figure for heat, because there is no cooling with the power off.`);
   const f = p.fill;
   if (f) {
@@ -2237,11 +2408,17 @@ function settleJourney() {
 
 /**
  * The settings a rank is measured with, so that a rank means the same in every household: the posture its length calls for, power for
- * the essentials only, and never less a day than the app's own defaults. A household may plan for more than that, not less.
+ * the essentials only, and never less a day than the figures fitted to the household (js/needs.js), or the app's standard figures
+ * until it has been fitted. A household may plan for more than that, not less.
  */
 function yardSettings(posture) {
-  const s = S.settings;
-  return { ...s, posture, useWh: null, ...Object.fromEntries(['kcalSurvival', 'kcalStandard', 'proteinPerDay', 'drinkL', 'drinkHotL', 'washBareL', 'washBasicL', 'petWaterEach', 'flameMinPerDay', 'boilMinPerL', 'phoneWh', 'otherWh'].map(k => [k, Math.max(C.num(s[k]) ?? 0, DEFAULT_SETTINGS[k])])) };
+  const s = S.settings, fitted = (s.fit && s.fit.figs) || {}, out = { ...s, posture, useWh: null };
+  for (const k of ['kcalSurvival', 'kcalStandard', 'proteinPerDay', 'drinkL', 'drinkHotL', 'drinkMoveL', 'washBareL', 'washBasicL', 'petWaterEach', 'flameMinPerDay', 'boilMinPerL', 'phoneWh', 'otherWh']) {
+    const base = fitted[k] ?? DEFAULT_SETTINGS[k];
+    if (base !== null && base !== undefined) out[k] = Math.max(C.num(s[k]) ?? 0, base);
+  }
+  if (fitted.drinkMoveL === undefined && C.num(out.drinkMoveL) !== null) out.drinkMoveL = Math.max(out.drinkMoveL, out.drinkHotL);   // a figure of the household's own: never under the power-off one
+  return out;
 }
 /** Grams of gas in the cans and cylinders among some items, for those whose size is known. */
 const gasG = its => its.reduce((x, i) => { if (i.area !== 'fuel' || !['butane', 'gas'].includes(i.type)) return x; const u = String(i.unit || '').toLowerCase(), n = C.num(i.unitSize) || 0; return x + (C.num(i.qty) || 0) * (u === 'kg' ? n * 1000 : u === 'g' ? n : 0); }, 0);
@@ -2252,7 +2429,7 @@ const CAN = TEMPLATES.fuel[0].set;
 
 /** The checks behind each level the app can check so far. The 3-day levels are measured at the Bare minimum, a week at Basic, so a level means the same in every household. */
 function levelChecks() {
-  const s = S.settings, a = (s.situation || {}).answers || {}, items = live(), js = journeyState();
+  const s = S.settings, a = (s.situation || {}).answers || {}, items = live(), js = journeyState(), ft = NEED.fit(s);
   // The same yardstick in every home: Bare minimum, and never less per day than the app's own defaults. A household may plan for more than that, not less.
   const bare = yardSettings('bare');
   const pets = (C.num(s.dogs) || 0) + (C.num(s.cats) || 0);
@@ -2392,7 +2569,10 @@ function levelChecks() {
       ...carChecks, ...secondChecks,
     ],
     10: [{ id: 'run', t: 'you', have: js.done, of: js.steps.length, unit: 'steps', add: `${plural(js.steps.length - js.done, 'step')} left`, hint: js.done ? '' : 'about 5 minutes', label: 'The first run is finished', ok: js.finished, share: js.steps.length ? js.done / js.steps.length : 0, act: 'journey',
-      step: js.done ? `Finish setting up your household: ${js.done} of ${js.steps.length} steps done.` : 'Set up your household. It takes about 5 minutes.' }],
+      step: js.done ? `Finish setting up your household: ${js.done} of ${js.steps.length} steps done.` : 'Set up your household. It takes about 5 minutes.' },
+      // A side mission: the figures worked out for this household, in place of the standard ones. It never holds the rank back.
+      { id: 'fit', t: 'you', opt: true, have: ft.said, of: ft.ask, label: 'The figures are fitted to you', ok: ft.full, share: ft.ask ? ft.said / ft.ask : 0, act: 'fit',
+        step: 'Say your climate, and each adult’s sex, age and weight. It takes a minute.' }],
     20: [{ id: 'water', t: 'home', have: Math.min(3, wdays), of: 3, unit: 'days', add: `+ ${n1(gap)} L`, hint: `${Math.ceil(gap / 1.5)} × 1.5 L bottles, sealed`, label: 'Drinking water in the home for 3 days of dry taps', ok: wp.drinkDays >= 3, share: wdays / 3, act: 'add-water',
       step: `Add ${n1(gap)} L of sealed drinking water: about ${Math.ceil(gap / 1.5)} bottles of 1.5 L.` }],
     // Water first, as everywhere in the app: running out of it does harm soonest.
@@ -2506,7 +2686,9 @@ function rankNow() {
 }
 /** The level a mission earns for the thing it belongs to: Home level 1, Bags level 1. */
 const thingRung = (t, from) => ((thingsNow().find(x => x.id === t) || {}).rungs || []).find(r => r.from === from) || null;
-const missionFor = m => { const r = thingRung(m.c.t, m.n); return `${thingName(m.c.t)}${r ? ` → level ${r.n}` : ''}`; };
+/** A side check on a thing the rank does wait for: an extra, shown with that thing, that moves neither the rank nor the thing's own level. */
+const sideExtra = m => { const r = thingRung(m.c.t, m.n); return !!m.c.opt && !!r && r.of < r.checks.length; };
+const missionFor = m => { const r = thingRung(m.c.t, m.n); return `${thingName(m.c.t)}${r && !sideExtra(m) ? ` → level ${r.n}` : ''}`; };
 /** Progress drawn, not described: one segment for each day, step or part, filled as far as the household has got. */
 function meter(c) {
   const of = Math.max(1, Math.min(12, Math.round(C.num(c.of) || 1))), have = Math.max(0, Math.min(of, C.num(c.have) || 0));
@@ -2551,7 +2733,7 @@ function levelCard() {
   }
   // Under the mission, the level of each thing on its own: work on one shows here at once, even while another holds the rank back.
   const th = thingsNow();
-  if (th.length) h += `<div class="things"><div class="reads-top mono">Your levels</div><div class="thing-row">${th.map((T, i) => `<button class="thing${T.next ? '' : ' full'}" data-act="thing" data-v="${T.id}" aria-label="${esc(T.name)}: level ${T.level}. ${T.next ? `Next: ${esc(T.next.name)}, ${T.next.done} of ${T.next.checks.length} done.` : 'Everything the app can check here is done.'}">
+  if (th.length) h += `<div class="things"><div class="reads-top mono">Your levels</div><div class="thing-row">${th.map((T, i) => `<button class="thing${T.next ? '' : ' full'}" data-act="thing" data-v="${T.id}" aria-label="${esc(T.name)}: level ${T.level}. ${T.next ? `Next: ${esc(T.next.name)}, ${T.next.done} of ${T.next.of} done.` : 'Everything the app can check here is done.'}">
       <span class="th-top"><span class="th-ico">${thingIcon(T.id)}</span><b>${T.level}</b></span><span class="th-name">${esc(T.name)}</span>
       <span class="bar"><i style="width:${Math.round(T.share * 100)}%;animation-delay:${1 + i * 0.12}s"></i></span></button>`).join('')}
       <button class="thing add" data-act="places" aria-label="Places: add a bag, a vehicle or a second place, or say what each location is."><span class="th-top"><span class="th-ico">${svg(ICON.plus)}</span></span><span class="th-name">Places</span></button></div></div>`;
@@ -2565,6 +2747,7 @@ function goAct(go, key) {
   const [act, arg, extra] = String(go || '').split(':'), c = checkOf(key);
   if (act === 'thing') openThing(String(go).length > 6 ? String(go).slice(6) : c ? c.t : '');
   else if (act === 'places') openPlaces();
+  else if (act === 'fit') openFit();
   else if (act === 'journey') openJourney(arg || undefined, { mission: key });
   else if (act === 'add-water') openJourney('water', { mission: key });
   else if (act === 'add-food') openSweep();
@@ -2618,7 +2801,7 @@ function openMission(key) {
       <h2 class="msn-title">${esc(b.title)}</h2>${b.why ? `<p class="msn-why">${esc(b.why)}</p>` : ''}
       <span class="mono">Steps</span><ol class="msn-steps">${b.how.map((s, i) => `<li><b>${String(i + 1).padStart(2, '0')}</b><span>${esc(s === '{step}' ? m.c.step : s)}</span></li>`).join('')}</ol>
       <div class="msn-row"><span class="mono">Proof</span><span>${esc(b.proof)}</span></div>
-      <div class="msn-row"><span class="mono">Earns</span><span>${m.c.ok ? 'Done.' : m.c.opt ? `One step closer to level ${rung ? rung.n : 1} for ${esc(thingName(m.c.t))}. Your rank does not wait for it.` : `One step closer to rank ${up.tag}, ${esc(up.name)}${rung ? `, and to level ${rung.n} for ${esc(thingName(m.c.t))}` : ''}.`}</span></div>
+      <div class="msn-row"><span class="mono">Earns</span><span>${m.c.ok ? 'Done.' : m.c.opt ? `${sideExtra(m) ? 'Figures that are yours' : `One step closer to level ${rung ? rung.n : 1} for ${esc(thingName(m.c.t))}`}. Your rank does not wait for it.` : `One step closer to rank ${up.tag}, ${esc(up.name)}${rung ? `, and to level ${rung.n} for ${esc(thingName(m.c.t))}` : ''}.`}</span></div>
       ${m.off && !m.c.ok ? `<div class="msn-row"><span class="mono">Skipped</span><span>Until ${fdate(m.off)}. Your rank still waits for it.</span></div>` : ''}
       ${m.c.ok ? '' : `<div class="dlg-foot">${canSkip(m.key) ? '<button class="btn small" type="button" data-x="skip">Skip<br>for now</button>' : ''}<button class="btn primary grow" type="button" data-x="go">${esc(b.go)}</button></div>`}</div>`;
     dlg.onclick = async e => {
@@ -2676,7 +2859,7 @@ function openThing(id) {
       const tiles = () => `<div class="jtiles kt" role="group" aria-label="What the car carries">${kit.map(t => { const it = there.find(i => GEAR.ofTile(i, t));
         return `<button class="jtile" type="button" data-kit="${t.key}"${it ? ` data-id="${it.id}"` : ''} aria-pressed="${!!it}" aria-label="${esc(t.label)}: ${it ? 'in the car. Open it.' : 'not listed. Tap to add it.'}">${svg(t.icon)}<span>${esc(t.label)}</span></button>`; }).join('')}</div>`;
       // A check is a picture, a name and how far along it is. What to do about it is one tap away, and the reasons are in the mission.
-      const row = (c, from) => `<li class="tc ${c.ok ? 'ok' : 'no'}"><span class="tc-ico">${missionIcon(c)}</span><div class="tc-main"><span class="tc-h"><b>${esc(short(c, from))}</b>${c.unit ? `<span class="mono">${fmtDays(Math.min(c.of, c.have))} / ${c.of} ${c.unit}</span>` : ''}</span>
+      const row = (c, from) => `<li class="tc ${c.ok ? 'ok' : 'no'}"><span class="tc-ico">${missionIcon(c)}</span><div class="tc-main"><span class="tc-h"><b>${esc(short(c, from))}${c.opt && !T.opt ? ' <small class="mono">side</small>' : ''}</b>${c.unit ? `<span class="mono">${fmtDays(Math.min(c.of, c.have))} / ${c.of} ${c.unit}</span>` : ''}</span>
           ${c.unit ? `<span class="segs" aria-hidden="true">${Array.from({ length: c.of }, (_, n) => `<i style="--f:${Math.max(0, Math.min(1, c.have - n)).toFixed(2)}"></i>`).join('')}</span>` : ''}
           ${c.ask ? asked(c, from) : c.tiles ? tiles() : c.ok ? '' : c.add ? `<span class="tc-add"><b>${esc(c.add)}</b>${c.hint ? ` ${esc(c.hint)}` : ''}</span>` : `<small>${esc(c.step)}</small>`}</div>
           ${c.maxed ? '<span class="tc-done max" role="img" aria-label="This place holds all it can">MAX</span>' : c.ok ? '<span class="tc-done" role="img" aria-label="Done">✓</span>' : c.ask || c.tiles || !c.act ? '' : `<button class="btn small" type="button" data-go="${esc(c.act)}" data-k="${from}:${esc(c.id)}" aria-label="${esc(short(c, from))}: do it">Do it</button>`}</li>`;
@@ -2689,7 +2872,7 @@ function openThing(id) {
             <div class="ceil-row" role="img" aria-label="Cooking gas: the app asks for no more than ${n1(k.gas.g / 1000)} kilograms indoors, ${plural(k.gas.cans, 'can')}${k.gas.days === null ? '' : `, about ${fmtDays(k.gas.days)} days of cooking`}.">${svg(ICON.fuel)}<b>${n1(k.gas.g / 1000)} kg</b><span>gas indoors${k.gas.days === null ? '' : ` · ${fmtDays(k.gas.days)} d of cooking`}</span></div>
             ${k.flat ? `<div class="ceil-row" role="img" aria-label="Power: no generator in a flat.">${areaIcon('power')}<b>No</b><span>generator in a flat</span></div>` : ''}</div>`; })() : ''}
         <ol class="trungs">${T.rungs.map(r => { const st = r.n <= T.level ? 'done' : T.next && r.n === T.next.n ? 'now' : 'later';
-          return `<li class="trung lv-${st}"><div class="tr-h"><span class="lv-n">${r.n}</span><b>${esc(r.name)}</b><span class="mono lv-count">${r.done} of ${r.checks.length} done${r.checks.every(c => c.opt) ? '' : ` · counts for ${esc(LVL.rankOf(r.from).name)}`}</span></div>
+          return `<li class="trung lv-${st}"><div class="tr-h"><span class="lv-n">${r.n}</span><b>${esc(r.name)}</b><span class="mono lv-count">${r.done} of ${r.of} done${r.checks.every(c => c.opt) ? '' : ` · counts for ${esc(LVL.rankOf(r.from).name)}`}</span></div>
             <ul class="tchecks">${r.checks.map(c => row(c, r.from)).join('')}</ul></li>`; }).join('')}</ol>
         ${loc && there.length ? `<details class="why"><summary class="mono">What is in it · ${there.length}</summary><ul class="rows">${there.map(rowHTML).join('')}</ul></details>` : ''}
         <details class="why"><summary class="mono">What this level means</summary><p class="note">${esc(T.what)} Its level climbs in order, from the same checks as your rank, so nothing is counted twice.${T.opt ? ' It never holds your rank back.' : ''}${T.kind === 'bag' && bags.length > 1 ? ` Each bag is measured on its own, for 1 of ${bags.length} shares of the household, so whoever carries it can manage alone.` : ''}${T.kind === 'vehicle' ? ' The kit is from Ready.gov’s list for the car, without the pieces for snow and ice.' : ''}</p></details>
@@ -3370,6 +3553,7 @@ document.addEventListener('click', async e => {
     case 'gloc': S.f.gloc = b.dataset.v; render(); break;
     case 'sloc': S.f.loc = b.dataset.v; render(); break;
     case 'poweruse': openPowerUse(); break;
+    case 'fit': openFit(); break;
     case 'board': Object.assign(S.f, { area: b.dataset.v, loc: '', q: '', st: '' }); if (S.view === 'supplies') { render(); main.scrollTop = 0; } else location.hash = '#supplies'; break;
     case 'gearstep': openJourney('g-' + b.dataset.v, { chapter: 45 }); break;
     case 'chapter': openJourney(undefined, { chapter: Number(b.dataset.v) }); break;
@@ -3410,7 +3594,7 @@ document.addEventListener('click', async e => {
     case 'live-use': openUseDay(); break;
     case 'live-end': openEndLive(); break;
     case 'after-clear': delete S.settings.after; await guard(saveSettings); refresh(); break;
-    case 'fig-reset': { const box = $('#' + id); if (box) { box.value = String(FIGS[id].def); b.closest('[data-fig]').innerHTML = figNote(id, box.value) + ' Tap Save to keep it.'; } break; }
+    case 'fig-reset': { const box = $('#' + id); if (box) { const to = figBase(id).v; box.value = to === null ? '' : String(to); b.closest('[data-fig]').innerHTML = figNote(id, box.value) + ' Tap Save to keep it.'; } break; }
     case 'scn': openScenario(id); break;
     case 'scn-new': openScenarioEdit(null); break;
     case 'meals': openMeals(); break;
@@ -3516,7 +3700,7 @@ main.addEventListener('submit', async e => {
     else if (moved) toast(`Location removed. ${plural(moved, 'item')} moved.`);
     Object.assign(S.settings, {
       kcalSurvival: g('s-ksurv') || 1600, kcalStandard: g('s-kstd') || 2100, kcalActive: g('s-kact') || 2700, proteinPerDay: g('s-prot') ?? 0,
-      drinkL: g('s-drink') ?? 3, drinkHotL: g('s-drinkhot') ?? 4, washBareL: g('s-wbare') ?? 2, washBasicL: g('s-wbasic') ?? 5, washComfortL: g('s-wcomf') ?? 12, reserveDays: g('s-reserve') ?? 1, waterAlertDays: g('s-walert') ?? 2,
+      drinkL: g('s-drink') ?? 3, drinkHotL: g('s-drinkhot') ?? 4, drinkMoveL: g('s-drinkmove'), washBareL: g('s-wbare') ?? 2, washBasicL: g('s-wbasic') ?? 5, washComfortL: g('s-wcomf') ?? 12, reserveDays: g('s-reserve') ?? 1, waterAlertDays: g('s-walert') ?? 2,
       petWaterEach: g('s-petw') ?? 0, flameMinPerDay: g('s-flame') ?? 0, phones: g('s-phones') === null ? null : Math.max(0, Math.round(g('s-phones'))), phoneWh: g('s-phonewh') ?? 18, otherWh: g('s-otherwh') ?? 10, boilMinPerL: g('s-boil') ?? 4, noResupplyDays: Math.round(g('s-noshop') ?? 3), gasMaxG: Math.max(0, Math.round(g('s-gasmax') ?? 900)),
       oilCap: Math.min(0.95, (g('s-oil') ?? 0) / 100), sweetCap: Math.min(0.95, (g('s-sweet') ?? 0) / 100),
       eatFirstDays: Math.round(g('s-eat') ?? 90), soonDays: Math.round(g('s-soon') ?? 180), bagMaxG: g('s-bagg') ?? 500, bagMaxL: g('s-bagl') ?? 1.5, bagMinKcal100: g('s-bagk') ?? 300,
