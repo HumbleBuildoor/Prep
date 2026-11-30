@@ -855,6 +855,28 @@ test('power: the household\'s own daily figure counts at home, the essentials ev
   for (const bad of [null, undefined, 0, -5, '', 'x']) assert.equal(C.powerFor({ ...s, useWh: bad }), 28, String(bad));
 });
 
+test('ranks 5 to 10 are lengths of time, each measured at Basic, with a briefing for every row of a week', () => {
+  const L = n => LVL.LEVELS.find(x => x.n === n);
+  assert.deepEqual(LVL.LEVELS.map(x => x.n), [10, 20, 30, 40, 50, 60, 70, 80, 90, 100]);
+  assert.deepEqual([50, 60, 70, 80, 90, 100].map(n => [L(n).name, L(n).days]), [['A week', 7], ['Two weeks', 14], ['A month', 30], ['Three months', 90], ['A year', 365], ['Every place maxed', 365]]);
+  // the lengths never go down, and from a week up the yardstick is Basic
+  for (let i = 2; i < LVL.LEVELS.length; i++) assert.ok(LVL.LEVELS[i].days >= LVL.LEVELS[i - 1].days, LVL.LEVELS[i].name);
+  for (const n of [20, 30, 40]) assert.deepEqual(LVL.yardstick(L(n)), { days: 3, posture: 'bare' });
+  for (const n of [50, 60, 70, 80, 90, 100]) assert.equal(LVL.yardstick(L(n)).posture, 'basic', String(n));
+  assert.deepEqual(LVL.horizon({ next: L(50) }), { days: 7, posture: 'basic' });
+  // a topic is no longer a rank of its own
+  for (const x of LVL.LEVELS) assert.ok(!/cook|informed|proven|brains/i.test(x.name), x.name);
+  assert.equal(LVL.RANKS.length, 11); assert.equal(new Set(LVL.RANKS).size, 11); assert.ok(!LVL.RANKS.includes('Signaller'));
+  for (const k of ['50:water', '50:limit', '50:more', '50:food', '50:power', '50:pets']) { const b = LVL.BRIEF[k]; assert.ok(b && b.title && b.go && b.why.length > 40 && b.how.includes('{step}') && b.proof, k); }
+  assert.ok(LVL.RUNGS['pets:50'].name && LVL.RUNGS['you:50'].name);
+  // a week is passed by its own rows, and a place that only some households have still never holds it back
+  const c = (id, t, ok, opt) => ({ id, t, ok, opt, share: 0 }), base = { 10: [c('run', 'you', true)], 20: [c('water', 'home', true)], 30: [c('food', 'home', true)], 40: [c('bags', 'you', true), c('fuel@Car', 'loc:Car', false, true)] };
+  assert.equal(LVL.assess({ ...base, 50: [c('water', 'home', true), c('food', 'home', false)] }).passed, 40);
+  assert.equal(LVL.assess({ ...base, 50: [c('water', 'home', true), c('food', 'home', true), c('petfood', 'pets', true)] }).passed, 50);
+  const th = LVL.things({ ...base, 50: [c('water', 'home', true), c('petfood', 'pets', false)] });
+  assert.equal(th.find(x => x.id === 'home').rungs.at(-1).name, 'A week'); assert.equal(th.find(x => x.id === 'pets').next.name, 'Fed for a week');
+});
+
 import * as GEAR from '../js/gear.js';
 import { normalise as normaliseRead, buildPrompt as readPrompt } from '../js/reader.js';
 import { AREAS, ACTIVE, UI_AREAS } from '../js/defaults.js';

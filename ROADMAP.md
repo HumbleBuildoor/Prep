@@ -26,14 +26,18 @@ The app has two modes. **Prep mode** is for getting and staying ready. **Live mo
 
 16. **Boards for water, food and power.** Each of the three has a board at its head on Supplies: the amount, how long it lasts at home, a bar split by place, and a tap on a place to see only what is kept there.
 
+17. **The household's own daily power figure.** Power at home was only ever counted for phones and one light. The Power board takes a daily figure in Wh, with a watts-times-hours sum beside it, and the days at home follow it. Ranks and grab bags keep to the essentials. The readouts count past 30 days, and the home panels open their boards.
+
+18. **Ranks by time, a week at home, and a place's ceiling.** Ranks 5 to 10 are now how long the household lasts with taps, power and shops all off: a week, two weeks, a month, three months, a year, then every place at its ceiling. Cooking, treating water, news and drills are rows inside the ranks, not ranks of their own. A week is checked, at Basic: drinking water, food, phone power, and pet food. A home is never asked for more than it can hold: the app asks how much water the home can take, and a home that is full is marked as maxed, with the rank then asking for a second place to cover the rest. The home's sheet shows its ceiling. The app never asks for more gas indoors than a strict fire-code line (0.9 kg), which the household can change.
+
 ## Next, in order
-17. **Pets.** Dogs by weight.
-18. **Events that change.** Stages (warning, event, recovery), "cannot go outside", haze with windows shut, one resupply rule for every need. Flood as the first staged scenario.
-19. **Leaving.** What the bags are for, what each adult can carry (water included: a litre is a kilogram), the vehicle's range and reserve, a destination. Live mode away from home.
-20. **Power in detail, and the rest.** Devices and their watts instead of a flat figure, the car and solar as sources, power banks not checked shown as unverified, dates checked against a scenario's length, triggers.
+19. **Pets.** Dogs by weight.
+20. **Events that change.** Stages (warning, event, recovery), "cannot go outside", haze with windows shut, one resupply rule for every need. Flood as the first staged scenario.
+21. **Leaving.** What the bags are for, what each adult can carry (water included: a litre is a kilogram), the vehicle's range and reserve, a destination. Live mode away from home.
+22. **Power in detail, and the rest.** Devices and their watts instead of a flat figure, the car and solar as sources, power banks not checked shown as unverified, dates checked against a scenario's length, triggers.
 
 ## Also wanted
-- **The level ladder, levels 50 to 100.** Each level opens its own short chapter of questions and lists: Cook and make water safe (fuel for each stove, treating water, a first test of each stove), A week at home, Informed and in touch, Two weeks, Proven (a drill), A month.
+- **Two weeks, a month and beyond.** The same rows as a week, at their own lengths, with the ceilings that start to bind there: how much food a home can hold, fuel, and what a second place can carry. Then three months, a year, and every place at its ceiling. Where a length depends on cooking, on making water safe, on getting news or on a drill, that is a row inside the rank.
 - **The top of each ladder is the most that place can do.** The upper ranks are for the household that goes all the way: months, then a year, on its own power and its own water, with the vehicle and the second place ready. Each kind of place has its own ceiling: a flat's is not a landed house's, and a car's is not a bag's. A rank is still earned by what the setup can do, tried and working, never by what it cost.
 - **A purpose for each place**, within its kind: which bag is whose, which vehicle is the one to leave in, what a second place is for. The purpose then sets the test, where today the kind does.
 - **Adaptive plans for food, cooking fuel and power**, the same way as water: routes by the household's state, real limits, and clever moves first (what the home already has, things that do two jobs, things that store flat).

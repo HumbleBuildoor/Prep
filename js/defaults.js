@@ -87,6 +87,7 @@ export const DEFAULT_SETTINGS = {
   useWh: null,                 // the household's own figure for power used at home in a cut, Wh a day; null means the essentials
   powerWhPerDay: 50,          // the single figure used before power was counted by the phone; kept for older versions
   noResupplyDays: 3,           // shops that are open are still not counted on for this many days at the start of an event
+  gasMaxG: 900,                // the most gas, in grams, the app will ask a household to keep indoors (see SOURCES)
   oilCap: 0.1, oilCategory: 'Oil & Fat', sweetCap: 0, sweetCategory: 'Honey & Sweeteners',
   eatFirstDays: 90, soonDays: 180, bagMaxG: 500, bagMaxL: 1.5, bagMinKcal100: 300, areas: ACTIVE.slice(), countExpired: true,
   locations: ['Home', 'Bag 1', 'Bag 2', 'Car'],
@@ -194,6 +195,18 @@ export const SOURCES = [
     from: 'The app’s own rule' },
   { what: 'A vehicle and a second place never hold the rank back',
     why: 'Not every household has one, and a household is not marked down for owning a car. Each has a level of its own instead. Stock kept at a second place is not counted at home.',
+    from: 'The app’s own rule' },
+  { what: 'Ranks by time: 3 days, a week, two weeks, then longer',
+    why: 'The American Red Cross asks for a 3-day supply to leave with and a 2-week supply at home. A week, a month, three months and a year are the app’s own steps, not a published standard. From a week up, a rank is measured at Basic, not the Bare minimum.',
+    url: 'https://redcross.org/get-help/how-to-prepare-for-emergencies/survival-kit-supplies.html', from: 'American Red Cross' },
+  { what: 'Gas kept indoors: the app asks for no more than 0.9 kg',
+    why: 'Fire codes in the United States that follow NFPA 58 limit gas cylinders stored inside a home to about 1 lb (0.45 kg) of gas each and about 2 lb in all for each home. Singapore allows up to 30 kg in a dwelling without a licence. No figure was found for Malaysia. The app takes the stricter line and never asks for more than that; your building may have its own rule. Change it under Rations and rules.',
+    url: 'https://codes.ohio.gov/assets/laws/administrative-code/rules/1301/7/1301$7-7-61_eff_1_5_19.pdf', from: 'Ohio Fire Code, which follows NFPA 58' },
+  { what: 'No generator in a flat',
+    why: 'The CDC says a generator is only ever used outdoors, at least 20 feet from windows and doors, because its exhaust holds carbon monoxide. The US environment agency adds: never on a balcony. A flat has nowhere that qualifies, so the app does not plan on one there.',
+    url: 'https://www.cdc.gov/nceh/multimedia/infographics/carbon_monoxide_danger.html', from: 'CDC' },
+  { what: 'A place cannot be asked for more than it can hold',
+    why: 'The app’s own rule. Each place has a ceiling: what it can hold and safely do. Stored water stops at the figure you give for your home. When a home is at its ceiling and still short of a rank, the rank asks for a second place for the rest. A second place counts for the days its own water and its own ready-to-eat food cover, once you have said how you would get there.',
     from: 'The app’s own rule' },
 ];
 

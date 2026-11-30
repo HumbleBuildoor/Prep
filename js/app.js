@@ -14,7 +14,7 @@ import * as JN from './journey.js';
 import * as LVL from './levels.js';
 import * as GEAR from './gear.js';
 
-const APP_VERSION = '1.31.2';
+const APP_VERSION = '1.32.0';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -339,7 +339,7 @@ const ICON = {
   fuel: '<path d="M5 20V6a2 2 0 0 1 2-2h5a2 2 0 0 1 2 2v14M4 20h11M7.500 8h4v3.500h-4z"/><path d="M14 10h2a2 2 0 0 1 2 2v4.500a1.500 1.500 0 0 0 3 0V9l-2.500-2.500"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
 };
-ICON.bag = ICON.bags; ICON.vehicle = ICON.carkit = ICON.car; ICON.safehouse = ICON.second; ICON.storage = ICON.other = ICON.store; ICON.reach = ICON.place; ICON.nobag = ICON.bags;
+ICON.more = ICON.second; ICON.bag = ICON.bags; ICON.vehicle = ICON.carkit = ICON.car; ICON.safehouse = ICON.second; ICON.storage = ICON.other = ICON.store; ICON.reach = ICON.place; ICON.nobag = ICON.bags;
 /** The picture for a mission: what it is about, at a glance. */
 const missionIcon = c => { const k = c.topic || c.id; return svg(ICON[k] || AREA_ICON[k === 'stock' ? 'water' : k] || AREA_ICON.kit); };
 const thingIcon = t => { const k = thingKind(t); return svg(ICON[k] || AREA_ICON[k] || AREA_ICON.kit); };
@@ -695,10 +695,11 @@ function todoModel() {
   // To do plans for the level being worked on: 3 days first, then a week, two weeks, a month. The scenarios on Ready keep their full lengths.
   const hz = LVL.horizon(levelNow()).days, scns = S.scenarios.map(x => ({ ...x, days: Math.min(C.num(x.days) || 0, hz) }));
   // A need that an open mission already asks for is not asked for a second time, in a second amount: at home, or in the bags.
-  const openM = missionsAll().filter(x => !x.c.ok), topics = f => [...new Set(openM.filter(f).map(x => x.c.topic || x.c.id))];
+  // Pet food at home has no mission before the week: until that is the rank being worked on, its 3-day gap stays in the list.
+  const openM = missionsAll().filter(x => !x.c.ok), topics = f => [...new Set(openM.filter(f).map(x => x.c.topic || x.c.id))], nextN = (levelNow().next || {}).n;
   // With no bag listed as a place yet, that one mission stands for everything the bags lack.
   const homeM = topics(x => x.c.t === 'home'), bagM = openM.some(x => x.c.id === 'nobag') ? ['water', 'food', 'power', 'pets'] : topics(x => thingKind(x.c.t) === 'bag' || x.c.id === 'pets');
-  const covered = g => { const m = g.where === 'away' ? bagM : homeM; return (g.line === 'water:water' && m.includes('water')) || (g.need === 'food' && m.includes('food')) || (g.need === 'power' && m.includes('power')) || (g.need === 'pets' && g.where === 'away' && m.includes('pets')); };
+  const covered = g => { const m = g.where === 'away' ? bagM : homeM; return (g.line === 'water:water' && m.includes('water')) || (g.need === 'food' && m.includes('food')) || (g.need === 'power' && m.includes('power')) || (g.need === 'pets' && (g.where === 'away' ? m.includes('pets') : openM.some(x => x.c.id === 'petfood' && x.n === nextN))); };
   const all = [
     ...waterRoutes(C.gaps(scns, items, s, t, typeLabel), items, s, sit.answers || {}).filter(x => !(x.kind === 'gap' && covered(x.g)) && !(x.kind === 'find' && x.f.bag && bagM.includes('water'))),
     ...SIT.findOuts(sit.answers, sit.other).filter(f => f.qid !== 'stove').map(f => ({ kind: 'find', key: f.key, f })),
@@ -1015,7 +1016,7 @@ const FIGS = {
   's-ksurv': { def: 1600 }, 's-kstd': { def: 2100 }, 's-kact': { def: 2700 }, 's-prot': { def: 60 },
   's-drink': { def: 3, floor: 2.5, why: 'Under 2.5 L. Sphere gives 2.5 to 3 L as the least for drinking and food.' }, 's-drinkhot': { def: 4 },
   's-wbare': { def: 2, floor: 2, why: 'Under 2 L. Sphere gives 2 L as the least for basic hygiene.' }, 's-wbasic': { def: 5 }, 's-wcomf': { def: 12 },
-  's-petw': { def: 0.3 }, 's-reserve': { def: 1 }, 's-walert': { def: 2 }, 's-flame': { def: 30 }, 's-phonewh': { def: 18 }, 's-otherwh': { def: 10 }, 's-boil': { def: 4 }, 's-noshop': { def: 3 },
+  's-petw': { def: 0.3 }, 's-reserve': { def: 1 }, 's-walert': { def: 2 }, 's-flame': { def: 30 }, 's-phonewh': { def: 18 }, 's-otherwh': { def: 10 }, 's-boil': { def: 4 }, 's-noshop': { def: 3 }, 's-gasmax': { def: 900 },
   's-oil': { def: 10 }, 's-sweet': { def: 0 }, 's-eat': { def: 90 }, 's-soon': { def: 180 }, 's-bagg': { def: 500 }, 's-bagl': { def: 1.5 }, 's-bagk': { def: 300 },
 };
 function figNote(id, value) {
@@ -1061,7 +1062,7 @@ function viewMore() {
       <h3>What counts</h3><div class="grid2">
         ${N('s-oil', 'Oil, at most % of kcal', Math.round(s.oilCap * 100), 1)}${N('s-sweet', 'Sweeteners, at most % (0 = no cap)', Math.round(s.sweetCap * 100), 1)}
         ${N('s-eat', 'Use first under, days', s.eatFirstDays, 1)}${N('s-soon', 'Soon under, days', s.soonDays, 1)}
-        ${N('s-noshop', 'Days with no shopping at the start of any event', s.noResupplyDays ?? 3, 1)}</div>
+        ${N('s-noshop', 'Days with no shopping at the start of any event', s.noResupplyDays ?? 3, 1)}${N('s-gasmax', 'Most gas the app asks you to keep indoors, g', s.gasMaxG ?? 900, 50)}</div>
       <h3>Grab bags: what to suggest for them</h3><div class="grid2">
         ${N('s-bagg', 'One pack, g', s.bagMaxG ?? 500, 1)}${N('s-bagl', 'One water bottle, L', s.bagMaxL ?? 1.5)}
         ${N('s-bagk', 'Food must give at least, kcal per 100 g', s.bagMinKcal100 ?? 300, 1)}</div>
@@ -2234,11 +2235,26 @@ function settleJourney() {
   return true;
 }
 
-/** The checks behind each level the app can check so far. Levels are measured at the Bare minimum, so a level means the same in every household. */
+/**
+ * The settings a rank is measured with, so that a rank means the same in every household: the posture its length calls for, power for
+ * the essentials only, and never less a day than the app's own defaults. A household may plan for more than that, not less.
+ */
+function yardSettings(posture) {
+  const s = S.settings;
+  return { ...s, posture, useWh: null, ...Object.fromEntries(['kcalSurvival', 'kcalStandard', 'proteinPerDay', 'drinkL', 'drinkHotL', 'washBareL', 'washBasicL', 'petWaterEach', 'flameMinPerDay', 'boilMinPerL', 'phoneWh', 'otherWh'].map(k => [k, Math.max(C.num(s[k]) ?? 0, DEFAULT_SETTINGS[k])])) };
+}
+/** Grams of gas in the cans and cylinders among some items, for those whose size is known. */
+const gasG = its => its.reduce((x, i) => { if (i.area !== 'fuel' || !['butane', 'gas'].includes(i.type)) return x; const u = String(i.unit || '').toLowerCase(), n = C.num(i.unitSize) || 0; return x + (C.num(i.qty) || 0) * (u === 'kg' ? n * 1000 : u === 'g' ? n : 0); }, 0);
+/** The most gas, in grams, the app will ask this household to keep indoors. */
+const gasMax = () => Math.max(0, C.num(S.settings.gasMaxG) ?? DEFAULT_SETTINGS.gasMaxG);
+/** The butane can the app knows: its grams and its minutes of flame, from the item form's own template. */
+const CAN = TEMPLATES.fuel[0].set;
+
+/** The checks behind each level the app can check so far. The 3-day levels are measured at the Bare minimum, a week at Basic, so a level means the same in every household. */
 function levelChecks() {
   const s = S.settings, a = (s.situation || {}).answers || {}, items = live(), js = journeyState();
   // The same yardstick in every home: Bare minimum, and never less per day than the app's own defaults. A household may plan for more than that, not less.
-  const bare = { ...s, posture: 'bare', useWh: null, ...Object.fromEntries(['kcalSurvival', 'proteinPerDay', 'drinkL', 'drinkHotL', 'washBareL', 'petWaterEach', 'flameMinPerDay', 'boilMinPerL', 'phoneWh', 'otherWh'].map(k => [k, Math.max(C.num(s[k]) ?? 0, DEFAULT_SETTINGS[k])])) };
+  const bare = yardSettings('bare');
   const pets = (C.num(s.dogs) || 0) + (C.num(s.cats) || 0);
   // Level 20: dry taps for 3 days, power on. Only water that is in the home counts: no empty containers, no river or pool.
   const wp = WT.plan({ id: 'level-20', place: 'home', grid: true, tap: false, shops: true, days: 3 }, items.filter(i => i.area === 'water' && !C.elsewhere(i, s)), bare, { ...a, containersL: 0, tubL: 0, source: [] }, { pets, target: 3 });
@@ -2281,6 +2297,8 @@ function levelChecks() {
   });
   // A vehicle and a second place have a level of their own, and never hold the rank back: a household is not marked down for owning a car.
   const facts = (s.situation || {}).at || {}, cars = locsOf('vehicle'), seconds = locsOf('safehouse'), kitTiles = GEAR.carKit();
+  // How the household would get to a second place: what it said of that place, or its one answer when there is only one such place.
+  const reachOf = loc => { const mine = (facts[loc] || {}).reach; return [].concat(mine !== undefined ? mine : (seconds.length === 1 && a.reach) || []); };
   const carChecks = cars.flatMap(loc => {
     // What the household said about its vehicle counts for the vehicle when there is only one, until the vehicle is told otherwise.
     const own = (facts[loc] || {}).tank, tank = own !== undefined ? (own === 'none' ? '' : own) : (cars.length === 1 && a.tank) || '', t = 'loc:' + loc, k = '@' + loc;
@@ -2294,7 +2312,7 @@ function levelChecks() {
     ];
   });
   const secondChecks = seconds.flatMap(loc => {
-    const mine = (facts[loc] || {}).reach, reach = [].concat(mine !== undefined ? mine : (seconds.length === 1 && a.reach) || []), t = 'loc:' + loc, k = '@' + loc;
+    const reach = reachOf(loc), t = 'loc:' + loc, k = '@' + loc;
     // The same yardstick as water at home: 3 days of drinking for everyone, counted from what is logged at the place.
     const litres = C.totals(items.filter(i => i.location === loc)).water, wd = wp.D > 0 ? Math.min(3, litres / wp.D) : 3, gapL = Math.max(0, 3 * wp.D - litres);
     return [
@@ -2303,11 +2321,62 @@ function levelChecks() {
         step: `Keep ${n1(gapL)} L of sealed drinking water at ${loc}: about ${Math.ceil(gapL / 1.5)} bottles of 1.5 L. Log it with ${loc} as its location.` },
     ];
   });
+  // Level 50: a week at home with taps, power and shops all off. From a week up the yardstick is Basic, not the Bare minimum.
+  const WEEK = 7, basic = yardSettings('basic'), weekScn = { id: 'level-50', name: '', place: 'home', grid: false, tap: false, shops: false, days: WEEK, ration: 'household' };
+  const r5 = C.evaluate(weekScn, items, basic, today(), typeLabel), n5 = id => r5.needs.find(n => n.id === id), home = homeLoc();
+  const d7 = n => (!n ? WEEK : !n.logged ? 0 : Math.min(WEEK, C.cover(n, WEEK))), short7 = l => (l && Number.isFinite(l.have) ? Math.max(0, WEEK * l.perDay - l.have) : 0);
+  const w5 = n5('water'), f5 = n5('food'), p5 = n5('power'), a5 = n5('pets'), wl5 = line(w5, 'water'), kl5 = line(f5, 'kcal'), pw5 = line(p5, 'power');
+  // Water. A home is never asked for more than it can hold: its own figure once it has given one, and until then the working rule of 3 days.
+  const hold5 = Math.max(0, C.num(s.reserveDays) ?? 1) * C.peopleOf(s).water * basic.drinkL;
+  const gap5 = short7(wl5) > 0.05 ? short7(wl5) + Math.max(0, hold5 - (w5.info ? w5.info.stock.reserve : 0)) : 0;      // litres to add: the days still short, and the day held back
+  const stored = C.totals(items.filter(i => i.area === 'water' && !C.elsewhere(i, s))).water, limit = storeLimit(), limitSet = C.num(s.storeL) !== null, room = Math.max(0, limit - stored);
+  const brim = room > 0.05 ? items.concat({ id: '\u0000', area: 'water', type: 'drinking', name: '', location: home, qty: 1, cap: room, confirmed: true }) : items;
+  const wd5 = d7(w5), wcap = !w5 ? WEEK : d7(C.evaluate(weekScn, brim, basic, today(), typeLabel).needs.find(n => n.id === 'water'));      // the days of water with the home full
+  const wMaxed = !!w5 && limitSet && wcap < WEEK - 1e-6, weekL = stored + gap5;       // its own figure is short of a week, whatever is added
+  // A second place counts for the days its own water and its own ready-to-eat food cover. What needs cooking there is not counted: the app does not know its kitchen.
+  const lastsAt = loc => { const its = items.filter(i => i.location === loc), ready = its.filter(i => i.area === 'food' && !i.needsCooking).reduce((x, i) => x + (C.num(i.qty) || 0) * (C.num(i.kcal) || 0), 0);
+    return Math.min(wl5 && wl5.perDay > 0 ? C.totals(its).water / wl5.perDay : Infinity, kl5 && kl5.perDay > 0 ? ready / kl5.perDay : Infinity); };
+  const reachable = seconds.filter(l => reachOf(l).length), awayDays = reachable.reduce((x, l) => x + lastsAt(l), 0), rest = wMaxed ? WEEK - wcap : 0;
+  const water5 = !w5 ? [] : [(() => {
+    const c = { id: 'water', topic: 'water', t: 'home', loc: home, have: wd5, of: WEEK, unit: 'days', label: 'Drinking water for a week', ok: wd5 >= WEEK, share: wd5 / WEEK, act: 'add-water', step: '', goal: { days: WEEK, gapL: gap5, limit, limitSet, room } };
+    if (c.ok) return c;
+    if (gap5 <= room + 0.05) return { ...c, add: `+ ${n1(gap5)} L`, hint: `${Math.ceil(gap5 / 10)} × 10 L, sealed`, step: `Add ${n1(gap5)} L of sealed drinking water: about ${Math.ceil(gap5 / 10)} containers of 10 L. That is ${n0(gap5)} kg, so keep it low and spread out.` };
+    if (!limitSet) return { ...c, brief: 'limit', add: `A week takes ${n0(weekL)} L`, hint: `your home is set to ${n0(limit)} L`, step: `A week of drinking water is ${n0(weekL)} L in all, which weighs ${n0(weekL)} kg. So far the app has assumed your home holds ${n0(limit)} L. Say how much it can really hold.` };
+    if (room > 0.05) return { ...c, cap: wcap, add: `+ ${n1(room)} L`, hint: 'all your home can hold', step: `Add ${n1(room)} L. That fills the ${n0(limit)} L your home can hold, and covers ${fmtDays(wcap)} of 7 days.` };
+    return { ...c, cap: wcap, maxed: true, ok: true, share: 1, label: `Drinking water: all your home can hold, ${fmtDays(wcap)} of 7 days` };
+  })()];
+  const more5 = !wMaxed ? [] : [(() => {
+    const c = { id: 'more', topic: 'more', t: 'you', have: Math.min(rest, awayDays), of: Math.max(1, Math.ceil(rest)), unit: 'days', label: `The other ${fmtDays(rest)} days of the week, at a second place`, ok: awayDays >= rest - 1e-6, share: rest > 0 ? Math.min(1, awayDays / rest) : 1, act: 'places', step: '' };
+    if (c.ok) return c;
+    const p = reachable[0] || seconds[0];
+    if (!p) return { ...c, add: `+ ${fmtDays(rest)} days elsewhere`, hint: 'a second place', step: `Your home holds all the water it can, which covers ${fmtDays(wcap)} of 7 days. Add a second place that can cover the other ${fmtDays(rest)}. Or open another way to get water at home: containers to fill, a filter and a source nearby.` };
+    if (!reachOf(p).length) return { ...c, act: 'thing:loc:' + p, add: `+ a way to ${p}`, step: `Say how you would get to ${p}. A place only counts once you can reach it.` };
+    const its = items.filter(i => i.location === p), needL = Math.max(0, rest * wl5.perDay - C.totals(its).water), needK = Math.max(0, rest * (kl5 ? kl5.perDay : 0) - its.filter(i => i.area === 'food' && !i.needsCooking).reduce((x, i) => x + (C.num(i.qty) || 0) * (C.num(i.kcal) || 0), 0));
+    return { ...c, act: 'thing:loc:' + p, add: needL > 0.05 ? `+ ${n1(needL)} L at ${p}` : `+ ${n0(needK)} kcal at ${p}`, hint: needL > 0.05 && needK > 1 ? `and ${n0(needK)} kcal` : '',
+      step: `Keep ${[needL > 0.05 ? `${n1(needL)} L of drinking water` : '', needK > 1 ? `${n0(needK)} kcal of food that needs no cooking` : ''].filter(Boolean).join(' and ')} at ${p}. That covers the ${fmtDays(rest)} days your home cannot.` };
+  })()];
+  // Food. What needs cooking counts only for the days there is a way to cook it, and gas indoors is never asked for past the safe line.
+  const fd5 = d7(f5), kK5 = short7(kl5), fi = (f5 && f5.info) || {}, raw = Math.max(0, (fi.cook || 0) - (fi.cookUsable || 0));
+  const cans = Math.floor(Math.max(0, gasMax() - gasG(items.filter(i => !C.elsewhere(i, s)))) / (C.num(CAN.unitSize) || 250));
+  const food5 = !f5 ? [] : [{ id: 'food', topic: 'food', t: 'home', loc: home, have: fd5, of: WEEK, unit: 'days', label: 'Food for a week', ok: fd5 >= WEEK, share: fd5 / WEEK, act: 'add-food',
+    add: kl5 && kl5.days < WEEK ? `+ ${n0(kK5)} kcal` : '+ protein', hint: kl5 && kl5.days < WEEK ? `${fmtDays(kK5 / kl5.perDay)} more ${fmtDays(kK5 / kl5.perDay) === '1' ? 'day' : 'days'}` : 'canned fish, meat or beans',
+    step: !items.some(i => i.area === 'food') ? 'Log the food you already have. The cupboard sweep takes it one pack at a time.'
+      : kl5 && kl5.days < WEEK ? `Food covers ${fmtDays(fd5)} of 7 days at the Basic ration. Add ${n0(kK5)} kcal.` + (raw > 1 ? ` ${n0(raw)} kcal of what you have needs cooking and is not counted: ${fi.heat && fi.heat.stove ? (cans > 0 ? `add up to ${plural(cans, 'butane can')}, or` : 'the gas kept indoors is at its limit, so') : 'you have no stove you can use in a power cut, so'} add food that needs no cooking.` : '')
+      : 'There are enough calories for a week, but not enough protein. Add canned fish, meat or beans.' }];
+  const pd5 = d7(p5), pWh5 = short7(pw5);
+  const power5 = !p5 ? [] : [{ id: 'power', topic: 'power', t: 'home', loc: home, have: pd5, of: WEEK, unit: 'days', label: 'Phone power for a week', ok: pd5 >= WEEK, share: pd5 / WEEK, act: 'bag:power',
+    add: `+ ${n0(pWh5)} Wh`, hint: `${plural(Math.ceil(pWh5 / 63), 'power bank')} of 20,000 mAh, or one power station`, step: `Stored power covers ${fmtDays(pd5)} of 7 days for the phones and a light. Add ${n0(pWh5)} Wh.` }];
+  const petL = a5 ? a5.lines.filter(l => l.days < WEEK) : [], ptd = d7(a5);
+  const pets5 = !(pets && a5) ? [] : [{ id: 'petfood', topic: 'pets', t: 'pets', loc: home, have: ptd, of: WEEK, unit: 'days', label: 'Pet food for a week', ok: ptd >= WEEK, share: ptd / WEEK, act: 'bag:pets',
+    add: petL.length ? `+ ${fmtDays(WEEK - Math.min(WEEK, petL[0].days))} days of ${petL[0].label.toLowerCase()}` : '', hint: petL.length > 1 ? `and ${petL[1].label.toLowerCase()}` : '',
+    step: petL.length ? petL.map(l => `${l.label} covers ${fmtDays(Math.min(WEEK, l.days))} of 7 days.`).join(' ') + ' Add the rest, and log it under Pets.' : '' }];
   const docs = [].concat(a.docs || []), docsOk = docs.some(x => x === 'paper' || x === 'digital'), cashOk = !!a.cash && a.cash !== 'none';
   const own = (s.situation || {}).other || {};      // a place to go, or a way to get there, given in the household's own words counts
   const placeOk = [].concat(a.elsewhere || []).some(x => x !== 'none') || !!own.elsewhere || seconds.length > 0, reachOk = [].concat(a.reach || []).length > 0 || !!own.reach;
   const trigOk = a.trigger === 'yes' || a.trigger === 'rough', rallyOk = a.rally === 'yes';
   return {
+    // Water first, and with it the rest of the week's water when the home cannot hold it.
+    50: [...water5, ...more5, ...food5, ...power5, ...pets5],
     40: [
       { id: 'bags', t: 'you', have: a.bagEach === 'yes' ? 1 : a.bagEach === 'one' ? 0.5 : 0, of: 1, label: 'A grab bag for each adult', ok: a.bagEach === 'yes', share: a.bagEach === 'one' ? 0.5 : 0, act: 'chapter:40:c40-bags',
         step: a.bagEach === 'one' ? 'You share one bag. Set up a second, so each adult carries their own.' : a.bagEach === 'no' ? 'Set up a bag for each adult. A backpack you already own will do.' : 'Say whether each adult has a grab bag.' },
@@ -2345,7 +2414,7 @@ function levelChecks() {
 const levelNow = () => LVL.assess(levelChecks());
 
 /** A mission for one check of a level: its key, the level, the check, and the briefing that goes with it. */
-const missionOf = (n, c) => { const key = n + ':' + c.id; return { key, n, c, b: LVL.BRIEF[n + ':' + (c.topic || c.id)] || { title: c.label, go: 'Do it', why: '', how: ['{step}'], proof: c.label } }; };
+const missionOf = (n, c) => { const key = n + ':' + c.id; return { key, n, c, b: LVL.BRIEF[n + ':' + (c.brief || c.topic || c.id)] || { title: c.label, go: 'Do it', why: '', how: ['{step}'], proof: c.label } }; };
 /** The check a mission key stands for, at whatever level it sits. */
 const checkOf = key => { const k = String(key || ''), i = k.indexOf(':'); return i < 0 ? null : (levelChecks()[Number(k.slice(0, i))] || []).find(c => c.id === k.slice(i + 1)) || null; };
 /** The missions of the level being worked on: one for each of its checks, open ones first. */
@@ -2494,7 +2563,7 @@ function levelCard() {
 /** Does what a level check asks for: opens the right screen. */
 function goAct(go, key) {
   const [act, arg, extra] = String(go || '').split(':'), c = checkOf(key);
-  if (act === 'thing') openThing(c ? c.t : arg);
+  if (act === 'thing') openThing(String(go).length > 6 ? String(go).slice(6) : c ? c.t : '');
   else if (act === 'places') openPlaces();
   else if (act === 'journey') openJourney(arg || undefined, { mission: key });
   else if (act === 'add-water') openJourney('water', { mission: key });
@@ -2510,13 +2579,17 @@ function goAct(go, key) {
 }
 
 /** The cupboard sweep: logging the food already in the home, one pack after another, with the count toward level 30 in view. */
+function foodCheck() {
+  const all = levelChecks(), list = LVL.LEVELS.map(L => ({ n: L.n, c: (all[L.n] || []).find(c => c.id === 'food' && c.t === 'home') })).filter(x => x.c);
+  return list.find(x => !x.c.ok) || list[list.length - 1] || null;      // the first food check of the home still open, and failing that the last one
+}
 function sweepLine() {
-  const n = live().filter(i => i.area === 'food').length, f = (levelChecks()[30] || []).find(c => c.id === 'food');
-  return `Cupboard sweep: ${plural(n, 'pack')} logged.` + (!n ? ' Start with the first pack.' : f && f.ok ? ' Food for 3 days without power is covered.' : f ? ' ' + f.step : '');
+  const n = live().filter(i => i.area === 'food').length, f = foodCheck();
+  return `Cupboard sweep: ${plural(n, 'pack')} logged.` + (!n ? ' Start with the first pack.' : f && f.c.ok ? ` Food for ${f.n >= 50 ? 'a week' : '3 days without power'} is covered.` : f ? ' ' + f.c.step : '');
 }
 function openSweep() {
   openDlg(() => {
-    dlg.innerHTML = `<div class="dlg msn"><div class="dlg-head"><span class="mono">Mission · ${esc(thingName('home'))}${thingRung('home', 30) ? ` → level ${thingRung('home', 30).n}` : ''}</span><button class="btn small" type="button" data-x="close">Close</button></div>
+    dlg.innerHTML = `<div class="dlg msn"><div class="dlg-head"><span class="mono">Mission · ${esc(thingName('home'))}${(() => { const f = foodCheck(), r = f && thingRung('home', f.n); return r ? ` → level ${r.n}` : ''; })()}</span><button class="btn small" type="button" data-x="close">Close</button></div>
       <h2 class="msn-title">Cupboard sweep</h2>
       <p class="msn-why">The app can only count food it knows about. A few minutes at the cupboard, one shelf at a time, tells you how many days you really have.</p>
       <span class="mono">How it goes</span><ol class="msn-steps">${[
@@ -2574,6 +2647,20 @@ function placeReads(loc) {
   const cell = (icon, n, unit, said) => `<span class="pr${n ? '' : ' none'}" role="img" aria-label="${said}">${icon}<b>${n ? esc(n) : '–'}</b><small>${unit}</small></span>`;
   return `<div class="preads">${cell(areaIcon('water'), t.water > 0 ? n1(t.water) : '', 'L', `${n1(t.water)} litres of water`)}${cell(areaIcon('food'), t.kcal > 0 ? n0(t.kcal) : '', 'kcal', `${n0(t.kcal)} kcal of food`)}${cell(svg(ICON.light), lights ? String(lights) : '', lights === 1 ? 'light' : 'lights', plural(lights, 'light'))}${cell(areaIcon('power'), t.power > 0 ? n0(t.power) : '', 'Wh', `${n0(t.power)} Wh of stored power`)}${cell(areaIcon('kit'), gear ? String(gear) : '', 'gear', `${plural(gear, 'piece')} of gear`)}</div>`;
 }
+/**
+ * How far the home can go, from the limits the app knows: the water it can hold and what that comes to with every other way of getting
+ * water counted, the gas the app will ask it to keep indoors, and whether it is a flat. Measured the way a week is: at Basic, everything off.
+ */
+function homeCeiling() {
+  const s = S.settings, a = (s.situation || {}).answers || {}, items = live(), basic = yardSettings('basic');
+  const stored = C.totals(items.filter(i => i.area === 'water' && !C.elsewhere(i, s))).water, limit = storeLimit(), room = Math.max(0, limit - stored);
+  const brim = room > 0.05 ? items.concat({ id: '\u0000', area: 'water', type: 'drinking', name: '', location: homeLoc(), qty: 1, cap: room, confirmed: true }) : items;
+  const n = C.evaluate({ id: 'ceiling', name: '', place: 'home', grid: false, tap: false, shops: false, days: READ_MAX, ration: 'household' }, brim, basic, today(), typeLabel).needs.find(x => x.id === 'water');
+  const flame = C.num(basic.flameMinPerDay) || 0, canG = C.num(CAN.unitSize) || 250, canMin = C.num(CAN.cap) || 0;
+  return { water: { limit, set: C.num(s.storeL) !== null, days: !n ? null : Math.min(READ_MAX, C.cover(n, READ_MAX)) },
+    gas: { g: gasMax(), cans: Math.floor(gasMax() / canG), days: flame > 0 ? Math.floor(gasMax() / canG) * canMin / flame : null },
+    flat: !!a.homeType && a.homeType !== 'landed' };
+}
 /** One thing's own ladder: its rungs in order, each with the checks the master ladder asks of it. A place also shows what is kept in it. */
 function openThing(id) {
   if (!thingsNow().some(x => x.id === id)) return;
@@ -2592,11 +2679,15 @@ function openThing(id) {
       const row = (c, from) => `<li class="tc ${c.ok ? 'ok' : 'no'}"><span class="tc-ico">${missionIcon(c)}</span><div class="tc-main"><span class="tc-h"><b>${esc(short(c, from))}</b>${c.unit ? `<span class="mono">${fmtDays(Math.min(c.of, c.have))} / ${c.of} ${c.unit}</span>` : ''}</span>
           ${c.unit ? `<span class="segs" aria-hidden="true">${Array.from({ length: c.of }, (_, n) => `<i style="--f:${Math.max(0, Math.min(1, c.have - n)).toFixed(2)}"></i>`).join('')}</span>` : ''}
           ${c.ask ? asked(c, from) : c.tiles ? tiles() : c.ok ? '' : c.add ? `<span class="tc-add"><b>${esc(c.add)}</b>${c.hint ? ` ${esc(c.hint)}` : ''}</span>` : `<small>${esc(c.step)}</small>`}</div>
-          ${c.ok ? '<span class="tc-done" role="img" aria-label="Done">✓</span>' : c.ask || c.tiles || !c.act ? '' : `<button class="btn small" type="button" data-go="${esc(c.act)}" data-k="${from}:${esc(c.id)}" aria-label="${esc(short(c, from))}: do it">Do it</button>`}</li>`;
+          ${c.maxed ? '<span class="tc-done max" role="img" aria-label="This place holds all it can">MAX</span>' : c.ok ? '<span class="tc-done" role="img" aria-label="Done">✓</span>' : c.ask || c.tiles || !c.act ? '' : `<button class="btn small" type="button" data-go="${esc(c.act)}" data-k="${from}:${esc(c.id)}" aria-label="${esc(short(c, from))}: do it">Do it</button>`}</li>`;
       const share = T.kind === 'bag' && bags.length > 1 ? `<div class="pshare" role="img" aria-label="Carries for 1 of ${bags.length} shares of the household"><span class="mono">Carries for</span><span class="pips">${bags.map(b => `<i class="${b === loc ? 'on' : ''}"></i>`).join('')}</span><span class="mono">1 of ${bags.length}</span></div>` : '';
       dlg.innerHTML = `<div class="dlg thg"><div class="dlg-head"><span class="thg-h"><span class="th-ico">${thingIcon(T.id)}</span><h2>${esc(T.name)}</h2></span><button class="btn small" type="button" data-x="close">Close</button></div>
         <div class="thg-lv" role="img" aria-label="Level ${T.level}${T.opt ? ', a side level: it never holds your rank back' : ''}"><b>${T.level}</b><span class="mono">Level${T.opt ? ' · side' : ''}</span><span class="bar"><i style="width:${Math.round(T.share * 100)}%"></i></span></div>
-        ${loc ? placeReads(loc) : ''}${share}
+        ${loc ? placeReads(loc) : ''}${share}${T.id === 'home' ? (() => { const k = homeCeiling(), w = k.water;
+          return `<div class="ceil"><span class="mono">Ceiling · what this home can hold</span>
+            <button class="ceil-row" type="button" data-go="journey:water" aria-label="Water: ${w.set ? `holds ${n0(w.limit)} litres` : `not set, taken as ${n0(w.limit)} litres`}${w.days === null ? '' : `, which reaches ${readDays(w.days)} days`}. Change it.">${areaIcon('water')}<b>${n0(w.limit)} L</b><span>${w.set ? '' : 'assumed · '}${w.days === null ? 'the taps cover it' : `reaches ${readDays(w.days)} d`}</span><i aria-hidden="true">›</i></button>
+            <div class="ceil-row" role="img" aria-label="Cooking gas: the app asks for no more than ${n1(k.gas.g / 1000)} kilograms indoors, ${plural(k.gas.cans, 'can')}${k.gas.days === null ? '' : `, about ${fmtDays(k.gas.days)} days of cooking`}.">${svg(ICON.fuel)}<b>${n1(k.gas.g / 1000)} kg</b><span>gas indoors${k.gas.days === null ? '' : ` · ${fmtDays(k.gas.days)} d of cooking`}</span></div>
+            ${k.flat ? `<div class="ceil-row" role="img" aria-label="Power: no generator in a flat.">${areaIcon('power')}<b>No</b><span>generator in a flat</span></div>` : ''}</div>`; })() : ''}
         <ol class="trungs">${T.rungs.map(r => { const st = r.n <= T.level ? 'done' : T.next && r.n === T.next.n ? 'now' : 'later';
           return `<li class="trung lv-${st}"><div class="tr-h"><span class="lv-n">${r.n}</span><b>${esc(r.name)}</b><span class="mono lv-count">${r.done} of ${r.checks.length} done${r.checks.every(c => c.opt) ? '' : ` · counts for ${esc(LVL.rankOf(r.from).name)}`}</span></div>
             <ul class="tchecks">${r.checks.map(c => row(c, r.from)).join('')}</ul></li>`; }).join('')}</ol>
@@ -2814,21 +2905,27 @@ function openJourney(at, opts) {
     },
 
     stock: st => {
-      const tpl = TEMPLATES.water.filter(t => t.set.type === 'drinking'), scn = { id: 'first-run', place: 'home', grid: true, tap: false, shops: true, days: 3 };
-      const water = live().filter(it => it.area === 'water'), plan = list => WT.plan(scn, list, s, { ...sit.answers, containersL: 0, tubL: 0, source: [] }, { pets: pets(), target: 3 });
+      // Opened from a mission past the 3-day ranks, the screen works to that mission's target: a week, at the rank's own yardstick.
+      const mc = mkey ? checkOf(mkey) : null, goal = mc && mc.goal ? mc.goal : null, target = goal ? goal.days : 3, ys = goal ? yardSettings('basic') : s;
+      const tpl = TEMPLATES.water.filter(t => t.set.type === 'drinking'), scn = goal ? { id: 'mission', place: 'home', grid: false, tap: false, shops: false, days: target } : { id: 'first-run', place: 'home', grid: true, tap: false, shops: true, days: 3 };
+      const water = live().filter(it => it.area === 'water' && !C.elsewhere(it, s)), plan = list => WT.plan(scn, list, ys, { ...sit.answers, containersL: 0, tubL: 0, source: [] }, { pets: pets(), target });
       const adding = tpl.map((t, i) => ({ area: 'water', type: 'drinking', qty: pend[i] || 0, cap: t.set.cap })).filter(x => x.qty > 0), addL = adding.reduce((x, y) => x + y.qty * y.cap, 0);
       const p = plan(water.concat(adding)), have = p.stock.sealed + p.stock.filled;
-      const hold = Math.max(0, C.num(s.reserveDays) ?? 1) * C.peopleOf(s).water * (C.num(s.drinkL) ?? 3), gap = Math.max(0, 3 * p.D + hold - have);
-      const days = Number.isFinite(p.drinkDays) ? p.drinkDays : 0;
-      return `<section class="jq"><h2>${esc(st.title)}</h2><p class="jwhy">${esc(st.why)}</p>
+      const hold = Math.max(0, C.num(s.reserveDays) ?? 1) * C.peopleOf(s).water * (C.num(ys.drinkL) ?? 3), gap = goal ? Math.max(0, goal.gapL - addL) : Math.max(0, 3 * p.D + hold - have);
+      const days = Number.isFinite(p.drinkDays) ? p.drinkDays : 0, span = target === 7 ? 'a week' : `${target} days`, big = !!goal && gap >= 20, lim = storeLimit(), over = goal && have + gap > lim + 0.05;
+      const pick = [Math.ceil((have + gap) / 10) * 10, Math.ceil((have + gap) / 10) * 10 * 2].filter((v, i, arr) => v > lim && arr.indexOf(v) === i);
+      const limitAsk = over ? `<div class="jlimit"><p class="jmeans warn">${esc(span.charAt(0).toUpperCase() + span.slice(1))} takes <b>${n0(have + gap)} L</b> in all. Your home is set to hold <b>${n0(lim)} L</b>${C.num(s.storeL) === null ? ', a figure the app assumed' : ''}. How much can it really hold?</p>
+          <div class="chipwrap" role="group" aria-label="How much your home can hold">${pick.map(v => `<button class="chip" type="button" data-store="${v}">${n0(v)} L</button>`).join('')}<button class="chip" type="button" data-store="${Math.round(lim)}" aria-pressed="${C.num(s.storeL) !== null}">${n0(lim)} L is all</button></div></div>` : '';
+      return `<section class="jq"><h2>${esc(goal ? 'Water for a week' : st.title)}</h2><p class="jwhy">${esc(goal ? 'Log the drinking water you have added. Large sealed containers take less room than small bottles.' : st.why)}</p>
+        ${limitAsk}
         <div class="jrows">${tpl.map((t, i) => stepRow('add:' + i, t.set.name, pend[i] || 0)).join('')}</div>
-        <p class="jmeans">${have > 0 ? `${addL ? 'With what you are adding: ' : 'Logged: '}<b>${n1(have)} L</b> of drinking water. ` : 'Nothing logged yet. '}Your household drinks about ${n1(p.D)} L a day when the taps are off.
-          ${have > 0 ? ` That counts as <b>${fmtDays(days)} ${days === 1 ? 'day' : 'days'}</b>.` : ''}</p>
-        <p class="jmeans ${gap > 0 ? 'warn' : 'good'}">${gap > 0 ? `For 3 days you need <b>${n1(gap)} L more</b>: about ${Math.ceil(gap / 1.5)} bottles of 1.5 L.` : 'That covers 3 days.'}</p>
-        ${gap > 0 ? '<p class="note">Log what you have today. What is missing becomes a job in To do, and nothing else waits for it.</p>' : ''}
+        <p class="jmeans">${have > 0 ? `${addL ? 'With what you are adding: ' : 'Logged: '}<b>${n1(have)} L</b> of drinking water. ` : 'Nothing logged yet. '}Your household drinks about ${n1(p.D)} L a day when the taps ${goal ? 'and the power ' : ''}are off.
+          ${have > 0 ? ` ${goal ? 'Stored water alone' : 'That'} counts as <b>${fmtDays(days)} ${days === 1 ? 'day' : 'days'}</b>.` : ''}</p>
+        <p class="jmeans ${gap > 0 ? 'warn' : 'good'}">${gap > 0 ? `For ${span} you need <b>${n1(gap)} L more</b>: about ${big ? `${Math.ceil(gap / 10)} containers of 10 L` : `${Math.ceil(gap / 1.5)} bottles of 1.5 L`}.${goal ? ` That weighs ${n0(gap)} kg.` : ''}` : `That covers ${span}.`}</p>
+        ${gap > 0 && !goal ? '<p class="note">Log what you have today. What is missing becomes a job in To do, and nothing else waits for it.</p>' : ''}
         <p class="note">The app keeps ${plural(C.num(s.reserveDays) ?? 1, 'day')} of sealed water back as a reserve and does not count it. Water you logged before is included.</p>
         <label class="f">The most drinking water your home can hold, in litres<input id="j-store" type="number" inputmode="decimal" min="0" step="1" value="${esc(storeLimit())}"></label>
-        <p class="note">The app never asks you to store more than this. Past it, it looks for other ways: containers to fill, a way to make water safe, a source nearby.</p>
+        <p class="note">The app never asks you to store more than this. Past it, it looks for other ways: containers to fill, a way to make water safe, a second place.</p>
         <button class="btn small" type="button" data-x="photo">Add with a photo instead</button></section>`; },
 
     gear: st => (st.gear === 'cook' ? screens.cook(st) : screens.light(st)),
@@ -2918,8 +3015,8 @@ function openJourney(at, opts) {
     if (!list.some(x => x.id === id)) id = (list.find(x => x.kind !== 'start') || list[0]).id;      // a screen that no longer applies
     const st = list.find(x => x.id === id), steps = list.filter(x => x.kind !== 'start' && x.kind !== 'result'), n = steps.indexOf(st), first = list.indexOf(st) === 0;
     const done = st.kind === 'fact' ? JN.answered(st, answersPlus(sit)) : true, adding = st.kind === 'stock' && Object.values(pend).some(v => v > 0);
-    dlg.innerHTML = `<div class="dlg journey" data-screen="${st.id}"><div class="dlg-head"><span class="jstep">${chap ? `${esc(chap.title)} · ` : ''}${n >= 0 ? `Step ${n + 1} of ${steps.length}` : st.kind === 'result' ? 'Done' : 'Welcome'}</span><button class="btn small" type="button" data-x="close">${st.kind === 'start' ? 'Skip for now' : 'Close'}</button></div>
-      ${n >= 0 ? `<div class="bar"><i style="width:${((n + (done ? 1 : 0.5)) / steps.length * 100).toFixed(0)}%"></i></div>` : ''}
+    dlg.innerHTML = `<div class="dlg journey" data-screen="${st.id}"><div class="dlg-head"><span class="jstep">${mkey && single && !chap ? `Mission · ${esc(missionFor(missionsAll().find(x => x.key === mkey) || { c: { t: 'home' }, n: 0 }))}` : `${chap ? `${esc(chap.title)} · ` : ''}${n >= 0 ? `Step ${n + 1} of ${steps.length}` : st.kind === 'result' ? 'Done' : 'Welcome'}`}</span><button class="btn small" type="button" data-x="close">${st.kind === 'start' ? 'Skip for now' : 'Close'}</button></div>
+      ${n >= 0 && !(mkey && single && !chap) ? `<div class="bar"><i style="width:${((n + (done ? 1 : 0.5)) / steps.length * 100).toFixed(0)}%"></i></div>` : ''}
       ${(screens[st.kind] || screens.fact)(st)}
       ${st.kind === 'start' ? '' : `<div class="dlg-foot">${first || ((ret || single) && st.kind !== 'result') ? '' : '<button class="btn small" type="button" data-x="back">Back</button>'}${single && !ret && !adding && mkey && canSkip(mkey) ? '<button class="btn small" type="button" data-x="skipm">Skip<br>for now</button>' : ''}<button class="btn primary grow" type="button" data-x="${st.kind === 'result' ? 'finish' : 'next'}">${st.kind === 'result' ? ((chap ? allKnown() : journeyState().done === journeyState().steps.length) ? 'Done' : 'Finish later') : ret || single ? (adding ? 'Add' : ret ? 'Back to the summary' : 'Done') : adding ? 'Add and continue' : done ? 'Next' : 'Skip for now'}</button></div>`}</div>`;
     dlg.scrollTop = keep ? y : 0;
@@ -2963,6 +3060,8 @@ function openJourney(at, opts) {
       if (busy) return;
       const kl = e.target.closest('[data-kitloc]');
       if (kl) { kitLoc = kl.dataset.kitloc; return paint(true); }
+      const lim = e.target.closest('[data-store]');      // how much water the home can hold, picked from the figures offered
+      if (lim) { s.storeL = Math.max(0, Math.round(C.num(lim.dataset.store) || 0)); dirty = true; touched = true; return paint(true); }
       const own = e.target.closest('[data-own]');
       if (own) { otherQ.add(own.dataset.own); paint(true); const box = dlg.querySelector(`[data-ownq="${own.dataset.own}"]`); if (box) box.focus(); return; }
       const el = e.target.closest('[data-step],[data-q],[data-add],[data-used],[data-goto],[data-x]');
@@ -3418,7 +3517,7 @@ main.addEventListener('submit', async e => {
     Object.assign(S.settings, {
       kcalSurvival: g('s-ksurv') || 1600, kcalStandard: g('s-kstd') || 2100, kcalActive: g('s-kact') || 2700, proteinPerDay: g('s-prot') ?? 0,
       drinkL: g('s-drink') ?? 3, drinkHotL: g('s-drinkhot') ?? 4, washBareL: g('s-wbare') ?? 2, washBasicL: g('s-wbasic') ?? 5, washComfortL: g('s-wcomf') ?? 12, reserveDays: g('s-reserve') ?? 1, waterAlertDays: g('s-walert') ?? 2,
-      petWaterEach: g('s-petw') ?? 0, flameMinPerDay: g('s-flame') ?? 0, phones: g('s-phones') === null ? null : Math.max(0, Math.round(g('s-phones'))), phoneWh: g('s-phonewh') ?? 18, otherWh: g('s-otherwh') ?? 10, boilMinPerL: g('s-boil') ?? 4, noResupplyDays: Math.round(g('s-noshop') ?? 3),
+      petWaterEach: g('s-petw') ?? 0, flameMinPerDay: g('s-flame') ?? 0, phones: g('s-phones') === null ? null : Math.max(0, Math.round(g('s-phones'))), phoneWh: g('s-phonewh') ?? 18, otherWh: g('s-otherwh') ?? 10, boilMinPerL: g('s-boil') ?? 4, noResupplyDays: Math.round(g('s-noshop') ?? 3), gasMaxG: Math.max(0, Math.round(g('s-gasmax') ?? 900)),
       oilCap: Math.min(0.95, (g('s-oil') ?? 0) / 100), sweetCap: Math.min(0.95, (g('s-sweet') ?? 0) / 100),
       eatFirstDays: Math.round(g('s-eat') ?? 90), soonDays: Math.round(g('s-soon') ?? 180), bagMaxG: g('s-bagg') ?? 500, bagMaxL: g('s-bagl') ?? 1.5, bagMinKcal100: g('s-bagk') ?? 300,
       proteinLimits: $('#s-protlim').checked, countExpired: $('#s-expired').checked,

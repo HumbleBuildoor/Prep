@@ -1,4 +1,4 @@
-// The level ladder: ten promises a household can keep, shown as a number out of 100.
+// The level ladder: ten promises a household can keep. It is counted in tens here and shown as a rank.
 // A level is earned by what the household can get through, checked from its answers, supplies and gear, never by what it says it has.
 // This file is the ladder and the arithmetic. The checks themselves are worked out by the app from the same engine the scenarios use.
 
@@ -7,12 +7,14 @@ export const LEVELS = [
   { n: 20, days: 3, name: 'Water for 3 days', can: 'Drink for 3 days with dry taps, pets included.' },
   { n: 30, days: 3, name: 'Three days, power off', can: 'Eat, see and keep phones alive through a 3-day power cut.' },
   { n: 40, days: 3, name: 'Ready to leave', can: 'Be out of the door in minutes and manage 3 days away.' },
-  { n: 50, days: 3, name: 'Cook and make water safe', can: 'Cook and treat water when the kitchen is dead.' },
-  { n: 60, days: 7, name: 'A week at home', can: 'Last 7 days with water and power off.' },
-  { n: 70, days: 7, name: 'Informed and in touch', can: 'Get news and find each other without mobile data.' },
-  { n: 80, days: 14, name: 'Two weeks, everything off', can: 'Last 14 days with shops shut and nothing running.' },
-  { n: 90, days: 14, name: 'Proven', can: 'Show that it works.' },
-  { n: 100, days: 30, name: 'A month, and backup brains', can: 'Last 30 days and solve problems offline.' },
+  // From here a rank is time: how long the household lasts with taps, power and shops all off. What it takes to cook, to make water
+  // safe, to get news or to prove a plan is not a rank of its own: each is a row inside the ranks, where the time depends on it.
+  { n: 50, days: 7, name: 'A week', can: 'Last 7 days with taps, power and shops all off.' },
+  { n: 60, days: 14, name: 'Two weeks', can: 'Last 14 days with nothing running.' },
+  { n: 70, days: 30, name: 'A month', can: 'Last 30 days with nothing running.' },
+  { n: 80, days: 90, name: 'Three months', can: 'Last 90 days with nothing running.' },
+  { n: 90, days: 365, name: 'A year', can: 'Last a year with nothing running.' },
+  { n: 100, days: 365, name: 'Every place maxed', can: 'Every place you have, at the most it can hold and do.' },
 ];
 
 /**
@@ -74,6 +76,8 @@ export const RUNGS = {
   'bag:40': { name: 'Packed for 3 days', can: 'Carry its share of 3 days away: water, food, a light and phone power.' },
   'you:40': { name: 'A plan to leave', can: 'Know when to go, where to go and where to meet, with papers and cash ready.' },
   'pets:40': { name: 'Ready to travel', can: 'Carry or hold each pet, with 3 days of their food packed.' },
+  'pets:50': { name: 'Fed for a week', can: 'Feed each pet for 7 days with the shops shut.' },
+  'you:50': { name: 'Somewhere for the rest', can: 'A second place that holds what the home cannot, for the rest of the week.' },
   'vehicle:40': { name: 'Ready to drive out', can: 'Leave without stopping for fuel, and get moving again after a breakdown.' },
   'safehouse:40': { name: 'A place to go', can: 'Get there, and find 3 days of drinking water waiting.' },
 };
@@ -106,7 +110,7 @@ export function things(checks, list) {
 }
 
 // Ranks: one for every level passed. The names are labels only, nothing is checked against them.
-export const RANKS = ['Recruit', 'Scout', 'Keeper', 'Holder', 'Ranger', 'Provider', 'Warden', 'Signaller', 'Guardian', 'Veteran', 'Sentinel'];
+export const RANKS = ['Recruit', 'Scout', 'Keeper', 'Holder', 'Ranger', 'Provider', 'Warden', 'Quartermaster', 'Guardian', 'Veteran', 'Sentinel'];
 export const rankOf = passed => { const n = Math.max(0, Math.min(10, Math.round((Number(passed) || 0) / 10))); return { n, name: RANKS[n], tag: String(n).padStart(2, '0') }; };
 
 /**
@@ -190,6 +194,30 @@ export const BRIEF = {
     why: 'An animal you cannot carry or hold is an animal you cannot take.',
     how: ['{step}', 'Keep carriers and leads with the bags.', 'Pack their food in a bag, and log it there. Any bag will do.'],
     proof: 'Each pet has a carrier or lead, and 3 days of their food is in the bags.' },
+  '50:water': { title: 'Water for a week', go: 'Log water',
+    why: 'A week is past what most cuts last, and it is where bottles alone stop being the easy answer: water is heavy and takes room. The app asks first how much your home can hold, and never asks for more than that.',
+    how: ['{step}', 'Large sealed containers of 5 or 10 L take less room than small bottles.', 'Keep it low, spread out and out of the sun. A litre weighs a kilogram.'],
+    proof: 'Drinking water covers 7 days with the taps and the power off, or your home holds all it can.' },
+  '50:limit': { title: 'How much water your home can hold', go: 'Answer',
+    why: 'The app never asks you to store more water than your home can hold. So far it has assumed 3 days and a reserve, which a week goes past. Only you know the real figure.',
+    how: ['{step}', 'Count the space you would really give it: under a bed, a wardrobe floor, a store room.', 'If a week does not fit, the app looks for other ways: containers to fill, a way to make water safe, a second place.'],
+    proof: 'You have said how many litres your home can hold.' },
+  '50:more': { title: 'Somewhere for the rest', go: 'Open Places',
+    why: 'Your home holds all the water it can and it is short of a week. A place cannot do more than its ceiling, so the rest of the week has to be somewhere else you can reach.',
+    how: ['{step}', 'Add the place under Places, and say how you would get there.', 'Log what is kept there with that place as its location. It is not counted at home.'],
+    proof: 'A second place you can reach holds enough for the days your home cannot cover.' },
+  '50:food': { title: 'Food for a week', go: 'Add food',
+    why: 'Over a week the fridge is long gone and the shops may be shut. From a week up, food is counted at the full ration, because a short ration is a way to get through days, not weeks.',
+    how: ['{step}', 'Buy what your household already eats, so it gets used and replaced.', 'Food that needs cooking only counts for the days you have a way to cook it.'],
+    proof: 'Food covers 7 days at the Basic ration, with enough protein.' },
+  '50:power': { title: 'Phone power for a week', go: 'Add power',
+    why: 'A week of news, calls and light is more than a couple of power banks hold. This counts phones and one light only.',
+    how: ['{step}', 'A power station, or several power banks, kept charged.', 'Check the charge when the app reminds you.'],
+    proof: 'Stored power covers the phones and a light for 7 days.' },
+  '50:pets': { title: 'Pet food for a week', go: 'Add pet food',
+    why: 'Pet food is the first thing to sell out, and animals do badly on a sudden change of food.',
+    how: ['{step}', 'Keep the kind they already eat, and use the oldest first.', 'Log it under Pets with how many days one pack feeds one animal.'],
+    proof: 'Food for each pet covers 7 days.' },
   '30:power': { title: 'Phone power for 3 days', go: 'List a power bank',
     why: 'Your phone is your news, your backup torch and your way to reach family. It has to last the whole cut.',
     how: ['{step}', 'Keep it charged, and check it when the app reminds you.'],

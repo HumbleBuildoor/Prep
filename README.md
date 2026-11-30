@@ -3,6 +3,7 @@
 An offline-first web app that takes a household from level 0 to level 100 of preparedness, and stays useful when water, power or the shops stop.
 
 - **Rank and mission.** The home screen shows the household's rank, how far it is to the next one, and the one next step, drawn rather than described: an icon, a meter, the amount to add. Why and how sit behind a tap. A mission can be skipped; answering questions never waits for something that has to be bought.
+- **Ranks by time.** The first four ranks cover 3 days at home and leaving. From there a rank is how long the household lasts with nothing running: a week, two weeks, a month, three months, a year. A week is checked today. A home is never asked for more than it can hold; one that is full asks for a second place for the rest.
 - **A level for every place.** The people, the home, the pets and each place the household lists have a level of their own, from the same checks. A place is a grab bag, a vehicle, a second place or part of the home, and what it is decides what it is measured against. Each bag is measured alone, for its share of the household.
 - **First run.** A guided start, one question a screen: who lives here, the home, the taps in a power cut, what you cook on, the fridge, light and phone power.
 - **Supplies** in four areas: water, food, power and cooking fuel, pets. Stoves and torches are listed as gear.
