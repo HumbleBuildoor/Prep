@@ -60,6 +60,7 @@ export function buildPrompt(area, categories, types, areas, region) {
     '- kcalPerServing and proteinPerServing: energy in kcal and protein in g per serving as printed (convert kJ as above)',
     '- drainedWeight: in g, only if a drained weight is printed',
     '- needsCooking: true if the pack says it must be cooked or needs boiling water, otherwise false',
+    '- cookMinutes: the cooking time in minutes printed in the pack’s instructions for a stove or hob (the longest if a range is given), otherwise null',
     'For water also give litresPerUnit. For a power bank or battery give mAh and wattHours as printed. For medicine give unitsPerPack (tablets, capsules or doses in one pack).',
   ].filter(Boolean).join('\n');
 }
@@ -93,7 +94,7 @@ export function normalise(o, categories, types, areas) {
     drainedWeight: pos(o.drainedWeight),
     servingSize: pos(o.servingSize), servingsPerPack: pos(o.servingsPerPack),
     kcalPerServing: pos(o.kcalPerServing), proteinPerServing: pos(o.proteinPerServing),
-    needsCooking: typeof o.needsCooking === 'boolean' ? o.needsCooking : null,
+    needsCooking: typeof o.needsCooking === 'boolean' ? o.needsCooking : null, cookMinutes: pos(o.cookMinutes),
     litresPerUnit: pos(o.litresPerUnit), mAh: pos(o.mAh), wattHours: pos(o.wattHours), unitsPerPack: pos(o.unitsPerPack),
   };
 }

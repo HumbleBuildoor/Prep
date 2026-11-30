@@ -4,7 +4,7 @@ import * as C from '../js/calc.js';
 import { DEFAULT_SETTINGS, DEFAULT_SCENARIOS } from '../js/defaults.js';
 
 const TODAY = '2026-11-27';
-const S = { ...DEFAULT_SETTINGS, areas: ['water', 'food', 'fuel', 'power', 'medical', 'hygiene', 'pets'], adults: 2, dogs: 1, cats: 2 };
+const S = { ...DEFAULT_SETTINGS, areas: ['water', 'food', 'fuel', 'power', 'medical', 'hygiene', 'pets'], adults: 2, dogs: 1, cats: 2, flameMinPerDay: 30, flameSet: true };   // a cooking figure of the household's own, so the older tests stand
 const scn = id => DEFAULT_SCENARIOS.find(x => x.id === id);
 const near = (a, b, tol = 1e-6) => assert.ok(Math.abs(a - b) <= tol, `${a} is not within ${tol} of ${b}`);
 const food = (o) => ({ area: 'food', qty: 1, location: 'Home', category: 'Rice & Grains', source: 'LABEL', ...o });
@@ -974,4 +974,18 @@ test('the label reader assumes no country: it is told the usual order where the 
   const with_ = readPrompt(null, [], {}, null, { order: 'month/day/year' }), without = readPrompt(null, [], {}, null);
   assert.match(with_, /Where the owner lives, dates on packs are usually written month\/day\/year\. Go by the pack itself/);
   assert.match(without, /go by the pack itself/); assert.match(without, /give null for the date/); assert.doesNotMatch(with_ + without, /Malaysia/);
+});
+
+test('cooking time is worked out from the meals the food held makes', () => {
+  const A = { ...S, flameMinPerDay: null, flameSet: false }, T = '2026-06-01';
+  const food = (id, name, category, qty, kcal, protein, cook, extra) => ({ id, area: 'food', name, category, qty, kcal, protein, needsCooking: cook, location: 'Home', bestBefore: '', ...extra });
+  const rice = food('r', 'Rice 1 kg', 'Rice & grains', 20, 3600, 70, true), tuna = food('t', 'Tuna', 'Protein (canned)', 120, 150, 20, false), biscuits = food('b', 'Crackers', 'Crackers & biscuits', 60, 500, 10, false);
+  assert.deepEqual(C.flameFrom([], A, T, 2100), { min: 30, from: 'standard', days: 0 });                    // nothing logged: the standard 30 minutes
+  const none = C.flameFrom([tuna, biscuits], A, T, 2100); assert.equal(none.from, 'plan'); assert.equal(none.min, 0);   // nothing that needs cooking: no flame
+  const withRice = C.flameFrom([rice, tuna], A, T, 2100); assert.equal(withRice.from, 'plan'); assert.equal(withRice.min, 50);   // rice in every meal: two pots a day at the most, 25 minutes a pot
+  const quick = C.flameFrom([{ ...rice, cookMin: 10 }, tuna], A, T, 2100); assert.equal(quick.min, 20);   // the time on the pack comes first
+  assert.equal(C.cookMinOf({ category: 'Rice & grains' }), 25); assert.equal(C.cookMinOf({ category: 'Noodles & porridge' }), 8); assert.equal(C.cookMinOf({ category: 'Something else' }), 12); assert.equal(C.cookMinOf({ category: 'Rice & grains', cookMin: 15 }), 15);
+  // a figure the household typed is used as it is; the 30 every household was started on before is not one
+  assert.deepEqual(C.flameFrom([rice, tuna], { ...A, flameMinPerDay: 45, flameSet: true }, T, 2100), { min: 45, from: 'own', days: 0 });
+  assert.equal(C.flameOwn({ flameMinPerDay: 30 }), null); assert.equal(C.flameOwn({ flameMinPerDay: 30, flameSet: true }), 30); assert.equal(C.flameOwn({ flameMinPerDay: 20 }), 20); assert.equal(C.flameOwn({}), null);
 });

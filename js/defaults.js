@@ -85,7 +85,8 @@ export const DEFAULT_SETTINGS = {
   // drinkMoveL is the figure on the move; null means the power-off figure, drinkHotL.
   drinkL: 3, drinkHotL: 4, drinkMoveL: null, washBareL: 2, washBasicL: 5, washComfortL: 12, reserveDays: 1, waterAlertDays: 2, petWaterEach: 0.3,
   waterPerPerson: 4,          // the single figure used before water was split into drinking and washing; kept for older versions
-  flameMinPerDay: 30, boilMinPerL: 4,
+  // Minutes of cooking flame a day. null: worked out from the meals the food held makes (flameFrom in calc.js).
+  flameMinPerDay: null, flameSet: false, boilMinPerL: 4,
   // Power: counted for each phone, and less at Bare minimum. phones: null means one for each adult.
   phones: null, phoneWh: 18, otherWh: 10,
   useWh: null,                 // the household's own figure for power used at home in a cut, Wh a day; null means the essentials
@@ -196,9 +197,9 @@ export const SOURCES = [
   { what: 'Boiling makes water safe: a rolling boil for 1 minute',
     why: 'It kills bacteria, viruses and parasites. It does not remove fuel or chemicals, so flood water is never used.',
     url: 'https://www.cdc.gov/water-emergency/about/drinking-water-advisories-an-overview.html', from: 'CDC' },
-  { what: 'Cooking flame, 30 minutes a day',
-    why: 'A working rule, not a published figure: enough to boil water for hot drinks and cook one simple pot meal. Time your own cooking and change it.',
-    url: '', from: 'Working rule. Change it under Rations and rules.' },
+  { what: 'Cooking flame: worked out from the meals your own food makes',
+    why: 'The app plans meals from the food you hold, oldest first, for up to 30 days, and counts the flame they take: each food that needs cooking is one pot in each meal it is part of, and at most two pots a day, since a pot is cooked for more than one meal. The average is your minutes a day, so a shelf of rice asks for more gas than a shelf of cans, and food that needs no cooking asks for none. The time printed on a pack comes first: type it on the item. Without it the app uses its own starting figures, from cold and with the water brought to the boil: 25 minutes for rice and grains, 8 for noodles, porridge and soups, 4 for a hot drink, 12 for anything else. They are estimates, not published figures. With no food logged yet the app takes 30 minutes a day. You can type your own figure under Rations and rules; your rank never counts less than your meals need.',
+    url: '', from: 'The app’s own working, from your stock. The pack’s own time is better.' },
   { what: 'Boiling a litre of water, about 4 minutes of flame',
     why: 'Arithmetic, not a measurement. Heating a litre from about 28°C to the boil takes roughly 300 kJ; butane holds about 46 MJ a kilogram, and a pot on a small stove captures perhaps 40 to 50% of it. That is 13 to 16 g of gas a litre, about 4 minutes at 70 minutes a can. Time a litre on your own stove and change it.',
     url: '', from: 'Estimate. Change it under Rations and rules.' },
@@ -236,7 +237,7 @@ export const SOURCES = [
     why: 'The American Red Cross asks for a 3-day supply to leave with and a 2-week supply at home. A week, a month, three months and a year are the app’s own steps, not a published standard. From a week up, a rank is measured at Basic, not the Bare minimum.',
     url: 'https://redcross.org/get-help/how-to-prepare-for-emergencies/survival-kit-supplies.html', from: 'American Red Cross' },
   { what: 'Gas kept indoors: no more than a month of your own cooking',
-    why: 'The app’s own judgement, not a published figure. Gas you will not burn adds risk and no days, so the app asks for what your plan needs and stops at a month of cooking in cans: about 13 cans of 250 g at 30 minutes of flame a day. Past that it looks to a second place. Published limits differ widely from one country to the next and are shown for reference: fire codes in the United States that follow NFPA 58 allow about 0.9 kg in a home, and Singapore allows 30 kg in a dwelling without a licence. Check the rule where you live; your building may have its own. What does not change is on the can itself: keep it out of the sun and under 50°C, so never in a parked car, and away from the stove. Set your own limit under Rations and rules.',
+    why: 'The app’s own judgement, not a published figure. Gas you will not burn adds risk and no days, so the app asks for what your plan needs and stops at a month of your own cooking in cans, as worked out from the meals your food makes: about 13 cans of 250 g at 30 minutes of flame a day. It is never sized on less than boiling your drinking water takes, so food that needs no cooking does not bring it to nothing. Past that it looks to a second place. Published limits differ widely from one country to the next and are shown for reference: fire codes in the United States that follow NFPA 58 allow about 0.9 kg in a home, and Singapore allows 30 kg in a dwelling without a licence. Check the rule where you live; your building may have its own. What does not change is on the can itself: keep it out of the sun and under 50°C, so never in a parked car, and away from the stove. Set your own limit under Rations and rules.',
     url: 'https://codes.ohio.gov/assets/laws/administrative-code/rules/1301/7/1301$7-7-61_eff_1_5_19.pdf', from: 'The app’s own judgement. For reference: the Ohio Fire Code, which follows NFPA 58' },
   { what: 'No generator in a flat',
     why: 'The CDC says a generator is only ever used outdoors, at least 20 feet from windows and doors, because its exhaust holds carbon monoxide. The US environment agency adds: never on a balcony. A flat has nowhere that qualifies, so the app does not plan on one there.',

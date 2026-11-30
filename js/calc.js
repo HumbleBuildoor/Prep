@@ -272,7 +272,7 @@ export function evaluate(scn, items, s, today, labelOf) {
 
   const fuel = by('fuel').filter(it => !isGear(it));
   const fuelHave = stock(fuel);
-  const flame = num(s.flameMinPerDay) || 0;
+  const cooking = flameFrom(items, s, today, kcalFor(scn, s)), flame = cooking.min;
   const minPerL = Math.max(0, num(s.boilMinPerL) ?? 4);
 
   // Water: drinking sets the days. Washing is counted beside it and never spends water the drinking needs.
@@ -333,7 +333,7 @@ export function evaluate(scn, items, s, today, labelOf) {
   // Stored fuel is a need only where a portable stove is what cooks: boiling drinking water comes out of it first.
   if (needFood && !heat.kitchen && heat.stove && !away) {
     const perDay = flame + (noShop > 0 ? boilMin / Math.max(noShop, target) : 0);
-    needs.push(need('fuel', 'Cooking fuel', [line('fuel', 'Burn time', fuelHave, 'min', perDay)], noShop, { logged: fuel.length > 0, info: { boilMin: target > 0 ? boilMin / target : 0, flame } }));
+    needs.push(need('fuel', 'Cooking fuel', [line('fuel', 'Burn time', fuelHave, 'min', perDay)], noShop, { logged: fuel.length > 0, info: { boilMin: target > 0 ? boilMin / target : 0, flame, from: cooking.from } }));
   }
 
   if (!scn.grid || away) {
@@ -597,4 +597,53 @@ export function planMeals(items, s, today, opts) {
   let proteinDays = 0; while (proteinDays < days.length && days[proteinDays].proteinMet) proteinDays++;
   const leftoverKcal = Math.max(0, startKcal - days.reduce((a, d) => a + d.kcal, 0));
   return { days, target: D, proteinTarget: P, fullDays, proteinDays, leftoverKcal };
+}
+
+// ---------- cooking time, from the meals the food held makes ----------
+// Minutes of flame for one pot of a food, from cold: bringing the water to the boil and the cooking itself. These are the app's own
+// starting figures, not published ones. The time printed on the pack (an item's cookMin) comes first.
+export const COOK_MIN = { 'rice & grains': 25, 'noodles & porridge': 8, 'soups': 8, 'beverages': 4 }, COOK_OTHER = 12;
+/** What a household is taken to cook when it has logged no food yet: one simple pot meal and hot drinks. */
+export const FLAME_STD = 30;
+export function cookMinOf(it) {
+  const own = num(it && it.cookMin);
+  return own !== null && own >= 0 ? own : COOK_MIN[String((it && it.category) || '').toLowerCase()] ?? COOK_OTHER;
+}
+/** A figure the household typed for itself. The 30 every household was started on before 1.39 is not one. */
+export function flameOwn(s) {
+  const v = num(s && s.flameMinPerDay);
+  return v === null || v < 0 || (v === 30 && !s.flameSet) ? null : v;
+}
+/**
+ * Minutes of flame for one planned day: each food that needs cooking is one pot in each meal it is part of, and at most two
+ * pots a day, as a pot is cooked for more than one meal (the app's own rule).
+ */
+export const POTS_A_DAY = 2;
+export function dayCookMin(day, byId) {
+  const pots = new Map();
+  for (const m of day.meals) for (const l of m.lines) { const it = byId.get(l.id); if (it && it.needsCooking) pots.set(l.id, (pots.get(l.id) || 0) + 1); }
+  let min = 0;
+  for (const [id, n] of pots) min += Math.min(n, POTS_A_DAY) * cookMinOf(byId.get(id));
+  return min;
+}
+const flameMemo = new Map();
+/**
+ * Minutes of flame a day for cooking: { min, from, days }. from is 'own' (the household typed it), 'plan' (the average over
+ * the meals its food makes, up to 30 days, oldest stock first) or 'standard' (no food logged yet).
+ */
+export function flameFrom(items, s, today, kcalPerAdult) {
+  const own = flameOwn(s);
+  if (own !== null) return { min: own, from: 'own', days: 0 };
+  const food = items.filter(it => !it.deleted && it.area === 'food');
+  const key = [today, kcalPerAdult, W.peopleOf(s).food, s.proteinPerDay, s.oilCap, s.oilCategory, s.countExpired ? 1 : 0, JSON.stringify((s.situation && s.situation.kinds) || ''),
+    food.map(it => [it.id, it.qty, it.kcal, it.protein, it.category, it.needsCooking ? 1 : 0, it.cookMin ?? '', it.bestBefore, it.location].join(':')).join('|')].join('~');
+  let hit = flameMemo.get(key);
+  if (!hit) {
+    const plan = planMeals(food, s, today, { kcalPerAdult, canCook: true, maxDays: 30 }), byId = new Map(food.map(it => [it.id, it]));
+    hit = plan.days.length ? { min: Math.ceil(plan.days.reduce((x, d) => x + dayCookMin(d, byId), 0) / plan.days.length), from: 'plan', days: plan.days.length }
+      : { min: FLAME_STD, from: 'standard', days: 0 };
+    if (flameMemo.size > 200) flameMemo.clear();
+    flameMemo.set(key, hit);
+  }
+  return hit;
 }

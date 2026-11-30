@@ -18,7 +18,7 @@ import * as DEV from './devices.js';
 import * as WATCH from './watch.js';
 import { localeOf, packDates } from './region.js';
 
-const APP_VERSION = '1.38.1';
+const APP_VERSION = '1.39.0';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -1470,7 +1470,7 @@ const FIGS = {
   's-ksurv': { def: 1600 }, 's-kstd': { def: 2100 }, 's-kact': { def: 2700 }, 's-prot': { def: 60 },
   's-drink': { def: 3, floor: 2.5, why: 'Under 2.5 L. Sphere gives 2.5 to 3 L as the least for drinking and food.' }, 's-drinkhot': { def: 4 }, 's-drinkmove': { def: null, blank: 'Blank means the same as with the power off.' },
   's-wbare': { def: 2, floor: 2, why: 'Under 2 L. Sphere gives 2 L as the least for basic hygiene.' }, 's-wbasic': { def: 5 }, 's-wcomf': { def: 12 },
-  's-petw': { def: 0.3 }, 's-reserve': { def: 1 }, 's-walert': { def: 2 }, 's-flame': { def: 30 }, 's-phonewh': { def: 18 }, 's-otherwh': { def: 10 }, 's-boil': { def: 4 }, 's-noshop': { def: 3 }, 's-gasmax': { def: null, blank: () => `Blank means a month of your own cooking: ${plural(Math.floor(gasMonthG() / (C.num(CAN.unitSize) || 250)), 'can')}.` },
+  's-petw': { def: 0.3 }, 's-reserve': { def: 1 }, 's-walert': { def: 2 }, 's-flame': { def: null, blank: () => { const f = cookingNow(S.settings); return f.from === 'plan' ? `Blank means it is worked out from your meals: ${n0(f.min)} min a day.` : `Blank means it is worked out from your meals. With no food logged yet it is ${n0(f.min)} min a day.`; } }, 's-phonewh': { def: 18 }, 's-otherwh': { def: 10 }, 's-boil': { def: 4 }, 's-noshop': { def: 3 }, 's-gasmax': { def: null, blank: () => `Blank means a month of your own cooking: ${plural(Math.floor(gasMonthG() / (C.num(CAN.unitSize) || 250)), 'can')}.` },
   's-oil': { def: 10 }, 's-sweet': { def: 0 }, 's-eat': { def: 90 }, 's-soon': { def: 180 }, 's-bagg': { def: 500 }, 's-bagl': { def: 1.5 }, 's-bagk': { def: 300 },
 };
 // The figures a fit can set (js/needs.js), by the box that shows each under Rations and rules.
@@ -1518,7 +1518,7 @@ function viewMore() {
         ${N('s-walert', 'In Live mode, warn when drinking water is under, days', s.waterAlertDays ?? 2)}
         <label class="f">Most drinking water your home can hold, L<input id="s-store" type="number" inputmode="decimal" step="1" min="0" value="${esc(val(s.storeL))}" placeholder="${esc(storeLimit())}"><small class="fig">${C.num(s.storeL) === null ? `Blank means 3 days and the reserve: ${n0(storeLimit())} L.` : 'Yours. Clear it to go back to 3 days and the reserve.'} The app never asks you to store more than this.</small></label></div>
       <h3>Fuel and power, a day</h3><div class="grid2">
-        ${N('s-flame', 'Cooking flame, min', s.flameMinPerDay, 1)}${N('s-phones', 'Phones to keep charged', s.phones ?? Math.round(C.peopleOf(s).adults), 1)}
+        ${N('s-flame', 'Cooking flame, min a day', C.flameOwn(s), 1)}${N('s-phones', 'Phones to keep charged', s.phones ?? Math.round(C.peopleOf(s).adults), 1)}
         ${N('s-phonewh', 'Each phone, Wh (half of it at Bare minimum)', s.phoneWh ?? 18)}${N('s-otherwh', 'Light and other small things, Wh', s.otherWh ?? 10)}
         ${N('s-boil', 'Flame to boil a litre of water, min', s.boilMinPerL ?? 4)}</div>
       <h3>What counts</h3><div class="grid2">
@@ -1943,6 +1943,7 @@ function openItem(id, preset, startArea, opts) {
         <label class="c"><input type="radio" name="i-src" value="GENERIC"${v.source === 'GENERIC' ? ' checked' : ''}><span>A generic reference figure, for example USDA</span></label>
         <label class="c"><input type="radio" name="i-src" value="ESTIMATE"${v.source === 'ESTIMATE' ? ' checked' : ''}><span>This is an estimate</span></label>
         <label class="c"><input id="i-cook" type="checkbox"${v.needsCooking ? ' checked' : ''}><span>Needs cooking or boiling water</span></label>
+        <label class="f">Cooking time on the pack, min<input id="i-cookmin" type="number" inputmode="decimal" min="0" step="1" value="${esc(val(v.cookMin))}" placeholder="${v.category ? C.cookMinOf({ category: v.category }) + ' if left blank' : 'Blank: a typical time'}"></label>
         <div id="i-kwarn"></div></fieldset>`;
     } else if (v.area === 'kit') {
       special = `<fieldset><legend>Gear</legend>
@@ -2051,6 +2052,7 @@ function openItem(id, preset, startArea, opts) {
     const kd = g('i-kind'); if (kd !== undefined) v.kind = kd;
     const tst = $('#i-tested', dlg); if (tst) v.tested = tst.checked;
     const cook = $('#i-cook', dlg); if (cook) v.needsCooking = cook.checked;
+    const cm = g('i-cookmin'); if (cm !== undefined) v.cookMin = cm;
     if (dlg.querySelector('[name=i-src]')) { const src = dlg.querySelector('[name=i-src]:checked'); v.source = src ? src.value : ''; }
     if (g('c-k') !== undefined) { calc.k = g('c-k'); calc.p = g('c-p'); calc.w = g('c-w'); }
     const more = $('#i-more', dlg); if (more) open.more = more.open;
@@ -2076,6 +2078,7 @@ function openItem(id, preset, startArea, opts) {
     if (v.area === 'food') {
       set('category', o.category);
       if (o.needsCooking !== null) v.needsCooking = o.needsCooking;
+      if (o.cookMinutes !== null && o.cookMinutes !== undefined) v.cookMin = o.cookMinutes;
       // Weight eaten: the drained weight if printed, else serving size x servings, else the net size of the pack.
       const servings = o.servingsPerPack, served = o.servingSize && servings ? Math.round(o.servingSize * servings * 10) / 10 : null;
       const w = o.drainedWeight || served || ((o.unit === 'g' || o.unit === 'ml') ? o.unitSize : null);
@@ -2165,7 +2168,7 @@ function openItem(id, preset, startArea, opts) {
       name: String(v.name).trim() || `Unnamed ${a.short.toLowerCase()} item`, brand: String(v.brand).trim(), model: String(v.model || '').trim(), location: v.location,
       qty: round3(qty), confirmed: !!v.confirmed, unitSize: v.area === 'water' && C.num(v.cap) !== null ? C.num(v.cap) * 1000 : C.num(v.unitSize), unit: v.area === 'water' && C.num(v.cap) !== null ? 'ml' : v.unit, bestBefore: v.bestBefore || '',
       kcal: v.area === 'food' ? C.num(v.kcal) : null, protein: v.area === 'food' ? C.num(v.protein) : null,
-      source: v.area === 'food' ? v.source : '', basis: v.basis || '', needsCooking: v.area === 'food' && !!v.needsCooking,
+      source: v.area === 'food' ? v.source : '', basis: v.basis || '', needsCooking: v.area === 'food' && !!v.needsCooking, cookMin: v.area === 'food' && v.needsCooking ? C.num(v.cookMin) : null,
       cap: v.area === 'food' || v.area === 'kit' ? null : C.num(v.cap), perDay: v.area === 'medical' ? C.num(v.perDay) : null,
       checkEveryMonths: C.num(v.checkEveryMonths), lastChecked: v.lastChecked || (C.num(v.checkEveryMonths) ? tdy : ''),
       minQty: C.num(v.minQty), barcode: String(v.barcode).trim(), notes: String(v.notes).trim(), createdAt: orig ? orig.createdAt || now : now,
@@ -2309,7 +2312,8 @@ function openScenario(id) {
       rows += `<li${l.soft && l.days < n.target ? ' class="l-short"' : ''}><span>${esc(l.label)}${l.essential === false ? ' <small>(not counted)</small>' : ''}<small>${esc(have)} · ${esc(uses)}</small></span><b>${dd(l.days)}</b></li>`;
     }
     const under = n.id === 'water' && n.info ? waterNotes(n.info, scn, r)
-      : n.id === 'fuel' && n.info && n.info.boilMin > 0.05 ? [`${n0(n.info.boilMin)} min a day of this boils drinking water, which comes before cooking. A litre is taken as ${n1(s.boilMinPerL ?? 4)} min of flame.`] : [];
+      : n.id === 'fuel' && n.info ? [n.info.from === 'plan' ? `Cooking takes ${n0(n.info.flame)} min a day: worked out from the meals your food makes.` : n.info.from === 'standard' ? `Cooking is taken as ${n0(n.info.flame)} min a day until you log food.` : `Cooking is ${n0(n.info.flame)} min a day: your own figure.`]
+        .concat(n.info.boilMin > 0.05 ? [`${n0(n.info.boilMin)} min a day of this boils drinking water, which comes before cooking. A litre is taken as ${n1(s.boilMinPerL ?? 4)} min of flame.`] : []) : [];
     rows += '</ul>' + under.map(t => `<p class="note">${esc(t)}</p>`).join('') + '</section>';
   }
   const notes = [];
@@ -2438,6 +2442,7 @@ function openMeals() {
     `<li><span>${esc(l.name)}</span><span>${esc(qtyText(l))}</span></li>`).join('')}</ul></div>`;
   const dayFlags = d => (d.full ? '' : '<span class="pill p-eatfirst">Short</span>') + (d.proteinMet ? '' : '<span class="pill p-soon">Low protein</span>') + (d.mostlySugar ? '<span class="pill p-expired">Mostly sugar</span>' : '');
   let plan = null;
+  const byId = new Map(live().map(i => [i.id, i])), cookOf = d => C.dayCookMin(d, byId);
   const draw = () => {
     const locations = state.skipBags ? s.locations.filter(l => !bagLocs.includes(l)) : null;
     plan = C.planMeals(live(), s, today(), { kcalPerAdult: kcal, canCook: state.canCook, locations });
@@ -2449,9 +2454,9 @@ function openMeals() {
       ${bagLocs.length ? `<label class="c"><input id="m-bags" type="checkbox"${state.skipBags ? ' checked' : ''}><span>Leave the grab bags alone (${esc(bagLocs.join(', '))})</span></label>` : ''}
       ${d1 ? `<div class="banner info"><span>This stock makes ${plural(plan.days.length, 'day')} of meals, ${plan.fullDays} of them at the full ration in a row. The protein target is met on ${plural(protDays, 'day')}.${plan.leftoverKcal > 500 ? ` About ${n0(plan.leftoverKcal)} kcal is left over after that, mostly oil or scraps.` : ''}</span></div>
         <h2 class="sect">Today ${dayFlags(d1)}</h2>${d1.meals.map(mealHTML).join('')}
-        <p class="note">Day total: ${n0(d1.kcal)} kcal and ${n0(d1.protein)} g protein.</p>
+        <p class="note">Day total: ${n0(d1.kcal)} kcal and ${n0(d1.protein)} g protein.${state.canCook ? ` Cooking: about ${n0(cookOf(d1))} min of flame.` : ''}</p>
         <div class="actions"><button class="btn primary" data-x="eat">Log today's meals as eaten</button></div>
-        ${plan.days.slice(1).map(d => `<details class="day"><summary>Day ${d.day} · ${n0(d.kcal)} kcal · ${n0(d.protein)} g protein ${dayFlags(d)}</summary>${d.meals.map(mealHTML).join('')}</details>`).join('')}`
+        ${plan.days.slice(1).map(d => `<details class="day"><summary>Day ${d.day} · ${n0(d.kcal)} kcal · ${n0(d.protein)} g protein${state.canCook ? ` · ${n0(cookOf(d))} min` : ''} ${dayFlags(d)}</summary>${d.meals.map(mealHTML).join('')}</details>`).join('')}`
       : '<div class="banner warn"><span>There is not enough food with a kcal figure to make a day of meals under these settings.</span></div>'}</div>`;
   };
   openDlg(() => {
@@ -2709,12 +2714,19 @@ function settleJourney() {
  * the essentials and for the devices the household keeps on even at Bare minimum (what it cannot do without), and never less a day than the figures fitted to the household (js/needs.js), or the app's standard figures
  * until it has been fitted. A household may plan for more than that, not less.
  */
+/** Minutes of cooking flame a day under some settings: the household's own figure, or what the meals its food makes take. */
+const cookingNow = s => C.flameFrom(live(), s, today(), C.kcalFor({ ration: 'household' }, s));
+/** The flame a day the gas limit is sized on: the household's cooking, and never less than boiling its drinking water takes, so that food which needs no cooking does not bring the limit to nothing. */
+const gasFlame = s => Math.max(cookingNow(s).min, C.peopleOf(s).water * (C.num(s.drinkL) || 0) * Math.max(0, C.num(s.boilMinPerL) ?? 4));
 function yardSettings(posture) {
   const s = S.settings, fitted = (s.fit && s.fit.figs) || {}, out = { ...s, posture, useWh: null, devices: devsOf().filter(d => d.keep === 'bare') };
   for (const k of ['kcalSurvival', 'kcalStandard', 'proteinPerDay', 'drinkL', 'drinkHotL', 'drinkMoveL', 'washBareL', 'washBasicL', 'petWaterEach', 'flameMinPerDay', 'boilMinPerL', 'phoneWh', 'otherWh']) {
     const base = fitted[k] ?? DEFAULT_SETTINGS[k];
     if (base !== null && base !== undefined) out[k] = Math.max(C.num(s[k]) ?? 0, base);
   }
+  // Cooking: a figure of the household's own counts, but never less than the meals its food makes need.
+  const ownFlame = C.flameOwn(s);
+  if (ownFlame !== null) { out.flameMinPerDay = Math.max(ownFlame, cookingNow({ ...out, flameMinPerDay: null }).min); out.flameSet = true; }
   if (fitted.drinkMoveL === undefined && C.num(out.drinkMoveL) !== null) out.drinkMoveL = Math.max(out.drinkMoveL, out.drinkHotL);   // a figure of the household's own: never under the power-off one
   return out;
 }
@@ -2727,7 +2739,7 @@ const GAS_OLD = 900, GAS_DAYS = 30;
 const gasAuto = () => { const v = C.num(S.settings.gasMaxG); return v === null || v === GAS_OLD; };
 /** Grams of gas, in whole cans, for a month of this household's cooking at the flame time its rank is measured with. */
 function gasMonthG() {
-  const flame = C.num(yardSettings('basic').flameMinPerDay) || 0, canMin = C.num(CAN.cap) || 70, canG = C.num(CAN.unitSize) || 250;
+  const flame = gasFlame(yardSettings('basic')), canMin = C.num(CAN.cap) || 70, canG = C.num(CAN.unitSize) || 250;
   return Math.ceil(flame * GAS_DAYS / canMin) * canG;
 }
 /** The most gas, in grams, the app will ask this household to keep indoors. */
@@ -3140,7 +3152,7 @@ function homeCeiling() {
   const stored = C.totals(items.filter(i => i.area === 'water' && !C.elsewhere(i, s))).water, limit = storeLimit(), room = Math.max(0, limit - stored);
   const brim = room > 0.05 ? items.concat({ id: '\u0000', area: 'water', type: 'drinking', name: '', location: homeLoc(), qty: 1, cap: room, confirmed: true }) : items;
   const n = C.evaluate({ id: 'ceiling', name: '', place: 'home', grid: false, tap: false, shops: false, days: READ_MAX, ration: 'household' }, brim, basic, today(), typeLabel).needs.find(x => x.id === 'water');
-  const flame = C.num(basic.flameMinPerDay) || 0, canG = C.num(CAN.unitSize) || 250, canMin = C.num(CAN.cap) || 0;
+  const flame = gasFlame(basic), canG = C.num(CAN.unitSize) || 250, canMin = C.num(CAN.cap) || 0;
   return { water: { limit, set: C.num(s.storeL) !== null, days: !n ? null : Math.min(READ_MAX, C.cover(n, READ_MAX)) },
     gas: { g: gasMax(), cans: Math.floor(gasMax() / canG), days: flame > 0 ? Math.floor(gasMax() / canG) * canMin / flame : null },
     flat: !!a.homeType && a.homeType !== 'landed' };
@@ -4007,7 +4019,7 @@ main.addEventListener('submit', async e => {
     Object.assign(S.settings, {
       kcalSurvival: g('s-ksurv') || 1600, kcalStandard: g('s-kstd') || 2100, kcalActive: g('s-kact') || 2700, proteinPerDay: g('s-prot') ?? 0,
       drinkL: g('s-drink') ?? 3, drinkHotL: g('s-drinkhot') ?? 4, drinkMoveL: g('s-drinkmove'), washBareL: g('s-wbare') ?? 2, washBasicL: g('s-wbasic') ?? 5, washComfortL: g('s-wcomf') ?? 12, reserveDays: g('s-reserve') ?? 1, waterAlertDays: g('s-walert') ?? 2,
-      petWaterEach: g('s-petw') ?? 0, flameMinPerDay: g('s-flame') ?? 0, phones: g('s-phones') === null ? null : Math.max(0, Math.round(g('s-phones'))), phoneWh: g('s-phonewh') ?? 18, otherWh: g('s-otherwh') ?? 10, boilMinPerL: g('s-boil') ?? 4, noResupplyDays: Math.round(g('s-noshop') ?? 3), gasMaxG: g('s-gasmax') === null ? null : Math.max(0, Math.round(g('s-gasmax'))),
+      petWaterEach: g('s-petw') ?? 0, flameMinPerDay: g('s-flame'), flameSet: g('s-flame') !== null, phones: g('s-phones') === null ? null : Math.max(0, Math.round(g('s-phones'))), phoneWh: g('s-phonewh') ?? 18, otherWh: g('s-otherwh') ?? 10, boilMinPerL: g('s-boil') ?? 4, noResupplyDays: Math.round(g('s-noshop') ?? 3), gasMaxG: g('s-gasmax') === null ? null : Math.max(0, Math.round(g('s-gasmax'))),
       oilCap: Math.min(0.95, (g('s-oil') ?? 0) / 100), sweetCap: Math.min(0.95, (g('s-sweet') ?? 0) / 100),
       eatFirstDays: Math.round(g('s-eat') ?? 90), soonDays: Math.round(g('s-soon') ?? 180), bagMaxG: g('s-bagg') ?? 500, bagMaxL: g('s-bagl') ?? 1.5, bagMinKcal100: g('s-bagk') ?? 300,
       proteinLimits: $('#s-protlim').checked, countExpired: $('#s-expired').checked,
