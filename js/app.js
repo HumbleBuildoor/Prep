@@ -18,8 +18,9 @@ import * as DEV from './devices.js';
 import * as WATCH from './watch.js';
 import { localeOf, packDates } from './region.js';
 import * as HOLD from './hold.js';
+import * as CC from './monitor.js';
 
-const APP_VERSION = '1.41.0';
+const APP_VERSION = '1.42.0';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -1710,6 +1711,9 @@ function viewMore() {
         <button class="btn small" data-act="situation">More about your situation</button>
         ${SIT.flags((s.situation || {}).answers).length ? `<button class="btn small" data-act="situation" data-v="end">See what it flags (${SIT.flags((s.situation || {}).answers).length})</button>` : ''}</div>`) +
 
+    fold('monitor', 'Command centre', (() => { const m = monitorNow(); return `${m.t.n} watched`; })(), `
+      <p class="note">The dial on Home has a light for each system you watch: your stores, what the forecast shows, and your links. Choose which ones.</p>
+      <div class="actions start"><button class="btn primary small" type="button" data-act="monitor" data-v="edit">Choose what Home watches</button></div>`) +
     fold('sync', 'Sync between devices', S.sync.code ? 'On' : 'Off', S.sync.code ? `
       <p class="note" id="sync-state">${esc(syncText())}</p>
       <div class="actions start"><button class="btn primary small" data-act="sync-now">Sync now</button><button class="btn small" data-act="sync-code">${S.sync.show ? 'Hide the code' : 'Show the code'}</button></div>
@@ -3129,49 +3133,171 @@ function thingList() {
 const thingsNow = () => LVL.things(levelChecks(), thingList());
 
 /** How long water, food and power would last at home if taps, power and shops all stopped today, at the Bare minimum. */
-function stopDays(over) {
-  const r = C.evaluate({ id: 'all-off', name: '', place: 'home', grid: false, tap: false, shops: false, days: READ_MAX, ration: 'household' }, live(), noFill({ ...S.settings, posture: 'bare', ...over }), today(), typeLabel);
-  return [['water', 'Water'], ['food', 'Food'], ['power', 'Power']].map(([id, label]) => { const n = r.needs.find(x => x.id === id); return { id, label, days: !n || !n.logged ? null : Math.min(READ_MAX, C.cover(n, READ_MAX)) }; });
+const stopEval = over => C.evaluate({ id: 'all-off', name: '', place: 'home', grid: false, tap: false, shops: false, days: READ_MAX, ration: 'household' }, live(), noFill({ ...S.settings, posture: 'bare', ...over }), today(), typeLabel);
+/** The days a need lasts in a reading, or null when nothing is logged for it. */
+const needDays = (r, id) => { const n = r.needs.find(x => x.id === id); return !n || !n.logged ? null : Math.min(READ_MAX, C.cover(n, READ_MAX)); };
+function stopDays(over, r) {
+  const all = r || stopEval(over);
+  return [['water', 'Water'], ['food', 'Food'], ['power', 'Power']].map(([id, label]) => ({ id, label, days: needDays(all, id) }));
 }
 /** The readouts count as far as a year, the longest length on the ladder. A number that stopped at 30 hid every change above it. */
 const READ_MAX = 365;
 const readDays = d => (d === null || d === undefined ? '–' : d >= READ_MAX ? READ_MAX + '+' : fmtDays(d));
 
-// The radar inside the dial is not decoration: it shows what the app is watching. A dot is something in the forecast, a square one of
-// the household's own supplies that would last under 3 days, and the nearer the centre the sooner it bites. They sit in the lower
-// half, clear of the rank's name. One at warning wears a ring, as the two colours are close. Each turn of the sweep ends in one pulse: green when the forecast shows nothing, amber or red when
-// it shows something, and none at all when there is no reading, because the app must not call clear what it cannot see.
-const RADAR_R = [38, 58, 78], SWEEP_S = 7;
-/** What the radar found, in a few words, for the line under the dial and for a screen reader. */
-function radarWords(rd) {
-  const n = S.now, out = rd.blips.filter(b => !b.own), own = rd.blips.filter(b => b.own);
-  const when = b => (b.ring === 0 ? 'today' : b.ring === 1 ? 'tomorrow' : dayName(b.day));
-  const what = b => (b.kind === 'heat' ? `Heat${b.over !== null && b.over >= 0.5 ? ` +${n0(b.over)}°` : ''}` : b.kind === 'air' ? `Air ${String(b.word || '').toLowerCase()}` : b.word || 'Rain');
-  const cls = rd.state !== 'on' ? 'off' : rd.level;
-  const line = rd.state === 'off' ? 'Not watching outside' : rd.state === 'old' ? `Not watching · read ${agoText(n.at)}` : rd.top ? `${what(rd.top)} · ${when(rd.top)}${out.length > 1 ? ` · +${out.length - 1}` : ''}` : `Nothing in the forecast · ${plural(rd.span, 'day')}`;
-  const said = (rd.state === 'off' ? 'Not watching outside: location is off' : rd.state === 'old' ? `Not watching outside: the forecast was read ${agoText(n.at)}` : out.length ? 'In the forecast: ' + out.map(b => `${what(b).toLowerCase()} ${when(b)}`).join(', ') : `Nothing in the forecast for the next ${plural(rd.span, 'day')}`)
-    + (own.length ? `. Under 3 days if everything stopped: ${own.map(b => b.kind).join(', ')}` : '');
-  return { cls, line, said };
+// ---------- the command centre ----------
+// The dial on Home is a command centre: every system the household watches has a light on it (monitor.js), in its own colour,
+// green included, and each brightens as the sweep passes. Green is information too. The pulse from the centre at the end of each
+// scan is the forecast: green when it shows nothing, amber or red when it shows something, and none when there is no reading,
+// because the app must not call clear what it cannot see. Two lines under the dial say it in words. Which systems are watched is
+// the household's own choice (settings.monitorOff).
+const SWEEP_S = 7, LIGHT_R = 80;
+const SYS_ICON = { water: AREA_ICON.water, food: AREA_ICON.food, power: AREA_ICON.power, gas: AREA_ICON.fuel, pets: AREA_ICON.pets, leave: ICON.bags };
+const sysIcon = x => SYS_ICON[x.id] || x.icon;
+const LEVEL_WORD = { ok: 'Green', watch: 'Amber', warn: 'Red', off: 'Not known' };
+/** Everything the command centre watches, read once: { rd, states, list, t }. r: the reading of what happens if everything stopped today. */
+function monitorNow(r) {
+  const s = S.settings, items = live(), all = r || stopEval(), lv = (levelChecks()[40] || []).filter(c => !c.opt), d = TD.dates(items, s, today());
+  const rd = WATCH.radar(S.now, usualHot(), today());
+  const states = CC.read({
+    stops: { water: needDays(all, 'water'), food: needDays(all, 'food'), power: needDays(all, 'power') },
+    fuel: { need: all.needs.some(x => x.id === 'fuel'), days: needDays(all, 'fuel') },
+    pets: { n: (C.num(s.dogs) || 0) + (C.num(s.cats) || 0), days: needDays(all, 'pets') },
+    leave: { done: lv.filter(c => c.ok).length, of: lv.length },
+    dates: { none: !items.length, over: d.over.length, due: d.checks.length + d.d30.length },
+    outside: { state: rd.state, w: rd.w }, online: navigator.onLine !== false,
+    backup: { items: items.length, days: S.lastBackupAt ? C.daysLeft(today(), S.lastBackupAt.slice(0, 10)) : null },
+    sync: { on: !!S.sync.code, status: S.sync.status },
+  });
+  const list = CC.shown(states, s.monitorOff);
+  return { rd, states, list, t: CC.tally(list, states) };
 }
-/** The gauge: a 270 degree dial with a tick every 2.5 points, on a radar that sweeps while the look is Prep season. rd: what the radar found (watch.js). */
-function gauge(score, rd) {
+/** What one system shows: its figure, what that means, how its colour is decided, and where to go about it. */
+function sysWords(id, st) {
+  const days = d => (d === null ? 'Not logged' : `${readDays(d)} ${d === 1 ? 'day' : 'days'}`), x = st.x, when = v => (v ? ` · ${dayName(v)}` : '');
+  const none = st.state === 'old' ? 'The forecast was read too long ago to cover today. Open the app with a connection and it reads again.' : 'There is no forecast, because location is off.';
+  const out = S.now ? ['Open the forecast', 'act', 'watch'] : navigator.geolocation ? ['Turn on location', 'act', 'watch-on'] : null;
+  switch (id) {
+    case 'water': case 'food': case 'power': case 'gas': case 'pets': {
+      const what = { water: 'drinking water', food: 'food', power: 'stored power', gas: 'cooking gas', pets: 'pet food' }[id], board = { gas: 'power', pets: 'pets' }[id] || id;
+      return { value: days(st.days), say: st.days === null ? `No ${what} is logged yet, so the app cannot say how long it lasts.` : `How long your ${what} lasts if everything stopped today, at the Bare minimum.`,
+        rule: 'Green from 3 days, amber under 3, red under 1. Grey until some is logged.', go: [`Open ${id === 'gas' ? 'power and fuel' : id === 'pets' ? 'pets' : id}`, 'board', board] };
+    }
+    case 'leave': return { value: st.of ? `${st.done} of ${st.of}` : 'Not set', say: 'The checks for leaving at short notice: a bag for each adult, what is in each one, your papers, and a place to go.',
+      rule: 'Green when every check is done, amber until then.', go: ['Open the ladder', 'act', 'ladder'] };
+    case 'dates': return { value: st.over ? `${st.over} past date` : st.due ? `${st.due} due soon` : 'Nothing due', say: 'Packs past their best-before date, and refills or checks that are overdue. Due soon means within 30 days.',
+      rule: 'Green when nothing is past its date, amber when something is.', go: ['Open To do', 'hash', '#todo'] };
+    case 'heat': return x ? { value: `${n0(x.v)}°${when(x.day)}`, say: x.over === null ? 'The highest it will feel in the days ahead. Fit the figures to you, and heat is judged against your own usual hot day.' : `The highest it will feel in the days ahead. The hottest day is ${x.over >= 0.5 ? `${n0(x.over)}° over` : 'no hotter than'} your usual hot day.`,
+      rule: 'Amber from 3° over your usual hot day, red from 5°. Grey until your climate is set.', go: out } : { value: 'No reading', say: none, rule: 'Amber from 3° over your usual hot day, red from 5°.', go: out };
+    case 'rain': return x ? { value: `${n0(x.v)} mm${when(x.day)}`, say: x.word ? `${x.word} is in the forecast. The figure is the most rain in one day.` : 'The most rain in one day ahead. No storm or heavy rain is in the forecast.',
+      rule: 'Amber for heavy rain, heavy snow or a thunderstorm in the forecast, red for a violent one.', go: out } : { value: 'No reading', say: none, rule: 'Amber for heavy rain or a thunderstorm in the forecast, red for a violent one.', go: out };
+    case 'wind': return x ? { value: `${n0(x.v)} km/h${when(x.day)}`, say: 'The strongest gust in the days ahead.', rule: `Amber from gusts of ${WATCH.WIND_WATCH} km/h, red from ${WATCH.WIND_WARN} km/h.`, go: out }
+      : { value: 'No reading', say: none, rule: `Amber from gusts of ${WATCH.WIND_WATCH} km/h, red from ${WATCH.WIND_WARN} km/h.`, go: out };
+    case 'air': return x ? { value: `AQI ${n0(x.v)}`, say: `${x.word}: the worst hour of air in the days ahead, on the United States air quality index.`, rule: 'Amber from 101, red from 151.', go: out }
+      : { value: 'No reading', say: st.state === 'on' ? 'The forecast came without an air reading.' : none, rule: 'Amber from 101 on the air quality index, red from 151.', go: out };
+    case 'link': return { value: st.online ? 'Online' : 'Offline', say: st.online ? 'This phone has a connection, so the forecast and sync can update.' : 'This phone has no connection. The app works as it is; the forecast and sync wait.', rule: 'Green online, amber offline.', go: null };
+    case 'backup': return { value: st.days === null ? 'Never' : st.days <= 0 ? 'Today' : `${n0(st.days)} d ago`, say: 'A backup file is the only copy of your list outside your own devices.',
+      rule: 'Green within 30 days, amber after that. Grey until there are 5 items to lose.', go: ['Open backup', 'hash', '#more'] };
+    case 'sync': return { value: !st.on ? 'Not set up' : st.status === 'error' ? 'Failed' : st.status === 'offline' ? 'Waiting' : 'On', say: st.on ? syncText() : 'Sync keeps your devices on the same list. It is not set up on this one.',
+      rule: 'Green when it runs, amber when it cannot, grey when it is not set up.', go: ['Open sync', 'hash', '#more'] };
+    default: return { value: '', say: '', rule: '', go: null };
+  }
+}
+/** The two lines under the dial: how the systems stand, and what the forecast shows. Each with its colour and the words for a screen reader. */
+function monitorWords(mon) {
+  const t = mon.t, rd = mon.rd, n = S.now;
+  const parts = [[t.ok, 'green'], [t.watch, 'to watch'], [t.warn, 'red'], [t.off, 'not known']].filter(p => p[0]).map(p => `${p[0]} ${p[1]}`);
+  const sys = { cls: !t.n ? 'off' : t.warn ? 'warn' : t.watch ? 'watch' : t.ok ? 'ok' : 'off', line: !t.n ? 'Nothing is watched' : t.ok === t.n ? `All ${t.n} systems green` : parts.join(' · ') };
+  const when = b => (b.ahead === 0 ? 'today' : b.ahead === 1 ? 'tomorrow' : dayName(b.day));
+  const what = b => (b.kind === 'heat' ? `Heat${b.over !== null && b.over >= 0.5 ? ` +${n0(b.over)}°` : ''}` : b.kind === 'air' ? `Air ${String(b.word || '').toLowerCase()}` : b.kind === 'wind' ? `Gusts ${n0(b.v)} km/h` : b.word || 'Rain');
+  const out = { cls: rd.state !== 'on' ? 'off' : rd.level,
+    line: rd.state === 'off' ? 'Not watching outside' : rd.state === 'old' ? `Not watching · read ${agoText(n.at)}` : rd.top ? `${what(rd.top)} · ${when(rd.top)}${rd.found.length > 1 ? ` · +${rd.found.length - 1}` : ''}` : `No threat in the forecast · ${plural(rd.span, 'day')}` };
+  const said = (!t.n ? 'Nothing is watched' : t.ok === t.n ? `All ${t.n} systems green` : `Of ${plural(t.n, 'system')}: ${parts.join(', ')}`) + '. '
+    + (rd.state === 'off' ? 'Not watching outside: location is off' : rd.state === 'old' ? `Not watching outside: the forecast was read ${agoText(n.at)}` : rd.found.length ? 'In the forecast: ' + rd.found.map(b => `${what(b).toLowerCase()} ${when(b)}`).join(', ') : `No threat in the forecast for the next ${plural(rd.span, 'day')}`);
+  return { sys, out, said };
+}
+/** The gauge: a 270 degree dial with a tick every 2.5 points, on a radar that sweeps while the look is Prep season. mon: what the command centre watches. */
+function gauge(score, mon) {
   const R = 104, X = 150, Y = 128, L = 2 * Math.PI * R, arc = L * 0.75, on = arc * Math.max(0, Math.min(100, score)) / 100, P = Math.PI / 180;
   let ticks = '';
   for (let i = 0; i <= 40; i++) {
     const t = (135 + 6.75 * i) * P, big = i % 4 === 0, r1 = R + 10, r2 = R + (big ? 19 : 14);
     ticks += `<line class="${i * 2.5 <= score && score > 0 ? 'lit' : ''}${big ? ' big' : ''}" x1="${(X + r1 * Math.cos(t)).toFixed(1)}" y1="${(Y + r1 * Math.sin(t)).toFixed(1)}" x2="${(X + r2 * Math.cos(t)).toFixed(1)}" y2="${(Y + r2 * Math.sin(t)).toFixed(1)}"/>`;
   }
-  const wx = (X + 82 * Math.cos(-38 * P)).toFixed(1), wy = (Y + 82 * Math.sin(-38 * P)).toFixed(1);
-  // A blip brightens as the sweep passes its bearing: its own turn of the same clock, started that far ahead.
-  const blips = !rd ? '' : rd.blips.map(b => {
-    const th = WATCH.BEARING[b.kind], r = RADAR_R[Math.max(0, Math.min(RADAR_R.length - 1, b.ring))], x = (X + r * Math.cos(th * P)).toFixed(1), y = (Y + r * Math.sin(th * P)).toFixed(1);
-    return `<g class="blip lv-${b.level}${b.own ? ' own' : ''}" data-kind="${b.kind}" data-ring="${b.ring}" style="--d:${(th / 360 * SWEEP_S - SWEEP_S).toFixed(2)}s"><circle class="halo" cx="${x}" cy="${y}" r="2.6" style="transform-origin:${x}px ${y}px"/>${b.own ? `<rect x="${(x - 2.4).toFixed(1)}" y="${(y - 2.4).toFixed(1)}" width="4.8" height="4.8" rx=".8"/>` : `<circle cx="${x}" cy="${y}" r="2.6"/>`}${b.level === 'warn' ? `<circle class="lock" cx="${x}" cy="${y}" r="5.6"/>` : ''}</g>`; }).join('');
+  const wx = (X + 82 * Math.cos(-38 * P)).toFixed(1), wy = (Y + 82 * Math.sin(-38 * P)).toFixed(1), rd = mon && mon.rd;
+  // A light brightens as the sweep passes its bearing: its own turn of the same clock, started that far ahead.
+  const lights = !mon ? '' : mon.list.map(x => {
+    const lv = mon.states[x.id].level, cx = X + LIGHT_R * Math.cos(x.at * P), cy = Y + LIGHT_R * Math.sin(x.at * P), c = `cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}"`;
+    return `<g class="sys lv-${lv}" data-sys="${x.id}" style="--d:${(x.at / 360 * SWEEP_S - SWEEP_S).toFixed(2)}s"><circle class="hit" ${c} r="11"/><circle class="halo" ${c} r="7.6" style="transform-origin:${cx.toFixed(1)}px ${cy.toFixed(1)}px"/>${lv === 'warn' ? `<circle class="lock" ${c} r="9.4"/>` : ''}<svg class="ico" x="${(cx - 6.5).toFixed(1)}" y="${(cy - 6.5).toFixed(1)}" width="13" height="13" viewBox="0 0 24 24">${sysIcon(x)}</svg></g>`; }).join('');
   return `<svg class="gauge" viewBox="0 0 300 236" aria-hidden="true">
     <g class="radar${rd ? ` rs-${rd.state !== 'on' ? 'off' : rd.level}` : ''}"><circle cx="${X}" cy="${Y}" r="34" stroke-dasharray="1 5"/><circle cx="${X}" cy="${Y}" r="58"/><circle cx="${X}" cy="${Y}" r="82" stroke-dasharray="1 5"/><path d="M${X - 82} ${Y}H${X + 82}M${X} ${Y - 82}V${Y + 82}"/>
-      <g class="sweep"><path class="wedge" d="M${X} ${Y}L${X + 82} ${Y}A82 82 0 0 0 ${wx} ${wy}Z"/><line x1="${X}" y1="${Y}" x2="${X + 82}" y2="${Y}"/></g>${rd && rd.state === 'on' ? `<circle class="ping" cx="${X}" cy="${Y}" r="82"/>` : ''}${blips}</g>
+      <g class="sweep"><path class="wedge" d="M${X} ${Y}L${X + 82} ${Y}A82 82 0 0 0 ${wx} ${wy}Z"/><line x1="${X}" y1="${Y}" x2="${X + 82}" y2="${Y}"/></g>${rd && rd.state === 'on' ? `<circle class="ping" cx="${X}" cy="${Y}" r="82"/>` : ''}${lights}</g>
     <circle class="g-track" cx="${X}" cy="${Y}" r="${R}" stroke-dasharray="${arc.toFixed(1)} ${L.toFixed(1)}" transform="rotate(135 ${X} ${Y})"/>
     ${on > 0.5 ? `<circle class="g-arc" cx="${X}" cy="${Y}" r="${R}" stroke-dasharray="${on.toFixed(1)} ${L.toFixed(1)}" style="--full:${L.toFixed(1)}" transform="rotate(135 ${X} ${Y})"/>` : ''}
     <g class="g-ticks">${ticks}</g></svg>`;
+}
+/** One system, opened from its light: its figure, what it means, how its colour is decided, and the way to act on it. */
+function openSystem(id) {
+  const x = CC.sysOf(id);
+  if (!x) return;
+  openDlg(() => {
+    const mon = monitorNow(), st = mon.states[id] || { level: 'off' }, w = sysWords(id, st);
+    dlg.innerHTML = `<div class="dlg sysc"><div class="dlg-head"><span class="thg-h"><span class="th-ico">${svg(sysIcon(x))}</span><h2>${esc(x.name)}</h2></span><button class="btn small" type="button" data-x="close">Close</button></div>
+      <div class="pd-out sc-out lv-${st.level}" role="status"><b>${esc(w.value)}</b><span><i class="led lv-${st.level}" aria-hidden="true"></i>${LEVEL_WORD[st.level]}</span></div>
+      <p class="sc-say">${esc(w.say)}</p>
+      <p class="note">${esc(w.rule)}</p>
+      <div class="dlg-foot"><button class="btn small" type="button" data-x="all">All systems</button>${w.go ? `<button class="btn primary grow" type="button" data-x="go">${esc(w.go[0])}</button>` : '<button class="btn primary grow" type="button" data-x="close">Done</button>'}</div></div>`;
+    dlg.onclick = e => {
+      const b = e.target.closest('[data-x]');
+      if (!b) return;
+      if (b.dataset.x === 'close') return dlg.close();
+      if (b.dataset.x === 'all') return openMonitor();
+      if (b.dataset.x === 'go' && w.go) {
+        const [, kind, v] = w.go;
+        dlg.close();
+        if (kind === 'board') { Object.assign(S.f, { area: v, loc: '', q: '', st: '' }); if (S.view === 'supplies') { render(); main.scrollTop = 0; } else location.hash = '#supplies'; }
+        else if (kind === 'hash') location.hash = v;
+        else if (v === 'watch') openWatch();
+        else if (v === 'watch-on') { const on = $('.nowstrip.off'); if (on) on.click(); else location.hash = '#ready'; }      // the strip's own button asks the phone for the position
+        else if (v === 'ladder') openLevels();
+      }
+    };
+  });
+}
+/** The command centre in full: every system with its figure, and the choice of which ones Home watches. */
+function openMonitor(choose) {
+  const s = S.settings;
+  let edit = !!choose;
+  openDlg(() => {
+    const paint = () => {
+      const mon = monitorNow(), mw = monitorWords(mon), hidden = new Set(Array.isArray(s.monitorOff) ? s.monitorOff : []);
+      const row = x => { const st = mon.states[x.id], w = sysWords(x.id, st), on = !hidden.has(x.id);
+        if (edit) return st.na ? `<li><span class="pdev off"><span class="pd-ico">${svg(sysIcon(x))}</span><span class="pd-main"><b>${esc(x.name)}</b><small>${x.id === 'pets' ? 'no pets in this household' : 'nothing here burns stored gas in a cut'}</small></span></span></li>`
+          : `<li><label class="pdev"><input type="checkbox" data-on="${x.id}"${on ? ' checked' : ''} aria-label="Watch ${esc(x.name.toLowerCase())}"><span class="pd-ico lv-${st.level}">${svg(sysIcon(x))}</span><span class="pd-main"><b>${esc(x.name)}</b><small>${esc(w.value)}</small></span><i class="led lv-${st.level}" aria-hidden="true"></i></label></li>`;
+        if (st.na || !on) return '';
+        return `<li><button class="pdev" type="button" data-sys="${x.id}" aria-label="${esc(x.name)}: ${esc(w.value)}. ${LEVEL_WORD[st.level]}. Open it."><span class="pd-ico lv-${st.level}">${svg(sysIcon(x))}</span><span class="pd-main"><b>${esc(x.name)}</b><small>${esc(w.value)}</small></span><i class="led lv-${st.level}" aria-hidden="true"></i><i aria-hidden="true">›</i></button></li>`; };
+      dlg.innerHTML = `<div class="dlg puse mon"><div class="dlg-head"><h2>${edit ? 'What Home watches' : 'Command centre'}</h2><button class="btn small" type="button" data-x="close">Close</button></div>
+        ${edit ? '<p class="note">Tick what you want a light for on the dial. What you leave out is still counted everywhere else.</p>' : `<div class="mon-top"><span class="sc-line sc-${mw.sys.cls}"><i aria-hidden="true"></i>${esc(mw.sys.line)}</span><span class="sc-line sc-${mw.out.cls}"><i aria-hidden="true"></i>${esc(mw.out.line)}</span></div>`}
+        ${CC.GROUPS.map(([g, name]) => { const rows = CC.SYSTEMS.filter(x => x.group === g).map(row).join(''); return rows ? `<span class="mono">${name}${g === 'outside' && S.now && !edit ? ` · read ${agoText(S.now.at)}` : ''}</span><ul class="pdevs">${rows}</ul>` : ''; }).join('')}
+        ${edit ? '' : '<p class="note">Each has a light on the dial that brightens as the sweep passes: green is fine, amber is worth a look, red cannot wait, grey is not known. The pulse from the centre is the forecast, green when it shows nothing. A forecast is not an official warning, and green is not a promise.</p>'}
+        <div class="dlg-foot">${edit ? '<button class="btn primary grow" type="button" data-x="view">Done</button>' : '<button class="btn grow" type="button" data-x="edit">Choose what is watched</button>'}</div></div>`;
+    };
+    paint();
+    dlg.onchange = async e => {
+      const id = e.target.dataset.on;
+      if (id === undefined) return;
+      const off = new Set(Array.isArray(s.monitorOff) ? s.monitorOff : []);
+      if (e.target.checked) off.delete(id); else off.add(id);
+      s.monitorOff = CC.SYSTEMS.map(x => x.id).filter(k => off.has(k));
+      if (await guard(saveSettings)) { const y = dlg.scrollTop; paint(); dlg.scrollTop = y; refresh(); }
+    };
+    dlg.onclick = e => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      if (b.dataset.x === 'close') return dlg.close();
+      if (b.dataset.x === 'edit' || b.dataset.x === 'view') { edit = b.dataset.x === 'edit'; paint(); dlg.scrollTop = 0; return; }
+      if (b.dataset.sys) return openSystem(b.dataset.sys);
+    };
+  });
 }
 
 const CHEVRONS = n => `<svg class="chev" viewBox="0 0 16 24" aria-hidden="true">${[0, 1, 2].map(i => `<path class="${n > 2 - i || (n > 0 && i === 2) ? 'on' : ''}" d="M1 ${8 + i * 7}l7-7 7 7"/>`).join('')}</svg>`;
@@ -3205,14 +3331,14 @@ function levelCard() {
   const done = v.passed ? LVL.LEVELS.find(L => L.n === v.passed).name : '';
   const intro = S.intro ? ' intro' : ''; S.intro = false;
   const tac = document.body.classList.contains('tac');
-  const stops = stopDays(), rd = WATCH.radar(S.now, usualHot(), today(), stops), rw = radarWords(rd);
+  const all = stopEval(), stops = stopDays(null, all), mon = monitorNow(all), mw = monitorWords(mon);
   let h = `<section class="coach${intro}"><div class="coach-top"><div class="seg skin" role="group" aria-label="Look"><button data-act="skin" data-v="" aria-pressed="${!tac}">Prep season</button><button data-act="skin" data-v="tac" aria-pressed="${tac}">SHTF</button></div></div>`;
   if (S.lowBattery && !tacManual()) h += '<p class="note">Battery is low, so the app is on the SHTF look: black and still.</p>';
   // The dial is the rank: its arc is the way to the next one.
-  h += `<button class="lvl" data-act="levels" aria-label="Rank ${rank.n}, ${esc(rank.name)}. ${R.nxt ? `${R.pct}% of the way to ${esc(R.nxt.name)}: ${esc(v.next.name)}.` : 'The top rank.'} ${done ? `${esc(done)} is done.` : 'Nothing passed yet.'} Radar: ${esc(rw.said)}. Open the ladder."><span class="dial">${gauge(R.nxt ? R.pct : 100, rd)}
+  h += `<button class="lvl" data-act="levels" aria-label="Rank ${rank.n}, ${esc(rank.name)}. ${R.nxt ? `${R.pct}% of the way to ${esc(R.nxt.name)}: ${esc(v.next.name)}.` : 'The top rank.'} ${done ? `${esc(done)} is done.` : 'Nothing passed yet.'} Open the ladder."><span class="dial">${gauge(R.nxt ? R.pct : 100, mon)}
       <span class="lvl-n">${CHEVRONS(rank.n)}<b>${esc(rank.name)}</b><small>Rank ${rank.tag}</small></span>
-      <span class="lvl-rank"><span class="mono">${R.nxt ? `<b>${R.pct}%</b> to ${esc(R.nxt.name)}` : 'Top rank'}</span></span></span>
-      <span class="lvl-scan sc-${rw.cls}"><i aria-hidden="true"></i>${esc(rw.line)}</span></button>`;
+      <span class="lvl-rank"><span class="mono">${R.nxt ? `<b>${R.pct}%</b> to ${esc(R.nxt.name)}` : 'Top rank'}</span></span></span></button>
+    <button class="lvl-scan" type="button" data-act="monitor" aria-label="Command centre. ${esc(mw.said)}. Open it."><span class="sc-line sc-${mw.sys.cls}"><i aria-hidden="true"></i>${esc(mw.sys.line)}</span><span class="sc-line sc-${mw.out.cls}"><i aria-hidden="true"></i>${esc(mw.out.line)}</span></button>`;
   h += `<div class="reads-top mono">If everything stopped today<span>Bare minimum</span></div><div class="reads">${stops.map((r, i) => { const d = r.days, cls = d === null ? 'none' : d < 1 ? 'bad' : d < 3 ? 'low' : 'ok';
       return `<button class="read r-${cls}" type="button" data-act="board" data-v="${r.id}" aria-label="${r.label}: ${d === null ? 'not logged' : `${readDays(d)} days`}. Open the ${r.label.toLowerCase()} board."><span class="mono">${areaIcon(r.id)}${r.label}</span><span class="read-n"><b>${readDays(d)}</b><small>${d === null ? 'not logged' : r.id === 'power' && ownUse() ? 'days at your use' : 'days'}</small></span><span class="bar"><i style="width:${d === null ? 0 : Math.round(Math.min(1, d / 14) * 100)}%;animation-delay:${0.4 + i * 0.15}s"></i></span></button>`; }).join('')}</div>`;
   if (m) {
@@ -3455,13 +3581,7 @@ function openLevels() {
         return `<li class="lv-${st}"><span class="lv-n">${rk.tag}</span><div><b>${esc(rk.name)}</b><span class="note"><b>${esc(L.name)}.</b> ${esc(L.can)}</span>
           ${(() => { const cs = st === 'done' ? null : (allC[L.n] || []).filter(c => !c.opt); return cs && cs.length ? `<span class="mono lv-count">${cs.filter(c => c.ok).length} of ${cs.length} done · ${esc([...new Set(cs.map(c => thingName(c.t)))].join(', '))}</span>
             <ul class="checks">${cs.map(c => `<li class="${c.ok ? 'ok' : 'no'}"><b>${c.ok ? '✓' : '○'}</b><span>${esc(c.label)}${c.ok ? '' : `<small>${esc(c.step)}</small>`}</span>${c.ok || !c.act ? '' : `<button class="btn small" type="button" data-go="${esc(c.act)}" data-k="${L.n}:${esc(c.id)}">Do it</button>`}</li>`).join('')}</ul>` : ''; })()}
-          ${st === 'now' && !v.checks ? '<span class="note">Not checked by the app yet.</span>' : ''}</div></li>`; }).join('')}</ol>
-      <details class="why"><summary class="mono">What the radar shows</summary><ul class="rlegend">
-        <li><i class="rl-dot"></i><span><b>A dot</b> is something in the forecast where you are: heat, a storm or heavy rain, bad air. One at warning wears a ring.</span></li>
-        <li><i class="rl-sq"></i><span><b>A square</b> is one of your own supplies that would last under 3 days if everything stopped: water, food or power.</span></li>
-        <li><i class="rl-ring"></i><span><b>Nearer the centre is sooner.</b> The inner ring is today, the outer one the day after tomorrow.</span></li>
-        <li><i class="rl-ping"></i><span><b>Each scan ends in a pulse.</b> Green: nothing in the forecast for the days it covers. Amber: something to watch. Red: a warning. No pulse and a grey sweep: the app is not watching, because location is off or the reading is old.</span></li></ul>
-        <p class="note">It is a forecast, not an official warning, and green never means safe. The details are in the strip at the top of Home.</p></details></div>`;
+          ${st === 'now' && !v.checks ? '<span class="note">Not checked by the app yet.</span>' : ''}</div></li>`; }).join('')}</ol></div>`;
     setTimeout(() => { const now = dlg.querySelector('.lv-now'); if (now && now.scrollIntoView) now.scrollIntoView({ block: 'center' }); }, 60);      // the ladder is read from the bottom up: open on the rank being worked toward
     dlg.onclick = e => {
       const go = e.target.closest('[data-go]');
@@ -4052,7 +4172,8 @@ document.addEventListener('click', async e => {
     }
     case 'todo-back': await todoOff(b.dataset.k, ''); break;
     case 'journey': openJourney(b.dataset.v || undefined); break;
-    case 'levels': if (journeyState().finished) openLevels(); else openJourney(); break;
+    case 'levels': { const sys = e.target.closest('[data-sys]'); if (sys) openSystem(sys.dataset.sys); else if (journeyState().finished) openLevels(); else openJourney(); break; }
+    case 'monitor': openMonitor(b.dataset.v === 'edit'); break;
     case 'ladder': openLevels(); break;
     case 'thing': openThing(b.dataset.v); break;
     case 'places': openPlaces(); break;

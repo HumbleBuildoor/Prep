@@ -30,34 +30,34 @@ test('air follows the United States AQI scale, and severe weather the forecastâ€
   assert.deepEqual(W.summary(null, 30).level, 'ok');
 });
 
-test('radar: what the dial shows, from the forecast and the householdâ€™s own supplies', () => {
+test('radar: what the forecast shows from today on, for the command centre', () => {
   const T = '2026-06-10', day = (d, o) => ({ day: d, code: 3, hi: 31, feels: 35, rain: 2, gust: 20, ...o });
   const calm = { at: '2026-06-10T01:00:00Z', days: [day('2026-06-10'), day('2026-06-11'), day('2026-06-12')], aqi: 40, aqiDay: '2026-06-10' };
-  const fine = [{ id: 'water', days: 9 }, { id: 'food', days: 14 }, { id: 'power', days: 3 }];
-  // nothing in the forecast and nothing short: a clear scan
-  assert.deepEqual(W.radar(calm, 32, T, fine), { state: 'on', level: 'ok', blips: [], top: null, span: 3 });
-  // no reading at all, or one that no longer covers today: the radar is not watching, and never says that nothing is coming
-  assert.deepEqual(W.radar(null, 32, T, fine), { state: 'off', level: null, blips: [], top: null, span: 0 });
-  assert.deepEqual(W.radar(calm, 32, '2026-06-13', fine), { state: 'old', level: null, blips: [], top: null, span: 0 });
-  assert.equal(W.radar(calm, 32, '2026-06-11', fine).span, 2);                                            // read yesterday: two days are still covered
-  // a storm the day after tomorrow, bad air today, and heat tomorrow: each on its own ring, and the worst and soonest is named
-  const rough = { ...calm, days: [day('2026-06-10'), day('2026-06-11', { hi: 37.5, feels: 44 }), day('2026-06-12', { code: 95, rain: 48 })], aqi: 160, aqiDay: '2026-06-10' };
-  const r = W.radar(rough, 32, T, fine);
-  assert.equal(r.state, 'on'); assert.equal(r.level, 'warn');
-  assert.deepEqual(r.blips.map(b => [b.kind, b.own, b.level, b.ring]), [['heat', false, 'warn', 1], ['rain', false, 'watch', 2], ['air', false, 'warn', 0]]);
-  assert.deepEqual([r.top.kind, r.top.ring, r.top.word], ['air', 0, 'Unhealthy']);                        // of two warnings, the sooner
-  assert.equal(r.blips[0].over, 5.5); assert.equal(r.blips[1].word, 'Thunderstorm'); assert.equal(r.blips[1].day, '2026-06-12');
-  // a day that has passed is not on the radar: read on the 10th, looked at on the 12th
-  const later = W.radar(rough, 32, '2026-06-12', fine);
-  assert.deepEqual(later.blips.map(b => [b.kind, b.ring]), [['rain', 0]]); assert.equal(later.level, 'watch');   // the heat was yesterday; the air reading's day has passed
+  // nothing in the forecast: a clear scan, with every reading at ok
+  const c = W.radar(calm, 32, T);
+  assert.deepEqual([c.state, c.level, c.found, c.top, c.span], ['on', 'ok', [], null, 3]);
+  assert.deepEqual(['heat', 'rain', 'wind', 'air'].map(k => c.w[k].level), ['ok', 'ok', 'ok', 'ok']);
+  // no reading at all, or one that no longer covers today: the app is not watching, and never says that nothing is coming
+  assert.deepEqual(W.radar(null, 32, T), { state: 'off', level: null, w: null, found: [], top: null, span: 0 });
+  assert.deepEqual(W.radar(calm, 32, '2026-06-13'), { state: 'old', level: null, w: null, found: [], top: null, span: 0 });
+  assert.equal(W.radar(calm, 32, '2026-06-11').span, 2);                                                  // read yesterday: two days are still covered
+  // a storm the day after tomorrow, bad air today, heat tomorrow and a gale today: each with the days until it, the worst and soonest named
+  const rough = { ...calm, days: [day('2026-06-10', { gust: 80 }), day('2026-06-11', { hi: 37.5, feels: 44 }), day('2026-06-12', { code: 95, rain: 48 })], aqi: 160, aqiDay: '2026-06-10' };
+  const r = W.radar(rough, 32, T);
+  assert.equal(r.level, 'warn');
+  assert.deepEqual(r.found.map(b => [b.kind, b.level, b.ahead]), [['heat', 'warn', 1], ['rain', 'watch', 2], ['wind', 'watch', 0], ['air', 'warn', 0]]);
+  assert.deepEqual([r.top.kind, r.top.ahead, r.top.word], ['air', 0, 'Unhealthy']);                       // of two warnings, the sooner
+  assert.equal(r.found[0].over, 5.5); assert.equal(r.found[1].word, 'Thunderstorm'); assert.equal(r.found[1].day, '2026-06-12');
+  // a day that has passed is not counted: read on the 10th, looked at on the 12th
+  const later = W.radar(rough, 32, '2026-06-12');
+  assert.deepEqual(later.found.map(b => [b.kind, b.ahead]), [['rain', 0]]); assert.equal(later.level, 'watch'); assert.equal(later.w.air, null);
   // a reading kept from before the day of the air reading was recorded: taken as the first day covered
-  assert.deepEqual(W.radar({ ...rough, aqiDay: undefined }, 32, T, fine).blips.find(b => b.kind === 'air').ring, 0);
-  // the household's own supplies under 3 days are squares, by the days they last, and are never part of the scan's level
-  const low = W.radar(calm, 32, T, [{ id: 'water', days: 0.5 }, { id: 'food', days: 2.9 }, { id: 'power', days: null }, { id: 'pets', days: 0 }]);
-  assert.equal(low.level, 'ok'); assert.equal(low.top, null);
-  assert.deepEqual(low.blips.map(b => [b.kind, b.own, b.level, b.ring]), [['water', true, 'warn', 0], ['food', true, 'watch', 2]]);
-  assert.deepEqual(W.radar(null, null, T, [{ id: 'power', days: 1.2 }]).blips.map(b => [b.kind, b.level, b.ring]), [['power', 'watch', 1]]);   // known without any forecast
-  // every kind has its own bearing in the lower half of the dial, outside on the right and the household's own on the left
-  const b = W.BEARING; assert.ok(Object.values(b).every(v => v >= 40 && v <= 140)); assert.equal(new Set(Object.values(b)).size, 6);
-  assert.ok(['heat', 'rain', 'air'].every(k => b[k] < 90) && ['water', 'food', 'power'].every(k => b[k] > 90));
+  assert.equal(W.radar({ ...rough, aqiDay: undefined }, 32, T).found.find(b => b.kind === 'air').ahead, 0);
+});
+
+test('watch: gusts are judged on the lines of a wind advisory and a high wind warning', () => {
+  const at = g => W.summary({ days: [{ day: '2026-06-10', code: 3, hi: 30, feels: 33, rain: 0, gust: g }], aqi: null }, 32);
+  assert.deepEqual([at(73).wind.level, at(74).wind.level, at(92).wind.level, at(93).wind.level], ['ok', 'watch', 'watch', 'warn']);
+  assert.equal(at(80).level, 'watch'); assert.equal(at(100).level, 'warn');                              // and they count toward the worst of the days
+  assert.deepEqual([W.WIND_WATCH, W.WIND_WARN], [Math.round(46 * 1.609344), Math.round(58 * 1.609344)]);
 });

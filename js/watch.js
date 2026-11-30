@@ -16,6 +16,8 @@ export const AQI = [[50, 'Good', 'ok'], [100, 'Moderate', 'ok'], [150, 'Unhealth
 export const aqiOf = v => AQI.find(r => v <= r[0]);
 /** Degrees over the household's usual hot day that are worth watching, and worth a warning. The app's own lines. */
 export const HEAT_WATCH = 3, HEAT_WARN = 5;
+/** Gusts, in km/h, worth watching and worth a warning: the lines the United States weather service uses for a wind advisory (46 mph) and a high wind warning (58 mph). */
+export const WIND_WATCH = 74, WIND_WARN = 93;
 
 /**
  * now: { days: [{ day, code, hi, feels, rain, gust }], aqi }. hotC: the high of the household's usual hot day, when it is known.
@@ -31,7 +33,7 @@ export function summary(now, hotC) {
   const out = {
     heat: f ? { v: num(f.feels) ?? f.hi, day: f.day, air: air ? air.hi : null, over, level: over === null ? 'ok' : over >= HEAT_WARN ? 'warn' : over >= HEAT_WATCH ? 'watch' : 'ok' } : null,
     rain: r || sev ? { v: r ? r.rain : 0, day: (sev ? sev.d : r).day, word: sev ? sev.s[0] : '', level: sev ? sev.s[1] : 'ok' } : null,
-    wind: g ? { v: g.gust, day: g.day, level: 'ok' } : null,
+    wind: g ? { v: g.gust, day: g.day, level: g.gust >= WIND_WARN ? 'warn' : g.gust >= WIND_WATCH ? 'watch' : 'ok' } : null,
     air: aq ? { v: num(now.aqi), word: aq[1], level: aq[2] } : null,
   };
   out.level = ['heat', 'rain', 'wind', 'air'].reduce((b, k) => (out[k] && RANK[out[k].level] > RANK[b] ? out[k].level : b), 'ok');
@@ -39,46 +41,34 @@ export function summary(now, hotC) {
 }
 
 const DAY = 86400000, dayDiff = (a, b) => Math.round((Date.parse(a + 'T00:00:00Z') - Date.parse(b + 'T00:00:00Z')) / DAY);
-/** The rings of the radar: 0 is today (or a supply that lasts under a day), 1 tomorrow, 2 the day after. */
-export const RINGS = 3;
-/**
- * Where each thing sits on the radar: its bearing in degrees, clockwise from the right. What comes from outside is on the right
- * and the household's own supplies on the left, each in the order it has elsewhere on the screen.
- */
-export const BEARING = { heat: 80, rain: 62, air: 44, water: 136, food: 118, power: 100 };
 
 /**
- * What the radar on Home shows. today: 'YYYY-MM-DD'. stops: [{ id, days }], how long water, food and power last if everything stopped.
- * Returns { state, level, blips, top, span }:
+ * What the forecast shows from today on, for the command centre on Home. today: 'YYYY-MM-DD'.
+ * Returns { state, level, w, found, top, span }:
  *   state  'off' there is no reading · 'old' the reading no longer covers today · 'on'
  *   level  the worst of what the forecast shows from today on: ok, watch or warn. null unless the state is 'on': with no reading
- *          the radar must not say that nothing is coming.
- *   blips  [{ kind, own, level, ring }]: what comes from outside (heat, rain, air) at watch or warning, by the day it comes, and
- *          the household's own supplies (own: true) that last under 3 days, by the days they last. A supply is never part of level.
- *   top    the worst of what comes from outside, the soonest first, or null
+ *          the app must not say that nothing is coming.
+ *   w      the summary of the days still covered (heat, rain, wind, air), or null
+ *   found  [{ kind, level, ahead, day, word, over }]: what stands at watch or warning. ahead is the days until it: 0 is today.
+ *   top    the worst of those, the soonest first, or null
  *   span   how many days the reading still covers, today included
  */
-export function radar(now, hotC, today, stops) {
+export function radar(now, hotC, today) {
   const days = ((now && now.days) || []).filter(d => d && d.day && d.day >= today);
-  const state = !now ? 'off' : days.length ? 'on' : 'old', blips = [];
-  let level = null, top = null;
+  const state = !now ? 'off' : days.length ? 'on' : 'old', found = [];
+  let level = null, top = null, w = null;
   if (state === 'on') {
     // The air reading is the worst hour ahead. One kept from before its day was recorded is taken as the first day covered; one whose day has passed is dropped.
     const airDay = now.aqiDay ? (now.aqiDay >= today ? now.aqiDay : null) : days[0].day;
-    const w = summary({ ...now, days, aqi: airDay ? now.aqi : null }, hotC);
+    w = summary({ ...now, days, aqi: airDay ? now.aqi : null }, hotC);
     level = w.level;
-    for (const kind of ['heat', 'rain', 'air']) {
+    for (const kind of ['heat', 'rain', 'wind', 'air']) {
       const x = w[kind];
       if (!x || x.level === 'ok') continue;
       const day = kind === 'air' ? airDay : x.day;
-      blips.push({ kind, own: false, level: x.level, ring: Math.max(0, Math.min(RINGS - 1, dayDiff(day, today))), day, word: kind === 'heat' ? 'Heat' : x.word, over: kind === 'heat' ? x.over : null });
+      found.push({ kind, level: x.level, ahead: Math.max(0, dayDiff(day, today)), day, word: kind === 'heat' ? 'Heat' : kind === 'wind' ? 'Wind' : x.word, over: kind === 'heat' ? x.over : null, v: x.v });
     }
-    top = blips.slice().sort((a, b) => RANK[b.level] - RANK[a.level] || a.ring - b.ring)[0] || null;
+    top = found.slice().sort((a, b) => RANK[b.level] - RANK[a.level] || a.ahead - b.ahead)[0] || null;
   }
-  for (const s of stops || []) {
-    const d = num(s && s.days);
-    if (d === null || d >= RINGS || BEARING[s.id] === undefined) continue;
-    blips.push({ kind: s.id, own: true, level: d < 1 ? 'warn' : 'watch', ring: Math.max(0, Math.floor(d)), days: d });
-  }
-  return { state, level, blips, top, span: days.length };
+  return { state, level, w, found, top, span: days.length };
 }

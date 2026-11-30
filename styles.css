@@ -829,25 +829,35 @@ details.fig > summary { display: flex; align-items: center; gap: 12px; padding: 
 .pd-ico.wash { background: var(--surface); border: 1px solid var(--line); color: var(--muted); }
 .fillrows label.pdev { cursor: pointer; } .fillrows input { flex: none; width: 22px; height: 22px; accent-color: var(--accent); }
 
-/* 1.41: the radar shows what it finds */
+/* 1.41, 1.42: the command centre. Every watched system has a light on the dial, and the scan ends in a pulse for the forecast. */
 .radar.rs-off .sweep .wedge { fill: var(--muted); } .radar.rs-off .sweep line { stroke: var(--muted); stroke-opacity: .4; }
 .radar .ping { fill: none; stroke: none; stroke-width: 1.5; vector-effect: non-scaling-stroke; transform-origin: 150px 128px; opacity: 0; animation: ping 7s linear infinite; }
 .radar.rs-ok .ping { stroke: var(--ok); } .radar.rs-watch .ping { stroke: var(--warn); } .radar.rs-warn .ping { stroke: var(--bad); stroke-width: 2; }
-.blip { color: var(--warn); } .blip.lv-warn { color: var(--bad); }
-.radar .blip circle, .radar .blip rect { fill: currentColor; stroke: none; animation: blip 7s linear infinite; animation-delay: var(--d); }
-.radar .blip .halo { fill: none; stroke: currentColor; stroke-width: 1; vector-effect: non-scaling-stroke; opacity: 0; animation-name: halo; }
-.radar .blip .lock { fill: none; stroke: currentColor; stroke-width: .8; stroke-opacity: .8; animation: none; }
+.sys { color: var(--muted); cursor: pointer; } .sys.lv-ok { color: var(--ok); } .sys.lv-watch { color: var(--warn); } .sys.lv-warn { color: var(--bad); }
+.radar .sys .hit { fill: transparent; stroke: none; pointer-events: all; }
+.radar .sys .ico { overflow: visible; animation: light 7s linear infinite; animation-delay: var(--d); }
+.radar .sys .ico path, .radar .sys .ico circle, .radar .sys .ico rect { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.radar .sys.lv-off .ico { animation: none; opacity: .45; }
+.radar .sys .halo { fill: none; stroke: currentColor; stroke-width: 1; vector-effect: non-scaling-stroke; opacity: 0; animation: halo 7s linear infinite; animation-delay: var(--d); }
+.radar .sys.lv-off .halo { animation: none; }
+.radar .sys .lock { fill: none; stroke: currentColor; stroke-width: .8; stroke-opacity: .85; }
 @keyframes ping { 0% { transform: scale(.08); opacity: 0; } 3% { opacity: .9; } 24% { transform: scale(1); opacity: 0; } 100% { transform: scale(1); opacity: 0; } }
-@keyframes blip { 0%, 5% { opacity: 1; } 32%, 100% { opacity: .55; } }
-@keyframes halo { 0% { transform: scale(1); opacity: .9; } 16% { transform: scale(3.6); opacity: 0; } 100% { transform: scale(3.6); opacity: 0; } }
-.lvl-scan { display: flex; align-items: center; justify-content: center; gap: 7px; margin-top: 6px; font: 500 9.5px var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
-.lvl-scan i { width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid var(--muted); flex: none; }
-.lvl-scan.sc-ok i { background: var(--ok); border-color: var(--ok); } .lvl-scan.sc-watch { color: var(--warn); } .lvl-scan.sc-watch i { background: var(--warn); border-color: var(--warn); } .lvl-scan.sc-warn { color: var(--bad); } .lvl-scan.sc-warn i { background: var(--bad); border-color: var(--bad); }
-body.tac .lvl-scan { display: none; }
-.rlegend { list-style: none; margin: 8px 0; padding: 0; display: flex; flex-direction: column; gap: 8px; } .rlegend li { display: grid; grid-template-columns: 18px 1fr; gap: 10px; align-items: start; font-size: 14px; line-height: 1.4; }
-.rlegend i { justify-self: center; margin-top: 5px; } .rl-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); } .rl-sq { width: 8px; height: 8px; border-radius: 2px; background: var(--bad); }
-.rl-ring { width: 12px; height: 12px; border-radius: 50%; border: 1px dashed var(--muted); } .rl-ping { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--ok); }
+@keyframes light { 0%, 5% { opacity: 1; } 34%, 100% { opacity: .62; } }
+@keyframes halo { 0% { transform: scale(1); opacity: .85; } 15% { transform: scale(2); opacity: 0; } 100% { transform: scale(2); opacity: 0; } }
+.lvl-scan { display: flex; flex-direction: column; align-items: center; gap: 5px; width: 100%; margin: -8px 0 0; padding: 4px 0 6px; border: 0; background: none; color: var(--muted); }
+.sc-line { display: flex; align-items: center; justify-content: center; gap: 7px; font: 500 9.5px var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
+.sc-line i { width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid var(--muted); flex: none; }
+.sc-line.sc-ok i { background: var(--ok); border-color: var(--ok); } .sc-line.sc-watch { color: var(--warn); } .sc-line.sc-watch i { background: var(--warn); border-color: var(--warn); } .sc-line.sc-warn { color: var(--bad); } .sc-line.sc-warn i { background: var(--bad); border-color: var(--bad); }
+body.tac .lvl-scan { align-items: flex-start; margin-top: 0; }
+.led { flex: none; width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--muted); } .led.lv-ok { background: var(--ok); border-color: var(--ok); } .led.lv-watch { background: var(--warn); border-color: var(--warn); } .led.lv-warn { background: var(--bad); border-color: var(--bad); }
+.pd-ico.lv-ok { background: var(--ok-soft); color: var(--ok); } .pd-ico.lv-watch { background: var(--warn-soft); color: var(--warn); } .pd-ico.lv-warn { background: var(--bad-soft); color: var(--bad); } .pd-ico.lv-off { background: var(--surface); border: 1px solid var(--line); color: var(--muted); }
+.mon label.pdev { cursor: pointer; } .mon label.pdev input { flex: none; width: 22px; height: 22px; accent-color: var(--accent); } .mon span.pdev { border-style: dashed; }
+.mon-top { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.sc-out { align-items: center; justify-content: space-between; } .sc-out span { display: flex; align-items: center; gap: 7px; font: 500 12px var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+.sc-out.lv-ok { background: var(--ok-soft); } .sc-out.lv-ok b { color: var(--ok); } .sc-out.lv-watch { background: var(--warn-soft); } .sc-out.lv-watch b { color: var(--warn); } .sc-out.lv-warn { background: var(--bad-soft); } .sc-out.lv-warn b { color: var(--bad); } .sc-out.lv-off { background: var(--surface); border: 1px solid var(--line); } .sc-out.lv-off b { color: var(--muted); }
+.sc-say { margin: 0; font-size: 16px; line-height: 1.45; } .sysc .note { margin: 0; }
 @media (prefers-reduced-motion: reduce) {
   .radar .ping { animation: none; transform: none; opacity: .4; }
-  .radar .blip circle, .radar .blip rect { animation: none; opacity: 1; } .radar .blip .halo { opacity: 0; }
+  .radar .sys .ico { animation: none; opacity: 1; } .radar .sys.lv-off .ico { opacity: .45; } .radar .sys .halo { animation: none; opacity: 0; }
 }
+.lvl-n, .lvl-rank { pointer-events: none; }
