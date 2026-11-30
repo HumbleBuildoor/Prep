@@ -14,7 +14,7 @@ import * as JN from './journey.js';
 import * as LVL from './levels.js';
 import * as GEAR from './gear.js';
 
-const APP_VERSION = '1.31.0';
+const APP_VERSION = '1.31.1';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -577,7 +577,7 @@ function supplyBoard(area) {
   const unit = area === 'water' ? 'L' : area === 'food' ? 'kcal' : 'Wh', said = area === 'water' ? 'litres of drinking water' : area === 'food' ? 'kcal of food' : 'Wh of stored power';
   const mine = loc ? all.filter(it => it.location === loc) : all, t = C.totals(mine), n = amt(mine), fmt = v => (area === 'water' ? n1(v) : n0(v));
   const by = s.locations.map(l => ({ l, n: all.filter(it => it.location === l).length, a: amt(all.filter(it => it.location === l)) })).filter(x => x.n);
-  const d = (stopDays().find(x => x.id === area) || {}).days, days = d === null || d === undefined ? '–' : d >= 30 ? '30+' : fmtDays(d);
+  const d = (stopDays().find(x => x.id === area) || {}).days, days = readDays(d);
   const lights = mine.filter(it => it.area === 'power' && it.type === 'light').length;
   const side = area === 'water' ? [['Washing', n1(t.wash), 'L'], ['Can treat', n0(t.treat), 'L']] : area === 'food' ? [['Protein', n0(t.protein), 'g'], ['Packs', String(mine.length), '']] : [['Burn time', n0(t.fuel), 'min'], ['Lights', String(lights), '']];
   const sum = by.reduce((x, y) => x + y.a, 0);
@@ -586,6 +586,7 @@ function supplyBoard(area) {
       <div class="gh-m">${loc ? '' : `<div class="gm"><span class="mono">Lasts</span><span class="bar"><i style="width:${d ? Math.round(Math.min(1, d / 14) * 100) : 0}%"></i></span><b>${days} d</b></div>`}
         ${side.map(x => `<div class="gm"><span class="mono">${x[0]}</span><span></span><b>${x[1]}${x[2] ? ' ' + x[2] : ''}</b></div>`).join('')}</div></div>
     ${by.length > 1 && sum > 0 ? `<span class="locbar" aria-hidden="true">${by.filter(x => x.a > 0).map((x, i) => `<i class="lb${i % 4}${loc && loc !== x.l ? ' dim' : ''}" style="flex:${x.a}"></i>`).join('')}</span>` : ''}
+    ${area === 'power' ? '<p class="note sbnote">The days are for phones and one light. A fridge, a fan or other appliances are not counted yet.</p>' : ''}
     ${by.length ? `<div class="chiprow" role="group" aria-label="Where it is kept"><button class="chip" data-act="sloc" data-v="" aria-pressed="${!loc}">All<b>${all.length}</b></button>${by.map(x => `<button class="chip" data-act="sloc" data-v="${esc(x.l)}" aria-pressed="${loc === x.l}">${esc(x.l)}<b>${x.n}</b></button>`).join('')}</div>` : ''}`;
 }
 
@@ -2356,9 +2357,12 @@ const thingsNow = () => LVL.things(levelChecks(), thingList());
 
 /** How long water, food and power would last at home if taps, power and shops all stopped today, at the Bare minimum. */
 function stopDays() {
-  const r = C.evaluate({ id: 'all-off', name: '', place: 'home', grid: false, tap: false, shops: false, days: 30, ration: 'household' }, live(), { ...S.settings, posture: 'bare' }, today(), typeLabel);
-  return [['water', 'Water'], ['food', 'Food'], ['power', 'Power']].map(([id, label]) => { const n = r.needs.find(x => x.id === id); return { id, label, days: !n || !n.logged ? null : Math.min(30, C.cover(n, 30)) }; });
+  const r = C.evaluate({ id: 'all-off', name: '', place: 'home', grid: false, tap: false, shops: false, days: READ_MAX, ration: 'household' }, live(), { ...S.settings, posture: 'bare' }, today(), typeLabel);
+  return [['water', 'Water'], ['food', 'Food'], ['power', 'Power']].map(([id, label]) => { const n = r.needs.find(x => x.id === id); return { id, label, days: !n || !n.logged ? null : Math.min(READ_MAX, C.cover(n, READ_MAX)) }; });
 }
+/** The readouts count as far as a year, the longest length on the ladder. A number that stopped at 30 hid every change above it. */
+const READ_MAX = 365;
+const readDays = d => (d === null || d === undefined ? '–' : d >= READ_MAX ? READ_MAX + '+' : fmtDays(d));
 
 /** The gauge: a 270 degree dial with a tick every 2.5 points, on a radar that sweeps while the look is Prep season. */
 function gauge(score) {
@@ -2413,7 +2417,7 @@ function levelCard() {
       <span class="lvl-n">${CHEVRONS(rank.n)}<b>${esc(rank.name)}</b><small>Rank ${rank.tag}</small></span>
       <span class="lvl-rank"><span class="mono">${R.nxt ? `<b>${R.pct}%</b> to ${esc(R.nxt.name)}` : 'Top rank'}</span></span></span></button>`;
   h += `<div class="reads-top mono">If everything stopped today<span>Bare minimum</span></div><div class="reads">${stopDays().map((r, i) => { const d = r.days, cls = d === null ? 'none' : d < 1 ? 'bad' : d < 3 ? 'low' : 'ok';
-      return `<div class="read r-${cls}"><span class="mono">${areaIcon(r.id)}${r.label}</span><span class="read-n"><b>${d === null ? '–' : d >= 30 ? '30+' : fmtDays(d)}</b><small>${d === null ? 'not logged' : 'days'}</small></span><span class="bar"><i style="width:${d === null ? 0 : Math.round(Math.min(1, d / 14) * 100)}%;animation-delay:${0.4 + i * 0.15}s"></i></span></div>`; }).join('')}</div>`;
+      return `<button class="read r-${cls}" type="button" data-act="board" data-v="${r.id}" aria-label="${r.label}: ${d === null ? 'not logged' : `${readDays(d)} days`}. Open the ${r.label.toLowerCase()} board."><span class="mono">${areaIcon(r.id)}${r.label}</span><span class="read-n"><b>${readDays(d)}</b><small>${d === null ? 'not logged' : 'days'}</small></span><span class="bar"><i style="width:${d === null ? 0 : Math.round(Math.min(1, d / 14) * 100)}%;animation-delay:${0.4 + i * 0.15}s"></i></span></button>`; }).join('')}</div>`;
   // The interview comes before the jobs: what is left to answer shows whatever the rank, because answering needs nothing bought.
   // A screen added to the first run after a household finished it is asked here too: it never takes a rank away, and it is never left unasked.
   const js = journeyState(), added = js.finished ? js.steps.filter(st => !screenKnown(st, journeyCtx())) : [], cl = js.finished && !added.length ? chaptersLeft()[0] : null;
@@ -3226,6 +3230,7 @@ document.addEventListener('click', async e => {
     case 'places': openPlaces(); break;
     case 'gloc': S.f.gloc = b.dataset.v; render(); break;
     case 'sloc': S.f.loc = b.dataset.v; render(); break;
+    case 'board': Object.assign(S.f, { area: b.dataset.v, loc: '', q: '', st: '' }); if (S.view === 'supplies') { render(); main.scrollTop = 0; } else location.hash = '#supplies'; break;
     case 'gearstep': openJourney('g-' + b.dataset.v, { chapter: 45 }); break;
     case 'chapter': openJourney(undefined, { chapter: Number(b.dataset.v) }); break;
     case 'mission': openMission(b.dataset.k); break;

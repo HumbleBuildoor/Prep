@@ -707,3 +707,4 @@ details.why { border-top: 1px solid var(--line); padding-top: 10px; } details.wh
 .backlink { display: inline-block; padding: 4px 0 2px; color: var(--muted); text-decoration: none; }
 .mtag { margin-left: 8px; color: var(--accent); font-size: 10px; white-space: nowrap; }
 .sboard .gm { grid-template-columns: 82px 1fr auto; } .sboard .gh-n b { font-size: 44px; }
+button.read { background: none; border: 0; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; } .sbnote { margin: 0; }
