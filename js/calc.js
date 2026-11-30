@@ -120,12 +120,43 @@ export function powerFloor(s) {
 }
 
 /**
- * Wh a day. At home it is the household's own figure when it has given one (useWh): what it intends to run in a cut, whatever
- * the posture. Without one, and always away from home, it is the essentials: nobody carries a fridge in a bag.
+ * Wh a day. At home: the essentials and the devices the household has listed, as far as its posture keeps them on. With no
+ * devices listed, its own single figure when it has given one (useWh), whatever the posture. Without either, and always away
+ * from home, the essentials: nobody carries a fridge in a bag.
  */
 export function powerFor(s, away) {
+  if (away) return powerFloor(s);
+  const dev = devicesWh(s);
+  if (dev !== null) return powerFloor(s) + dev;
   const own = num(s.useWh);
-  return !away && own !== null && own > 0 ? own : powerFloor(s);
+  return own !== null && own > 0 ? own : powerFloor(s);
+}
+
+/** How far a household can cut back, least to most comfortable. A device is kept on from its own level upward. */
+export const KEEP = ['bare', 'basic', 'comfort'];
+/** The share of a power station's energy that reaches a device on its mains socket: the rest is lost making mains power. */
+export const AC_EFF = 0.85;
+
+/**
+ * Wh a day one listed device takes from stored power. d: { w, h, duty?, wh?, n?, usb? }. wh, when given, is its Wh a day outright
+ * (a fridge's label, say). duty is the share of the time a motor that cycles is running. A device on a mains socket costs more
+ * than it uses, because the power station has to make mains power; one on USB or DC is counted as it is.
+ */
+export function deviceWh(d) {
+  if (!d) return 0;
+  const own = num(d.wh), raw = own !== null ? own : (num(d.w) || 0) * (num(d.h) || 0) * (num(d.duty) ?? 1);
+  return Math.max(0, raw) * Math.max(1, Math.round(num(d.n) || 1)) / (d.usb ? 1 : AC_EFF);
+}
+
+/**
+ * Wh a day for the devices the household would keep running at a posture (its own, unless one is given), on top of the
+ * essentials. null when it has listed no devices.
+ */
+export function devicesWh(s, posture) {
+  const list = s && Array.isArray(s.devices) ? s.devices : [];
+  if (!list.length) return null;
+  const at = KEEP.indexOf(posture || W.postureOf(s));
+  return list.reduce((x, d) => x + (Math.max(0, KEEP.indexOf(d.keep)) <= at ? deviceWh(d) : 0), 0);
 }
 
 /** kcal per adult a day. Bare minimum eats the survival ration; Basic and Comfortable eat the standard one. */

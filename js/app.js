@@ -14,8 +14,9 @@ import * as JN from './journey.js';
 import * as LVL from './levels.js';
 import * as GEAR from './gear.js';
 import * as NEED from './needs.js';
+import * as DEV from './devices.js';
 
-const APP_VERSION = '1.33.1';
+const APP_VERSION = '1.34.0';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -144,7 +145,16 @@ function applyFit(force) {
   }
   s.fit = Object.keys(figs).length ? { v: NEED.FIT_V, figs } : null;
 }
-async function saveSettings() { applyFit(); await DB.put('meta', S.settings, 'settings'); await stampMeta('settings'); }
+/**
+ * While the household lists the devices it would run in a cut, they are what its power days are worked out with. The single
+ * figure older versions read (useWh) is kept equal to their total at the household's posture, so every device agrees.
+ */
+function applyUse() {
+  const s = S.settings;
+  if (Array.isArray(s.devices) && s.devices.length) { s.useWh = Math.round(C.powerFor(s, false)); s.useFrom = 'devices'; }
+  else if (s.useFrom === 'devices') { s.useWh = null; s.useFrom = null; }
+}
+async function saveSettings() { applyFit(); applyUse(); await DB.put('meta', S.settings, 'settings'); await stampMeta('settings'); }
 async function saveScenarios() { await DB.put('meta', S.scenarios, 'scenarios'); await stampMeta('scenarios'); }
 async function saveLive() { await DB.put('meta', S.live, 'live'); await stampMeta('live'); }
 // Settings and scenarios carry the time they last changed, so the newest version wins when devices sync.
@@ -590,7 +600,9 @@ function viewGear() {
  * it is kept. A tap on a place shows only what is there. The days are for the whole home, so they show only with every place in view.
  */
 /** The household's own figure for the power it uses at home in a cut, in Wh a day, or 0 when it has not given one. */
-const ownUse = () => { const n = C.num(S.settings.useWh); return n !== null && n > 0 ? n : 0; };
+const ownUse = () => { const n = C.num(S.settings.useWh); return S.settings.useFrom !== 'devices' && !devsOf().length && n !== null && n > 0 ? n : 0; };
+/** The devices the household has listed to run in a cut. */
+const devsOf = () => (Array.isArray(S.settings.devices) ? S.settings.devices : []);
 
 /** Sets the daily power figure: one number, with a small sum beside it for anyone who knows watts and hours. */
 // ---------- fit to you ----------
@@ -738,34 +750,120 @@ function openFit() {
   });
 }
 
+// ---------- power you use in a cut ----------
+/** Days of stored power at home with everything off, at one posture. null when no stored power is logged. */
+const powerDays = posture => { const d = (stopDays({ posture }).find(x => x.id === 'power') || {}).days; return d === null || d === undefined ? null : d; };
+const KEEP_NOTE = { bare: 'On whatever happens. It counts toward your rank.', basic: 'Off at Bare minimum.', comfort: 'On only when Comfortable.' };
+/** What a listed device is set to, in a few words: 58 W × 8 h, or the Wh a day it was given outright. */
+const devSpec = d => (C.num(d.wh) !== null ? `${n0(d.wh)} Wh a day` : `${n0(d.w)} W × ${n1(d.h)} h${C.num(d.duty) !== null ? ` × ${Math.round(d.duty * 100)}%` : ''}`) + (d.usb ? ' · USB or DC' : '');
+
+/**
+ * The devices the household would run in a cut. The picture first: how many days its stored power lasts at each level of
+ * cutting back. Then what runs, and tiles to add from. With no devices listed, one figure can be typed instead.
+ */
 function openPowerUse() {
-  const s = S.settings, floor = C.powerFloor({ ...s, posture: 'bare' });
+  const s = S.settings;
+  let edit = null;      // the device being added or changed; null while the list is shown
   openDlg(() => {
-    dlg.innerHTML = `<div class="dlg puse"><div class="dlg-head"><h2>Power you use in a cut</h2><button class="btn small" type="button" data-x="close">Close</button></div>
-      <label class="f big">Wh a day<input id="pu-wh" type="number" inputmode="decimal" min="0" step="1" placeholder="${n0(floor)}" value="${esc(ownUse() || '')}" aria-describedby="pu-err"></label>
-      <p class="err" id="pu-err" hidden></p>
-      <span class="mono">Work it out</span>
-      <div class="pucalc"><label class="f">Watts<input id="pu-w" type="number" inputmode="decimal" min="0" step="1" placeholder="60"></label><span aria-hidden="true">×</span><label class="f">Hours a day<input id="pu-h" type="number" inputmode="decimal" min="0" max="24" step="0.5" placeholder="8"></label><button class="btn" type="button" data-x="sum">Add</button></div>
-      <p class="note">Watts are on the device’s label, and a power station shows the watts it is putting out. Add each thing you would run. Left blank, the app counts phones and one light: ${n0(floor)} Wh a day.</p>
-      <div class="dlg-foot">${ownUse() ? '<button class="btn small" type="button" data-x="clear">Clear</button>' : ''}<button class="btn primary grow" type="button" data-x="save">Save</button></div></div>`;
-    const el = id => $('#' + id, dlg), err = m => { const e = el('pu-err'); e.textContent = m || ''; e.hidden = !m; };
-    const put = async v => { s.useWh = v; if (await guard(saveSettings)) { dlg.close(); refresh(); toast(v ? `Daily use set to ${n0(v)} Wh.` : 'Back to phones and one light.'); } };
-    dlg.oninput = () => err('');
+    const el = id => $('#' + id, dlg), err = (id, m) => { const e = el(id); if (e) { e.textContent = m || ''; e.hidden = !m; } };
+    // The rank counts the devices kept on at Bare minimum, so saving one can move it. Say so.
+    const rankNow = () => LVL.assess(levelChecks()).passed;
+    const store = async (msg, before) => {
+      const ok = await guard(saveSettings);
+      if (!ok) return false;
+      const after = rankNow();
+      refresh(); toast(msg + (after < before ? ` It counts toward your rank: now ${LVL.rankOf(after).name}.` : after > before ? ` Your rank is now ${LVL.rankOf(after).name}.` : ''));
+      return true;
+    };
+    const list = () => {
+      const devs = devsOf(), own = ownUse(), pos = WT.postureOf(s), at = C.KEEP.indexOf(pos);
+      const rows = DEV.KEEPS.map(([id, name]) => ({ id, name, wh: C.powerFor({ ...s, posture: id }, false), days: powerDays(id) }));
+      const top = Math.max(0.0001, ...rows.map(r => r.days || 0)), logged = rows.some(r => r.days !== null);
+      dlg.innerHTML = `<div class="dlg puse"><div class="dlg-head"><h2>Power you use in a cut</h2><button class="btn small" type="button" data-x="close">Close</button></div>
+        <span class="mono">Days your stored power lasts</span>
+        <div class="pladder" role="img" aria-label="${rows.map(r => `${r.name}: ${r.days === null ? 'no stored power logged' : readDays(r.days) + ' days'} at ${n0(r.wh)} Wh a day`).join('. ')}. Your household is set to ${rows[Math.max(0, at)].name}.">
+          ${rows.map(r => `<div class="pl-row${r.id === pos ? ' now' : ''}"><span class="mono">${r.name}</span><span class="bar"><i style="width:${r.days === null ? 0 : Math.max(2, Math.round(r.days / top * 100))}%"></i></span><b>${readDays(r.days)} d</b><small>${n0(r.wh)} Wh</small></div>`).join('')}</div>
+        ${logged ? '' : '<p class="note">Log a power bank or a power station to see days.</p>'}
+        <span class="mono">What runs</span>
+        <ul class="pdevs"><li class="pdev fixed"><span class="pd-ico">${svg(AREA_ICON.power)}</span><span class="pd-main"><b>Phones and one light</b><small>always on</small></span><b class="pd-wh">${n0(C.powerFloor(s))} Wh</b></li>
+          ${devs.map(d => { const off = Math.max(0, C.KEEP.indexOf(d.keep)) > at, n = Math.max(1, Math.round(C.num(d.n) || 1)), keep = (DEV.KEEPS.find(k => k[0] === d.keep) || DEV.KEEPS[1])[1];
+            return `<li><button class="pdev${off ? ' off' : ''}" type="button" data-dev="${esc(d.id)}" aria-label="${esc(d.name)}${n > 1 ? `, ${n} of them` : ''}: ${n0(C.deviceWh(d))} Wh a day, kept on at ${keep}${off ? ', so off now' : ''}. Change it."><span class="pd-ico">${svg(DEV.kindOf(d.kind).icon)}</span>
+              <span class="pd-main"><b>${esc(d.name)}${n > 1 ? ` × ${n}` : ''}</b><small>${esc(devSpec(d))} · ${keep}${d.est ? ' · typical' : ''}</small></span><b class="pd-wh">${n0(C.deviceWh(d))} Wh</b><i aria-hidden="true">›</i></button></li>`; }).join('')}</ul>
+        <span class="mono">Add a device</span>
+        <div class="ptiles">${DEV.KINDS.map(k => `<button class="ptile" type="button" data-add="${k.id}">${svg(k.icon)}<b>${esc(k.name)}</b></button>`).join('')}</div>
+        ${devs.length ? '' : `<span class="mono">Or type one figure</span>
+          <div class="pownrow"><label class="f">Wh a day, for everything<input id="pu-wh" type="number" inputmode="decimal" min="0" step="1" placeholder="${n0(C.powerFloor({ ...s, posture: 'bare' }))}" value="${esc(own || '')}" aria-describedby="pu-err"></label>
+            ${own ? '<button class="btn small" type="button" data-x="clear">Clear</button>' : ''}<button class="btn" type="button" data-x="save">Save</button></div>
+          <p class="err" id="pu-err" hidden></p>`}
+        <div class="dlg-foot"><button class="btn primary grow" type="button" data-x="close">Done</button></div></div>`;
+    };
+    const out = () => {
+      const o = el('pd-out');
+      if (o && edit) o.innerHTML = `<b>${n0(C.deviceWh(edit))} Wh</b><span>a day from your stored power${edit.usb ? '' : ', with the 15% a wall plug loses'}</span>`;
+    };
+    const editor = () => {
+      const d = edit, k = DEV.kindOf(d.kind), isNew = !devsOf().some(x => x.id === d.id), kwh = C.num(d.wh) !== null ? Math.round(d.wh * 365 / 100) / 10 : '';
+      dlg.innerHTML = `<div class="dlg puse pedit"><div class="dlg-head"><span class="thg-h"><span class="th-ico">${svg(k.icon)}</span><h2>${esc(isNew ? k.name : d.name)}</h2></span><button class="btn small" type="button" data-x="back">Back</button></div>
+        <div class="pd-out" id="pd-out" role="status"></div>
+        <label class="f">Name<input id="pd-name" type="text" maxlength="40" value="${esc(d.name)}"></label>
+        <div class="grid2"><label class="f">Watts<input id="pd-w" type="number" inputmode="decimal" min="0" step="1" value="${esc(val(d.w))}"></label>
+          <label class="f">Hours a day<input id="pd-h" type="number" inputmode="decimal" min="0" max="24" step="0.5" value="${esc(val(d.h))}"></label></div>
+        ${k.kwh ? `<label class="f">Or kWh a year, from its energy label<input id="pd-kwh" type="number" inputmode="decimal" min="0" step="1" value="${esc(kwh)}"></label>` : ''}
+        <label class="f">How many<input id="pd-n" type="number" inputmode="numeric" min="1" max="20" step="1" value="${esc(Math.max(1, Math.round(C.num(d.n) || 1)))}"></label>
+        <span class="mono">Keep it on at</span>
+        <div class="seg keepseg" role="group" aria-label="Keep it on at">${DEV.KEEPS.map(([id, name]) => `<button type="button" data-keep="${id}" aria-pressed="${d.keep === id}">${name}</button>`).join('')}</div>
+        <p class="note">${KEEP_NOTE[d.keep] || ''}</p>
+        <span class="mono">It runs from</span>
+        <div class="seg" role="group" aria-label="It runs from"><button type="button" data-usb="0" aria-pressed="${!d.usb}">Wall plug</button><button type="button" data-usb="1" aria-pressed="${!!d.usb}">USB or DC</button></div>
+        <p class="note">${esc(k.note)}${d.est ? ' Correct it from the label, or from the watts your power station shows while it runs.' : ''}</p>
+        <p class="err" id="pd-err" hidden></p>
+        <div class="dlg-foot">${isNew ? '' : '<button class="btn small danger" type="button" data-x="remove">Remove</button>'}<button class="btn primary grow" type="button" data-x="keep">Save</button></div></div>`;
+      out();
+    };
+    const paint = () => (edit ? editor() : list());
+    paint();
+    dlg.oninput = e => {
+      const id = e.target.id, n = C.num(e.target.value);
+      if (id === 'pu-wh') return err('pu-err', '');
+      if (!edit) return;
+      if (id === 'pd-name') edit.name = e.target.value;
+      else if (id === 'pd-w') { edit.w = n; delete edit.wh; if (el('pd-kwh')) el('pd-kwh').value = ''; }
+      else if (id === 'pd-h') edit.h = n;
+      else if (id === 'pd-n') edit.n = n;
+      else if (id === 'pd-kwh') { if (n !== null && n > 0) edit.wh = Math.round(n * 1000 / 365); else delete edit.wh; }
+      else return;
+      err('pd-err', ''); out();
+    };
     dlg.onclick = async e => {
-      const x = (e.target.closest('[data-x]') || {}).dataset;
+      const b = e.target.closest('button'), x = b && b.dataset;
       if (!x) return;
       if (x.x === 'close') return dlg.close();
-      if (x.x === 'sum') {
-        const w = C.num(el('pu-w').value), h = C.num(el('pu-h').value);
-        if (w === null || w <= 0 || h === null || h <= 0 || h > 24) return err('Type the watts, and the hours a day from 0 to 24.');
-        el('pu-wh').value = String(Math.round((C.num(el('pu-wh').value) || 0) + w * h)); el('pu-w').value = ''; el('pu-h').value = ''; err(''); el('pu-w').focus();
+      if (x.x === 'back') { edit = null; return paint(); }
+      if (x.add) { const k = DEV.kindOf(x.add); edit = { id: uid(), kind: k.id, name: k.id === 'other' ? '' : k.name, w: k.w, h: k.h, n: 1, keep: k.keep, usb: false, est: k.w !== null, ...(k.duty ? { duty: k.duty } : {}) }; return paint(); }
+      if (x.dev) { const d = devsOf().find(d => d.id === x.dev); if (d) { edit = { ...d }; paint(); } return; }
+      if (x.keep && edit) { edit.keep = x.keep; return paint(); }
+      if (x.usb !== undefined && edit) { edit.usb = x.usb === '1'; return paint(); }
+      if (x.x === 'remove' && edit) { const name = edit.name, before = rankNow(); s.devices = devsOf().filter(d => d.id !== edit.id); edit = null; if (await store(`${name} removed.`, before)) paint(); return; }
+      if (x.x === 'keep' && edit) {
+        const d = edit, k = DEV.kindOf(d.kind), name = String(d.name || '').trim(), w = C.num(d.w), h = C.num(d.h), wh = C.num(d.wh), n = Math.round(C.num(d.n) || 0);
+        if (!name) return err('pd-err', 'Give it a name.');
+        if (wh === null && (w === null || w <= 0 || h === null || h <= 0 || h > 24)) return err('pd-err', 'Type its watts, and the hours a day from 0 to 24.');
+        if (n < 1 || n > 20) return err('pd-err', 'How many: from 1 to 20.');
+        const had = ownUse(), first = !devsOf().length, before = rankNow();
+        const rec = { id: d.id, kind: k.id, name: name.slice(0, 40), w, h, n, keep: C.KEEP.includes(d.keep) ? d.keep : 'basic', usb: !!d.usb, est: k.w !== null && w === k.w && wh === null,
+          ...(wh !== null ? { wh } : {}), ...(C.num(d.duty) !== null && wh === null ? { duty: C.num(d.duty) } : {}) };
+        s.devices = devsOf().some(x => x.id === rec.id) ? devsOf().map(x => (x.id === rec.id ? rec : x)) : devsOf().concat(rec);
+        edit = null;
+        if (await store(first && had ? `${rec.name} saved. Your devices now take the place of the single figure.` : `${rec.name} saved.`, before)) paint();
         return;
       }
+      // One figure for everything, for a household that lists no devices.
+      const put = async v => { s.useWh = v; s.useFrom = null; if (await guard(saveSettings)) { dlg.close(); refresh(); toast(v ? `Daily use set to ${n0(v)} Wh.` : 'Back to phones and one light.'); } };
       if (x.x === 'clear') return put(null);
       if (x.x === 'save') {
         const raw = el('pu-wh').value.trim(), n = C.num(raw);
         if (raw === '') return put(null);
-        if (n === null || n <= 0) return err('Type a number above 0, or leave it blank for phones and one light.');
+        if (n === null || n <= 0) return err('pu-err', 'Type a number above 0, or leave it blank for phones and one light.');
         return put(Math.round(n));
       }
     };
@@ -787,9 +885,14 @@ function supplyBoard(area) {
       <div class="gh-m">${loc ? '' : `<div class="gm"><span class="mono">Lasts</span><span class="bar"><i style="width:${d ? Math.round(Math.min(1, d / 14) * 100) : 0}%"></i></span><b>${days} d</b></div>`}
         ${side.map(x => `<div class="gm"><span class="mono">${x[0]}</span><span></span><b>${x[1]}${x[2] ? ' ' + x[2] : ''}</b></div>`).join('')}</div></div>
     ${by.length > 1 && sum > 0 ? `<span class="locbar" aria-hidden="true">${by.filter(x => x.a > 0).map((x, i) => `<i class="lb${i % 4}${loc && loc !== x.l ? ' dim' : ''}" style="flex:${x.a}"></i>`).join('')}</span>` : ''}
-    ${area === 'power' ? (() => { const own = ownUse(), floor = C.powerFloor({ ...s, posture: 'bare' }), fd = (stopDays({ useWh: null }).find(x => x.id === 'power') || {}).days;
-      return `<button class="usebtn" type="button" data-act="poweruse" aria-label="Daily use: ${n0(own || floor)} Wh a day, ${own ? 'your own figure' : 'phones and one light'}. Change it."><span class="mono">Daily use</span><b>${n0(own || floor)} Wh</b><small>${own ? 'yours' : 'phones and one light'}</small><i aria-hidden="true">›</i></button>
-        <p class="note sbnote">${own ? `Phones and one light alone${fd === null || fd === undefined ? ' are not covered yet' : ` would last ${readDays(fd)} days`}.` : 'Set what you intend to run in a cut, and the days follow it.'}</p>`; })() : ''}
+    ${area === 'power' ? (() => {
+      const own = ownUse(), devs = devsOf(), bare = { ...s, posture: 'bare' }, use = C.powerFor(bare, false), kept = devs.filter(d => d.keep === 'bare').length;
+      const dOf = over => { const d = (stopDays(over).find(x => x.id === 'power') || {}).days; return d === null || d === undefined ? null : d; }, fd = own ? dOf({ useWh: null }) : null;
+      const what = devs.length ? `phones, one light and ${kept ? `${kept} of your ${plural(devs.length, 'device')}` : `none of your ${plural(devs.length, 'device')}`}, at Bare minimum` : own ? 'your own figure' : 'phones and one light';
+      const note = devs.length ? [['Basic', 'basic'], ['Comfortable', 'comfort']].map(([name, p]) => { const d = dOf({ posture: p }); return `${name}: ${d === null ? 'not covered yet' : readDays(d) + ' d'}`; }).join(' · ') + '.'
+        : own ? `Phones and one light alone${fd === null ? ' are not covered yet' : ` would last ${readDays(fd)} days`}.` : 'List what you would run in a cut, and the days follow it.';
+      return `<button class="usebtn" type="button" data-act="poweruse" aria-label="Daily use: ${n0(use)} Wh a day, ${what}. Change it."><span class="mono">Daily use</span><b>${n0(use)} Wh</b><small>${devs.length ? plural(devs.length, 'device') : own ? 'yours' : 'phones and one light'}</small><i aria-hidden="true">›</i></button>
+        <p class="note sbnote">${note}</p>`; })() : ''}
     ${by.length ? `<div class="chiprow" role="group" aria-label="Where it is kept"><button class="chip" data-act="sloc" data-v="" aria-pressed="${!loc}">All<b>${all.length}</b></button>${by.map(x => `<button class="chip" data-act="sloc" data-v="${esc(x.l)}" aria-pressed="${loc === x.l}">${esc(x.l)}<b>${x.n}</b></button>`).join('')}</div>` : ''}`;
 }
 
@@ -2408,11 +2511,11 @@ function settleJourney() {
 
 /**
  * The settings a rank is measured with, so that a rank means the same in every household: the posture its length calls for, power for
- * the essentials only, and never less a day than the figures fitted to the household (js/needs.js), or the app's standard figures
+ * the essentials and for the devices the household keeps on even at Bare minimum (what it cannot do without), and never less a day than the figures fitted to the household (js/needs.js), or the app's standard figures
  * until it has been fitted. A household may plan for more than that, not less.
  */
 function yardSettings(posture) {
-  const s = S.settings, fitted = (s.fit && s.fit.figs) || {}, out = { ...s, posture, useWh: null };
+  const s = S.settings, fitted = (s.fit && s.fit.figs) || {}, out = { ...s, posture, useWh: null, devices: devsOf().filter(d => d.keep === 'bare') };
   for (const k of ['kcalSurvival', 'kcalStandard', 'proteinPerDay', 'drinkL', 'drinkHotL', 'drinkMoveL', 'washBareL', 'washBasicL', 'petWaterEach', 'flameMinPerDay', 'boilMinPerL', 'phoneWh', 'otherWh']) {
     const base = fitted[k] ?? DEFAULT_SETTINGS[k];
     if (base !== null && base !== undefined) out[k] = Math.max(C.num(s[k]) ?? 0, base);

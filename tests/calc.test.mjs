@@ -932,3 +932,19 @@ test('label reader: a model is asked for and kept for equipment, exactly as prin
   assert.equal(out.brand, 'Petzl'); assert.equal(out.model, 'Tikkina'); assert.equal(out.type, 'light'); assert.equal(out.area, 'kit');
   assert.equal(normaliseRead({ area: 'food', name: 'Tuna', model: 42 }, [], types, ACTIVE).model, null);      // anything but printed text is dropped
 });
+
+test('devices: Wh a day from watts and hours, more on a mains socket, and kept on by posture', () => {
+  near(C.deviceWh({ w: 58, h: 8 }), 58 * 8 / 0.85, 1e-9);                        // a mains socket costs more than the device uses
+  near(C.deviceWh({ w: 5, h: 10, usb: true }), 50, 1e-9);
+  near(C.deviceWh({ w: 150, h: 24, duty: 0.45 }), 150 * 24 * 0.45 / 0.85, 1e-9);  // a motor that cycles
+  near(C.deviceWh({ wh: 1000, w: 9, h: 9, n: 2 }), 2000 / 0.85, 1e-9);           // a figure given outright wins, and counts for each one
+  assert.equal(C.deviceWh({}), 0); assert.equal(C.deviceWh(null), 0);
+  const s = { ...S, posture: 'basic', devices: [{ w: 53, h: 8, keep: 'bare' }, { w: 58, h: 8, keep: 'basic' }, { w: 50, h: 4, keep: 'comfort' }] };
+  const cpap = 53 * 8 / 0.85, fan = 58 * 8 / 0.85, tv = 50 * 4 / 0.85;
+  near(C.devicesWh(s), cpap + fan, 1e-9); near(C.devicesWh(s, 'bare'), cpap, 1e-9); near(C.devicesWh(s, 'comfort'), cpap + fan + tv, 1e-9);
+  assert.equal(C.devicesWh({ ...S, devices: [] }), null); assert.equal(C.devicesWh(S), null);
+  near(C.powerFor(s, false), C.powerFloor(s) + cpap + fan, 1e-9);                // at home: the essentials and what is kept on
+  near(C.powerFor(s, true), C.powerFloor(s), 1e-9);                              // away: the essentials only
+  near(C.powerFor({ ...s, useWh: 5 }, false), C.powerFloor(s) + cpap + fan, 1e-9);   // listed devices take the place of a single figure
+  assert.equal(C.powerFor({ ...S, useWh: 800 }, false), 800);                     // with no devices, the single figure still rules
+});

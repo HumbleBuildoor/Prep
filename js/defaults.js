@@ -89,6 +89,9 @@ export const DEFAULT_SETTINGS = {
   // Power: counted for each phone, and less at Bare minimum. phones: null means one for each adult.
   phones: null, phoneWh: 18, otherWh: 10,
   useWh: null,                 // the household's own figure for power used at home in a cut, Wh a day; null means the essentials
+  // The devices the household would run in a cut (js/devices.js): [{ id, kind, name, w, h, duty?, wh?, n, keep, usb }]. While there
+  // are any, they take the place of useWh, which is then kept equal to their total (useFrom: 'devices') for older versions.
+  devices: [], useFrom: null,
   powerWhPerDay: 50,          // the single figure used before power was counted by the phone; kept for older versions
   noResupplyDays: 3,           // shops that are open are still not counted on for this many days at the start of an event
   gasMaxG: null,               // the most gas, in grams, the app will ask a household to keep indoors; null means a month of its own cooking (see SOURCES)
@@ -206,8 +209,11 @@ export const SOURCES = [
   { what: 'No shopping for the first 3 days of an event',
     why: 'A working rule, not a published figure: open shops are busiest and emptiest at the start, so food, fuel and pet food are counted for those days even when shops are open. Set it to 0 to count on open shops from day one.',
     url: '', from: 'Working rule. Change it under Rations and rules.' },
-  { what: 'Power: your own daily figure, or 18 Wh a day for each phone, half of that at Bare minimum, and 10 Wh for light',
-    why: 'Set what you intend to run in a cut on the Power board, in Wh a day: watts times hours, read from the device or from a power station’s own display. Days at home then follow your figure. Without one the app counts the essentials only, and ranks and grab bags always use the essentials, so a rank means the same in every home. The essentials are an estimate, not a published standard. One full charge of a phone is about 15 to 19 Wh (a 4,000 to 5,000 mAh battery at 3.85 V). At Bare minimum the app counts half a charge a day: low-power mode, and one phone kept for news and calls. 10 Wh runs a small LED lantern for a few hours. Power bank energy is mAh × 3.7 V ÷ 1000, times 0.85 for conversion loss.',
+  { what: 'Devices you would run in a cut: typical watts to start from, and 15% more on a wall plug',
+    why: 'List what you would run, on the Power board. Each device is watts times hours a day, and is kept on at a level: Bare minimum, Basic or Comfortable. A device on a power station’s mains socket costs more than it uses, because the station has to make mains power: makers of power stations plan with 85% of the capacity for this, and say USB and DC outputs lose less. So a wall-plug device is counted at its use divided by 0.85, and a USB or DC one as it is. The typical figures are a start, to be corrected from the label: a stand fan 58 W, a ceiling fan 73 W and a 1 hp air-con running about 60% of the time, from a study in Malaysia; a fridge’s motor running about 45% of the time in Southeast Asia; a router 5 to 20 W, a laptop 50 W, a 36-inch TV 40 to 60 W; a common CPAP machine 53 W. The hours a day are the app’s own starting guesses. Your rank counts the devices you keep on at Bare minimum, because they are what you cannot do without.',
+    url: 'https://www.eria.org/RPR_FY2012_No.19_Annex_1.pdf', from: 'ERIA (appliances in Malaysia); Penn State EGEE 102 appliance table; ResMed; power-station makers’ runtime guides' },
+  { what: 'Power without a device list: one figure of your own, or 18 Wh a day for each phone, half of that at Bare minimum, and 10 Wh for light',
+    why: 'With no devices listed you can type one figure for everything, in Wh a day, on the Power board. Without either the app counts the essentials only, and grab bags always use the essentials. The essentials are an estimate, not a published standard. One full charge of a phone is about 15 to 19 Wh (a 4,000 to 5,000 mAh battery at 3.85 V). At Bare minimum the app counts half a charge a day: low-power mode, and one phone kept for news and calls. 10 Wh runs a small LED lantern for a few hours. Power bank energy is mAh × 3.7 V ÷ 1000, times 0.85 for conversion loss.',
     url: '', from: 'Estimate. Change it under Rations and rules to match your devices.' },
   { what: 'Scenario lengths',
     why: 'Three days for a grab bag and two weeks at home follow common public-health advice. The other lengths are planning choices. Change them freely.',
