@@ -22,7 +22,7 @@ import * as CC from './monitor.js';
 import * as WAYS from './ways.js';
 import * as PROOF from './proof.js';
 
-const APP_VERSION = '1.47.0';
+const APP_VERSION = '1.48.0';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -4049,9 +4049,9 @@ function openLevels() {
     const R = rankNow(), v = R.v, allC = levelChecks();
     dlg.innerHTML = `<div class="dlg"><div class="dlg-head"><h2>Rank ${R.cur.tag} · ${esc(R.cur.name)}</h2><button class="btn small" type="button" data-x="close">Close</button></div>
       ${R.nxt ? `<div class="rankbar"><span class="mono"><b>${R.pct}%</b> to ${esc(R.nxt.name)}</span><span class="bar"><i style="width:${R.pct}%"></i></span></div>` : ''}
-      <p class="note">A rank is something your household can get through, checked from what you have told the app and logged. Ranks are earned in order, but a later rank's steps can be done now: they count when you get there. The 3-day ranks are measured at the Bare minimum, the longer ones at Basic.</p>
+      <p class="note">A rank is something your household can get through, checked from what you have told the app and logged. Ranks are earned in order, but a later rank's steps can be done now: they count when you get there. The 3-day ranks are measured at the Bare minimum, the longer ones at Basic. ${esc(LVL.rankOf(LVL.ESSENTIAL).name)} is the line: reach it and the essentials are covered. The ranks above it are Mastery, for going further than anyone needs.</p>
       <ol class="ladder">${LVL.LEVELS.slice().reverse().map(L => { const st = L.n <= v.passed ? 'done' : v.next && L.n === v.next.n ? 'now' : 'later', rk = LVL.rankOf(L.n);
-        return `<li class="lv-${st}"><span class="lv-n">${rk.tag}</span><div><b>${esc(rk.name)}</b><span class="note"><b>${esc(L.name)}.</b> ${esc(L.can)}</span>
+        return `${L.n === LVL.ESSENTIAL ? `<li class="lv-line" role="separator" aria-label="The line. Above it is Mastery: further than anyone needs. At ${esc(rk.name)} and below are the essentials."><span class="mono">▲ Mastery · further than anyone needs</span><span class="mono">▼ Essentials · good enough to pull through</span></li>` : ''}<li class="lv-${st}"><span class="lv-n">${rk.tag}</span><div><b>${esc(rk.name)}${L.n === LVL.ESSENTIAL ? ' <small class="mono lv-ess">essentials covered</small>' : ''}</b><span class="note"><b>${esc(L.name)}.</b> ${esc(L.can)}</span>
           ${(() => { const cs = st === 'done' ? null : (allC[L.n] || []).filter(c => !c.opt); return cs && cs.length ? `<span class="mono lv-count">${cs.filter(c => c.ok).length} of ${cs.length} done · ${esc([...new Set(cs.map(c => thingName(c.t)))].join(', '))}</span>
             <ul class="checks">${cs.map(c => `<li class="${c.ok ? 'ok' : 'no'}"><b>${c.ok ? '✓' : '○'}</b><span>${esc(c.label)}${c.ok ? '' : `<small>${esc(c.step)}</small>`}</span>${c.ok || !c.act ? '' : `<button class="btn small" type="button" data-go="${esc(c.act)}" data-k="${L.n}:${esc(c.id)}">Do it</button>`}</li>`).join('')}</ul>` : ''; })()}
           ${st === 'now' && !v.checks ? '<span class="note">Not checked by the app yet.</span>' : ''}</div></li>`; }).join('')}</ol></div>`;

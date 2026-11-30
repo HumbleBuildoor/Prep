@@ -113,6 +113,11 @@ export function things(checks, list) {
   }).filter(T => T.rungs.length);
 }
 
+/**
+ * The line in the ladder. Passing this level means the essentials are covered: the household is good enough to pull through.
+ * Every rank above it is Mastery: how far preparation can go, not what anyone needs. Two weeks is the top of what governments ask of a household.
+ */
+export const ESSENTIAL = 60;
 // Ranks: one for every level passed. The names are labels only, nothing is checked against them.
 export const RANKS = ['Recruit', 'Scout', 'Keeper', 'Holder', 'Ranger', 'Provider', 'Warden', 'Quartermaster', 'Guardian', 'Veteran', 'Sentinel'];
 export const rankOf = passed => { const n = Math.max(0, Math.min(10, Math.round((Number(passed) || 0) / 10))); return { n, name: RANKS[n], tag: String(n).padStart(2, '0') }; };
