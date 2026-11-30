@@ -828,3 +828,26 @@ details.fig > summary { display: flex; align-items: center; gap: 12px; padding: 
 .hsafe { padding: 8px 10px; border-left: 3px solid var(--warn); background: var(--surface); border-radius: 0 8px 8px 0; color: var(--ink) !important; }
 .pd-ico.wash { background: var(--surface); border: 1px solid var(--line); color: var(--muted); }
 .fillrows label.pdev { cursor: pointer; } .fillrows input { flex: none; width: 22px; height: 22px; accent-color: var(--accent); }
+
+/* 1.41: the radar shows what it finds */
+.radar.rs-off .sweep .wedge { fill: var(--muted); } .radar.rs-off .sweep line { stroke: var(--muted); stroke-opacity: .4; }
+.radar .ping { fill: none; stroke: none; stroke-width: 1.5; vector-effect: non-scaling-stroke; transform-origin: 150px 128px; opacity: 0; animation: ping 7s linear infinite; }
+.radar.rs-ok .ping { stroke: var(--ok); } .radar.rs-watch .ping { stroke: var(--warn); } .radar.rs-warn .ping { stroke: var(--bad); stroke-width: 2; }
+.blip { color: var(--warn); } .blip.lv-warn { color: var(--bad); }
+.radar .blip circle, .radar .blip rect { fill: currentColor; stroke: none; animation: blip 7s linear infinite; animation-delay: var(--d); }
+.radar .blip .halo { fill: none; stroke: currentColor; stroke-width: 1; vector-effect: non-scaling-stroke; opacity: 0; animation-name: halo; }
+.radar .blip .lock { fill: none; stroke: currentColor; stroke-width: .8; stroke-opacity: .8; animation: none; }
+@keyframes ping { 0% { transform: scale(.08); opacity: 0; } 3% { opacity: .9; } 24% { transform: scale(1); opacity: 0; } 100% { transform: scale(1); opacity: 0; } }
+@keyframes blip { 0%, 5% { opacity: 1; } 32%, 100% { opacity: .55; } }
+@keyframes halo { 0% { transform: scale(1); opacity: .9; } 16% { transform: scale(3.6); opacity: 0; } 100% { transform: scale(3.6); opacity: 0; } }
+.lvl-scan { display: flex; align-items: center; justify-content: center; gap: 7px; margin-top: 6px; font: 500 9.5px var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
+.lvl-scan i { width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid var(--muted); flex: none; }
+.lvl-scan.sc-ok i { background: var(--ok); border-color: var(--ok); } .lvl-scan.sc-watch { color: var(--warn); } .lvl-scan.sc-watch i { background: var(--warn); border-color: var(--warn); } .lvl-scan.sc-warn { color: var(--bad); } .lvl-scan.sc-warn i { background: var(--bad); border-color: var(--bad); }
+body.tac .lvl-scan { display: none; }
+.rlegend { list-style: none; margin: 8px 0; padding: 0; display: flex; flex-direction: column; gap: 8px; } .rlegend li { display: grid; grid-template-columns: 18px 1fr; gap: 10px; align-items: start; font-size: 14px; line-height: 1.4; }
+.rlegend i { justify-self: center; margin-top: 5px; } .rl-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); } .rl-sq { width: 8px; height: 8px; border-radius: 2px; background: var(--bad); }
+.rl-ring { width: 12px; height: 12px; border-radius: 50%; border: 1px dashed var(--muted); } .rl-ping { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--ok); }
+@media (prefers-reduced-motion: reduce) {
+  .radar .ping { animation: none; transform: none; opacity: .4; }
+  .radar .blip circle, .radar .blip rect { animation: none; opacity: 1; } .radar .blip .halo { opacity: 0; }
+}

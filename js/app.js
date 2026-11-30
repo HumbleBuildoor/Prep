@@ -19,7 +19,7 @@ import * as WATCH from './watch.js';
 import { localeOf, packDates } from './region.js';
 import * as HOLD from './hold.js';
 
-const APP_VERSION = '1.40.0';
+const APP_VERSION = '1.41.0';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -524,9 +524,10 @@ async function fetchWatch(lat, lon) {
   ]);
   const d = w.daily || {}, at = k => i => C.num(d[k] && d[k][i]);
   const days = (d.time || []).map((day, i) => ({ day, code: at('weather_code')(i), hi: at('temperature_2m_max')(i), feels: at('apparent_temperature_max')(i), rain: at('precipitation_sum')(i), gust: at('wind_gusts_10m_max')(i) }));
-  const aq = a && a.hourly && Array.isArray(a.hourly.us_aqi) ? a.hourly.us_aqi.map(C.num).filter(v => v !== null) : [];
+  const hours = a && a.hourly && Array.isArray(a.hourly.us_aqi) ? a.hourly.us_aqi.map(C.num) : [], aq = hours.filter(v => v !== null);
   if (!days.length) throw new Error('no forecast');
-  return { lat, lon, alt: C.num(w.elevation) === null ? null : Math.max(0, Math.round(w.elevation)), at: new Date().toISOString(), days, aqi: aq.length ? Math.max(...aq) : null };
+  const worst = aq.length ? Math.max(...aq) : null, when = worst === null ? null : ((a.hourly.time || [])[hours.indexOf(worst)] || '').slice(0, 10) || null;      // the day of the worst hour
+  return { lat, lon, alt: C.num(w.elevation) === null ? null : Math.max(0, Math.round(w.elevation)), at: new Date().toISOString(), days, aqi: worst, aqiDay: when };
 }
 let watchBusy = false;
 /** Reads the position and the forecast. ask: the household tapped, so the phone may ask for permission; without it, only when permission is already given. */
@@ -3136,8 +3137,24 @@ function stopDays(over) {
 const READ_MAX = 365;
 const readDays = d => (d === null || d === undefined ? '–' : d >= READ_MAX ? READ_MAX + '+' : fmtDays(d));
 
-/** The gauge: a 270 degree dial with a tick every 2.5 points, on a radar that sweeps while the look is Prep season. */
-function gauge(score) {
+// The radar inside the dial is not decoration: it shows what the app is watching. A dot is something in the forecast, a square one of
+// the household's own supplies that would last under 3 days, and the nearer the centre the sooner it bites. They sit in the lower
+// half, clear of the rank's name. One at warning wears a ring, as the two colours are close. Each turn of the sweep ends in one pulse: green when the forecast shows nothing, amber or red when
+// it shows something, and none at all when there is no reading, because the app must not call clear what it cannot see.
+const RADAR_R = [38, 58, 78], SWEEP_S = 7;
+/** What the radar found, in a few words, for the line under the dial and for a screen reader. */
+function radarWords(rd) {
+  const n = S.now, out = rd.blips.filter(b => !b.own), own = rd.blips.filter(b => b.own);
+  const when = b => (b.ring === 0 ? 'today' : b.ring === 1 ? 'tomorrow' : dayName(b.day));
+  const what = b => (b.kind === 'heat' ? `Heat${b.over !== null && b.over >= 0.5 ? ` +${n0(b.over)}°` : ''}` : b.kind === 'air' ? `Air ${String(b.word || '').toLowerCase()}` : b.word || 'Rain');
+  const cls = rd.state !== 'on' ? 'off' : rd.level;
+  const line = rd.state === 'off' ? 'Not watching outside' : rd.state === 'old' ? `Not watching · read ${agoText(n.at)}` : rd.top ? `${what(rd.top)} · ${when(rd.top)}${out.length > 1 ? ` · +${out.length - 1}` : ''}` : `Nothing in the forecast · ${plural(rd.span, 'day')}`;
+  const said = (rd.state === 'off' ? 'Not watching outside: location is off' : rd.state === 'old' ? `Not watching outside: the forecast was read ${agoText(n.at)}` : out.length ? 'In the forecast: ' + out.map(b => `${what(b).toLowerCase()} ${when(b)}`).join(', ') : `Nothing in the forecast for the next ${plural(rd.span, 'day')}`)
+    + (own.length ? `. Under 3 days if everything stopped: ${own.map(b => b.kind).join(', ')}` : '');
+  return { cls, line, said };
+}
+/** The gauge: a 270 degree dial with a tick every 2.5 points, on a radar that sweeps while the look is Prep season. rd: what the radar found (watch.js). */
+function gauge(score, rd) {
   const R = 104, X = 150, Y = 128, L = 2 * Math.PI * R, arc = L * 0.75, on = arc * Math.max(0, Math.min(100, score)) / 100, P = Math.PI / 180;
   let ticks = '';
   for (let i = 0; i <= 40; i++) {
@@ -3145,9 +3162,13 @@ function gauge(score) {
     ticks += `<line class="${i * 2.5 <= score && score > 0 ? 'lit' : ''}${big ? ' big' : ''}" x1="${(X + r1 * Math.cos(t)).toFixed(1)}" y1="${(Y + r1 * Math.sin(t)).toFixed(1)}" x2="${(X + r2 * Math.cos(t)).toFixed(1)}" y2="${(Y + r2 * Math.sin(t)).toFixed(1)}"/>`;
   }
   const wx = (X + 82 * Math.cos(-38 * P)).toFixed(1), wy = (Y + 82 * Math.sin(-38 * P)).toFixed(1);
+  // A blip brightens as the sweep passes its bearing: its own turn of the same clock, started that far ahead.
+  const blips = !rd ? '' : rd.blips.map(b => {
+    const th = WATCH.BEARING[b.kind], r = RADAR_R[Math.max(0, Math.min(RADAR_R.length - 1, b.ring))], x = (X + r * Math.cos(th * P)).toFixed(1), y = (Y + r * Math.sin(th * P)).toFixed(1);
+    return `<g class="blip lv-${b.level}${b.own ? ' own' : ''}" data-kind="${b.kind}" data-ring="${b.ring}" style="--d:${(th / 360 * SWEEP_S - SWEEP_S).toFixed(2)}s"><circle class="halo" cx="${x}" cy="${y}" r="2.6" style="transform-origin:${x}px ${y}px"/>${b.own ? `<rect x="${(x - 2.4).toFixed(1)}" y="${(y - 2.4).toFixed(1)}" width="4.8" height="4.8" rx=".8"/>` : `<circle cx="${x}" cy="${y}" r="2.6"/>`}${b.level === 'warn' ? `<circle class="lock" cx="${x}" cy="${y}" r="5.6"/>` : ''}</g>`; }).join('');
   return `<svg class="gauge" viewBox="0 0 300 236" aria-hidden="true">
-    <g class="radar"><circle cx="${X}" cy="${Y}" r="34" stroke-dasharray="1 5"/><circle cx="${X}" cy="${Y}" r="58"/><circle cx="${X}" cy="${Y}" r="82" stroke-dasharray="1 5"/><path d="M${X - 82} ${Y}H${X + 82}M${X} ${Y - 82}V${Y + 82}"/>
-      <g class="sweep"><path class="wedge" d="M${X} ${Y}L${X + 82} ${Y}A82 82 0 0 0 ${wx} ${wy}Z"/><line x1="${X}" y1="${Y}" x2="${X + 82}" y2="${Y}"/></g></g>
+    <g class="radar${rd ? ` rs-${rd.state !== 'on' ? 'off' : rd.level}` : ''}"><circle cx="${X}" cy="${Y}" r="34" stroke-dasharray="1 5"/><circle cx="${X}" cy="${Y}" r="58"/><circle cx="${X}" cy="${Y}" r="82" stroke-dasharray="1 5"/><path d="M${X - 82} ${Y}H${X + 82}M${X} ${Y - 82}V${Y + 82}"/>
+      <g class="sweep"><path class="wedge" d="M${X} ${Y}L${X + 82} ${Y}A82 82 0 0 0 ${wx} ${wy}Z"/><line x1="${X}" y1="${Y}" x2="${X + 82}" y2="${Y}"/></g>${rd && rd.state === 'on' ? `<circle class="ping" cx="${X}" cy="${Y}" r="82"/>` : ''}${blips}</g>
     <circle class="g-track" cx="${X}" cy="${Y}" r="${R}" stroke-dasharray="${arc.toFixed(1)} ${L.toFixed(1)}" transform="rotate(135 ${X} ${Y})"/>
     ${on > 0.5 ? `<circle class="g-arc" cx="${X}" cy="${Y}" r="${R}" stroke-dasharray="${on.toFixed(1)} ${L.toFixed(1)}" style="--full:${L.toFixed(1)}" transform="rotate(135 ${X} ${Y})"/>` : ''}
     <g class="g-ticks">${ticks}</g></svg>`;
@@ -3184,13 +3205,15 @@ function levelCard() {
   const done = v.passed ? LVL.LEVELS.find(L => L.n === v.passed).name : '';
   const intro = S.intro ? ' intro' : ''; S.intro = false;
   const tac = document.body.classList.contains('tac');
+  const stops = stopDays(), rd = WATCH.radar(S.now, usualHot(), today(), stops), rw = radarWords(rd);
   let h = `<section class="coach${intro}"><div class="coach-top"><div class="seg skin" role="group" aria-label="Look"><button data-act="skin" data-v="" aria-pressed="${!tac}">Prep season</button><button data-act="skin" data-v="tac" aria-pressed="${tac}">SHTF</button></div></div>`;
   if (S.lowBattery && !tacManual()) h += '<p class="note">Battery is low, so the app is on the SHTF look: black and still.</p>';
   // The dial is the rank: its arc is the way to the next one.
-  h += `<button class="lvl" data-act="levels" aria-label="Rank ${rank.n}, ${esc(rank.name)}. ${R.nxt ? `${R.pct}% of the way to ${esc(R.nxt.name)}: ${esc(v.next.name)}.` : 'The top rank.'} ${done ? `${esc(done)} is done.` : 'Nothing passed yet.'} Open the ladder."><span class="dial">${gauge(R.nxt ? R.pct : 100)}
+  h += `<button class="lvl" data-act="levels" aria-label="Rank ${rank.n}, ${esc(rank.name)}. ${R.nxt ? `${R.pct}% of the way to ${esc(R.nxt.name)}: ${esc(v.next.name)}.` : 'The top rank.'} ${done ? `${esc(done)} is done.` : 'Nothing passed yet.'} Radar: ${esc(rw.said)}. Open the ladder."><span class="dial">${gauge(R.nxt ? R.pct : 100, rd)}
       <span class="lvl-n">${CHEVRONS(rank.n)}<b>${esc(rank.name)}</b><small>Rank ${rank.tag}</small></span>
-      <span class="lvl-rank"><span class="mono">${R.nxt ? `<b>${R.pct}%</b> to ${esc(R.nxt.name)}` : 'Top rank'}</span></span></span></button>`;
-  h += `<div class="reads-top mono">If everything stopped today<span>Bare minimum</span></div><div class="reads">${stopDays().map((r, i) => { const d = r.days, cls = d === null ? 'none' : d < 1 ? 'bad' : d < 3 ? 'low' : 'ok';
+      <span class="lvl-rank"><span class="mono">${R.nxt ? `<b>${R.pct}%</b> to ${esc(R.nxt.name)}` : 'Top rank'}</span></span></span>
+      <span class="lvl-scan sc-${rw.cls}"><i aria-hidden="true"></i>${esc(rw.line)}</span></button>`;
+  h += `<div class="reads-top mono">If everything stopped today<span>Bare minimum</span></div><div class="reads">${stops.map((r, i) => { const d = r.days, cls = d === null ? 'none' : d < 1 ? 'bad' : d < 3 ? 'low' : 'ok';
       return `<button class="read r-${cls}" type="button" data-act="board" data-v="${r.id}" aria-label="${r.label}: ${d === null ? 'not logged' : `${readDays(d)} days`}. Open the ${r.label.toLowerCase()} board."><span class="mono">${areaIcon(r.id)}${r.label}</span><span class="read-n"><b>${readDays(d)}</b><small>${d === null ? 'not logged' : r.id === 'power' && ownUse() ? 'days at your use' : 'days'}</small></span><span class="bar"><i style="width:${d === null ? 0 : Math.round(Math.min(1, d / 14) * 100)}%;animation-delay:${0.4 + i * 0.15}s"></i></span></button>`; }).join('')}</div>`;
   if (m) {
     const first = v.next ? ms.filter(x => !x.c.ok).map(x => x.b.title).join(', ') : '';
@@ -3432,7 +3455,13 @@ function openLevels() {
         return `<li class="lv-${st}"><span class="lv-n">${rk.tag}</span><div><b>${esc(rk.name)}</b><span class="note"><b>${esc(L.name)}.</b> ${esc(L.can)}</span>
           ${(() => { const cs = st === 'done' ? null : (allC[L.n] || []).filter(c => !c.opt); return cs && cs.length ? `<span class="mono lv-count">${cs.filter(c => c.ok).length} of ${cs.length} done · ${esc([...new Set(cs.map(c => thingName(c.t)))].join(', '))}</span>
             <ul class="checks">${cs.map(c => `<li class="${c.ok ? 'ok' : 'no'}"><b>${c.ok ? '✓' : '○'}</b><span>${esc(c.label)}${c.ok ? '' : `<small>${esc(c.step)}</small>`}</span>${c.ok || !c.act ? '' : `<button class="btn small" type="button" data-go="${esc(c.act)}" data-k="${L.n}:${esc(c.id)}">Do it</button>`}</li>`).join('')}</ul>` : ''; })()}
-          ${st === 'now' && !v.checks ? '<span class="note">Not checked by the app yet.</span>' : ''}</div></li>`; }).join('')}</ol></div>`;
+          ${st === 'now' && !v.checks ? '<span class="note">Not checked by the app yet.</span>' : ''}</div></li>`; }).join('')}</ol>
+      <details class="why"><summary class="mono">What the radar shows</summary><ul class="rlegend">
+        <li><i class="rl-dot"></i><span><b>A dot</b> is something in the forecast where you are: heat, a storm or heavy rain, bad air. One at warning wears a ring.</span></li>
+        <li><i class="rl-sq"></i><span><b>A square</b> is one of your own supplies that would last under 3 days if everything stopped: water, food or power.</span></li>
+        <li><i class="rl-ring"></i><span><b>Nearer the centre is sooner.</b> The inner ring is today, the outer one the day after tomorrow.</span></li>
+        <li><i class="rl-ping"></i><span><b>Each scan ends in a pulse.</b> Green: nothing in the forecast for the days it covers. Amber: something to watch. Red: a warning. No pulse and a grey sweep: the app is not watching, because location is off or the reading is old.</span></li></ul>
+        <p class="note">It is a forecast, not an official warning, and green never means safe. The details are in the strip at the top of Home.</p></details></div>`;
     setTimeout(() => { const now = dlg.querySelector('.lv-now'); if (now && now.scrollIntoView) now.scrollIntoView({ block: 'center' }); }, 60);      // the ladder is read from the bottom up: open on the rank being worked toward
     dlg.onclick = e => {
       const go = e.target.closest('[data-go]');
