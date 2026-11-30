@@ -3,18 +3,19 @@
 // are better. Where each typical figure comes from is under SOURCES in defaults.js.
 //
 // keep is the furthest the household would cut back and still run the device: 'bare' runs whatever happens, 'basic' is switched
-// off at Bare minimum, 'comfort' runs only when Comfortable. duty is the share of the time a motor that cycles is running.
+// off at Bare minimum, 'comfort' runs only when Comfortable. cycles marks a motor that switches on and off: the share of its
+// rated watts it draws is worked out from the household's climate (dutyOf in calc.js).
 
 export const KEEPS = [['bare', 'Bare minimum'], ['basic', 'Basic'], ['comfort', 'Comfortable']];
 
 export const KINDS = [
-  { id: 'fan', name: 'Stand fan', w: 58, h: 8, keep: 'basic', note: 'A typical rating, from a study in Malaysia.',
+  { id: 'fan', name: 'Stand fan', w: 58, h: 8, keep: 'basic', note: 'A typical rating, from one appliance study. The label on yours is better.',
     icon: '<circle cx="12" cy="9.5" r="6.5"/><path d="M12 9.5V5.2M12 9.5l3.7 2.1M12 9.5l-3.7 2.1"/><path d="M12 16v4M8.5 20h7"/>' },
-  { id: 'ceilfan', name: 'Ceiling fan', w: 73, h: 8, keep: 'basic', note: 'A typical rating, from a study in Malaysia.',
+  { id: 'ceilfan', name: 'Ceiling fan', w: 73, h: 8, keep: 'basic', note: 'A typical rating, from one appliance study. The label on yours is better.',
     icon: '<path d="M12 3v5"/><circle cx="12" cy="10" r="2"/><path d="M10 10c-2.5-1.5-5-1.5-7 0 2 1.5 4.5 1.5 7 0zM14 10c2.5-1.5 5-1.5 7 0-2 1.5-4.5 1.5-7 0zM12 12c-1.5 2.5-1.5 5 0 7 1.5-2 1.5-4.5 0-7z"/>' },
   { id: 'router', name: 'Wi-Fi router', w: 12, h: 24, keep: 'basic', note: 'Routers draw 5 to 20 W. The internet line itself must still be working.',
     icon: '<rect x="3.5" y="13.5" width="17" height="6" rx="2"/><path d="M7.5 16.5h.01M11 16.5h.01M8.5 9.8a5 5 0 0 1 7 0M6 7.2a8.5 8.5 0 0 1 12 0"/>' },
-  { id: 'fridge', name: 'Fridge', w: 150, h: 24, duty: 0.45, keep: 'comfort', kwh: true, note: 'A fridge’s motor runs about 45% of the time in this climate. The kWh a year on its energy label is a better figure.',
+  { id: 'fridge', name: 'Fridge', w: 150, h: 24, cycles: true, keep: 'comfort', kwh: true, note: 'A fridge’s motor switches on and off, so over a day it draws only part of its rated watts. How much is worked out from your climate. The kWh a year on its energy label is a better figure.',
     icon: '<rect x="6" y="3" width="12" height="18" rx="2"/><path d="M6 10h12M9 6v2M9 13v3"/>' },
   { id: 'cpap', name: 'CPAP machine', w: 53, h: 8, keep: 'bare', note: 'Typical for one common model. It uses less with the humidifier off.',
     icon: '<rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M12 8v8M8 12h8"/>' },
@@ -24,7 +25,7 @@ export const KINDS = [
     icon: '<rect x="5" y="5" width="14" height="10" rx="1.5"/><path d="M3 18.5h18"/>' },
   { id: 'tv', name: 'TV', w: 50, h: 4, keep: 'comfort', note: 'A 36-inch set draws 40 to 60 W. Bigger ones draw more.',
     icon: '<rect x="3.5" y="5" width="17" height="11" rx="1.5"/><path d="M8.5 20h7"/>' },
-  { id: 'aircon', name: 'Air-con', w: 746, h: 8, duty: 0.6, keep: 'comfort', note: 'A 1 hp unit. In a test in Malaysia its compressor ran about 60% of the time. Few power stations can carry it for long.',
+  { id: 'aircon', name: 'Air-con', w: 746, h: 8, cycles: true, keep: 'comfort', note: 'A 1 hp unit. Its compressor eases off once the room is cool, so it draws only part of its rated watts. How much is worked out from your climate. Few power stations can carry it for long.',
     icon: '<rect x="3" y="5" width="18" height="8" rx="2"/><path d="M7 10h10M8 16v2M12 16v3M16 16v2"/>' },
   { id: 'other', name: 'Something else', w: null, h: null, keep: 'basic', note: 'Read the watts on its label.',
     icon: '<path d="M9 3v5M15 3v5M7 8h10v3a5 5 0 0 1-10 0zM12 16v5"/>' },

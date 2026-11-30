@@ -33,11 +33,11 @@ export function blobToBase64(blob) {
   });
 }
 
-export function buildPrompt(area, categories, types, areas) {
+export function buildPrompt(area, categories, types, areas, region) {
   const ids = Array.isArray(areas) && areas.length ? areas : AREA_IDS;
   const kinds = Object.entries(types || {}).filter(([a]) => !area || a === area).map(([a, list]) => a + ': ' + list.map(t => `"${t.id}" (${t.label})`).join(', ')).join('; ');
   return [
-    'You are reading photos of ONE household supply item for an emergency-supplies tracker. The owner lives in Malaysia, where dates on packs are usually written day/month/year.',
+    'You are reading photos of ONE household supply item for an emergency-supplies tracker.' + (region && region.order ? ` Where the owner lives, dates on packs are usually written ${region.order}. Go by the pack itself when it makes the order clear (a month in words, a four-digit year first, a day above 12); use the usual order only when it does not.` : ' Dates on packs are written in different orders in different countries: go by the pack itself (a month in words, a four-digit year first, a day above 12), and if the order cannot be told, give null for the date.'),
     'Report only what is legibly printed on the item. Never estimate, infer or recall a value from memory: if something is not printed and readable, give null. If a date shows only a month and a year, use the last day of that month.',
     'Reply with one JSON object and nothing else. Use these keys, with null for anything you cannot read:',
     '- area: ' + (area ? 'use "' + area + '"' : 'the best fit of ' + ids.map(a => '"' + a + '"').join(', ') + ', or null if it is none of these'),
@@ -149,12 +149,12 @@ async function ask(apiKey, body) {
  * Sends up to three photos and returns the fields that could be read.
  * area: the area the person already chose, or null to let Claude suggest one.
  */
-export async function readLabel({ apiKey, model, blobs, area, categories, types, areas }) {
+export async function readLabel({ apiKey, model, blobs, area, categories, types, areas, region }) {
   const content = [];
   for (const b of blobs.slice(0, 3)) {
     content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: await blobToBase64(b) } });
   }
-  content.push({ type: 'text', text: buildPrompt(area, categories, types, areas) });   // images first, then the question
+  content.push({ type: 'text', text: buildPrompt(area, categories, types, areas, region) });   // images first, then the question
   const data = await ask(apiKey, { model, messages: [{ role: 'user', content }] });
   const text = (Array.isArray(data.content) ? data.content : []).filter(b => b && b.type === 'text').map(b => b.text).join('\n');
   const json = extractJson(text);

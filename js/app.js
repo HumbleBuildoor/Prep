@@ -16,20 +16,29 @@ import * as GEAR from './gear.js';
 import * as NEED from './needs.js';
 import * as DEV from './devices.js';
 import * as WATCH from './watch.js';
+import { localeOf, packDates } from './region.js';
 
-const APP_VERSION = '1.37.0';
+const APP_VERSION = '1.38.0';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
 
 // ---------- small helpers ----------
 const $ = (sel, root = document) => root.querySelector(sel);
+// Dates and numbers are written the way the phone's own region writes them, in English: no country is assumed (region.js).
+const LANG = (typeof navigator !== 'undefined' && navigator.language) || 'en';
+const LOC = localeOf(LANG);
+// How dates on packs are usually written where the household is: its own setting, else what the phone's clock and language say.
+const DATE_ORDERS = [['day/month/year', 'Day, month, year'], ['month/day/year', 'Month, day, year'], ['year/month/day', 'Year, month, day']];
+let PACK = null;
+const phoneDates = () => (PACK || (PACK = packDates(LANG))).order;
+const packOrder = () => (S.settings && S.settings.packDates) || phoneDates();
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const val = v => (v === null || v === undefined ? '' : v);
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : 'id-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12));
 const nowISO = () => new Date().toISOString();
-const n0 = v => Math.round(v).toLocaleString('en-MY');
-const n1 = v => (Math.round(Number(v) * 10) / 10).toLocaleString('en-MY', { maximumFractionDigits: 1 });
+const n0 = v => Math.round(v).toLocaleString(LOC);
+const n1 = v => (Math.round(Number(v) * 10) / 10).toLocaleString(LOC, { maximumFractionDigits: 1 });
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const fdate = s => { if (!s) return 'No date'; const [y, m, d] = s.split('-'); return `${Number(d)} ${MON[Number(m) - 1]} ${y}`; };
 const fmtDays = d => (!Number.isFinite(d) ? 'n/a' : d >= 100 ? n0(d) : n1(d));
@@ -177,7 +186,7 @@ function syncText() {
   if (y.status === 'error') return y.error || 'Sync failed.';
   if (!y.lastAt) return 'On';
   const d = new Date(y.lastAt);
-  return 'Synced ' + d.toLocaleString('en-MY', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+  return 'Synced ' + d.toLocaleString(LOC, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 }
 function paintSync() { const e = $('#sync-state'); if (e) { e.textContent = syncText(); e.className = 'note' + (S.sync.status === 'error' ? ' d-expired' : ''); } }
 function localRecords() {
@@ -533,7 +542,7 @@ async function refreshWatch(ask) {
   } finally { watchBusy = false; }
 }
 const coordText = n => `${Math.abs(n.lat).toFixed(1)}°${n.lat >= 0 ? 'N' : 'S'} ${Math.abs(n.lon).toFixed(1)}°${n.lon >= 0 ? 'E' : 'W'}`;
-const dayName = iso => new Date(iso + 'T12:00:00').toLocaleDateString('en-MY', { weekday: 'short' });
+const dayName = iso => new Date(iso + 'T12:00:00').toLocaleDateString(LOC, { weekday: 'short' });
 const agoText = iso => { const m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000)); return m < 2 ? 'now' : m < 60 ? `${m} min ago` : m < 2880 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
 const usualHot = () => C.num((S.settings.climate || {}).hotC);
 
@@ -749,7 +758,7 @@ const CLIM_ICON = {
   mild: '<path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.2 11.1 3.5 3.5 0 0 0 7 18z"/>',
   cold: '<path d="M12 2v20M3.3 7l17.4 10M20.7 7 3.3 17M9.5 3.5 12 6l2.5-2.5M9.5 20.5 12 18l2.5 2.5"/>',
 };
-const r10 = v => Math.round(v / 10) * 10, n2 = v => (Math.round(Number(v) * 100) / 100).toLocaleString('en-MY', { maximumFractionDigits: 2 });
+const r10 = v => Math.round(v / 10) * 10, n2 = v => (Math.round(Number(v) * 100) / 100).toLocaleString(LOC, { maximumFractionDigits: 2 });
 const petName = p => `${p.kind === 'dog' ? 'Dog' : 'Cat'} ${p.i + 1}`;
 
 /**
@@ -864,7 +873,7 @@ function openFit() {
         <span class="mono">Your climate</span>
         ${navigator.geolocation ? `<button class="btn locbtn${auto ? ' on' : ''}" type="button" data-x="locate">${svg(PIN_ICON)}${auto ? 'From your location' : 'Use my location'}</button>` : ''}
         <p class="note floc${locBad ? ' bad' : ''}" id="fit-loc"${locMsg ? '' : ' hidden'}>${esc(locMsg)}</p>
-        ${auto ? `<p class="note">The hottest month where you are is ${new Date(2024, (C.num(c.month) || 1) - 1, 1).toLocaleDateString('en-MY', { month: 'long' })}${C.num(c.altM) !== null ? `, and you are ${n0(c.altM)} m above the sea` : ''}. Your position was rounded to about 10 km, sent once, and not kept. Weather data by Open-Meteo.com.</p>` : ''}
+        ${auto ? `<p class="note">The hottest month where you are is ${new Date(2024, (C.num(c.month) || 1) - 1, 1).toLocaleDateString(LOC, { month: 'long' })}${C.num(c.altM) !== null ? `, and you are ${n0(c.altM)} m above the sea` : ''}. Your position was rounded to about 10 km, sent once, and not kept. Weather data by Open-Meteo.com.</p>` : ''}
         <div class="ftiles" role="group" aria-label="Your climate">${NEED.CLIMATES.map(k => `<button class="ftile" type="button" data-clim="${k.id}" aria-pressed="${!!c && c.id === k.id}"><span class="ft-ico">${svg(CLIM_ICON[k.id])}</span><b>${esc(k.name)}</b></button>`).join('')}</div>
         ${c ? `<div class="fclim"><label class="f">A hot day, °C<input id="ft-hot" type="number" inputmode="decimal" min="-20" max="50" step="1" value="${v(c.hotC)}"></label><label class="f">Humidity, %<input id="ft-rh" type="number" inputmode="decimal" min="5" max="100" step="5" value="${v(c.rh)}"></label></div>` : ''}
         <span class="mono">Adults</span>
@@ -933,7 +942,7 @@ function openFit() {
 const powerDays = posture => { const d = (stopDays({ posture }).find(x => x.id === 'power') || {}).days; return d === null || d === undefined ? null : d; };
 const KEEP_NOTE = { bare: 'On whatever happens. It counts toward your rank.', basic: 'Off at Bare minimum.', comfort: 'On only when Comfortable.' };
 /** What a listed device is set to, in a few words: 58 W × 8 h, or the Wh a day it was given outright. */
-const devSpec = d => (C.num(d.wh) !== null ? `${n0(d.wh)} Wh a day` : `${n0(d.w)} W × ${n1(d.h)} h${C.num(d.duty) !== null ? ` × ${Math.round(d.duty * 100)}%` : ''}`) + (d.usb ? ' · USB or DC' : '');
+const devSpec = d => { const duty = C.dutyOf(d.kind, S.settings) ?? C.num(d.duty); return (C.num(d.wh) !== null ? `${n0(d.wh)} Wh a day` : `${n0(d.w)} W × ${n1(d.h)} h${duty !== null ? ` × ${Math.round(duty * 100)}%` : ''}`) + (d.usb ? ' · USB or DC' : ''); };
 
 /**
  * The devices the household would run in a cut. The picture first: how many days its stored power lasts at each level of
@@ -965,8 +974,8 @@ function openPowerUse() {
         <span class="mono">What runs</span>
         <ul class="pdevs"><li class="pdev fixed"><span class="pd-ico">${svg(AREA_ICON.power)}</span><span class="pd-main"><b>Phones and one light</b><small>always on</small></span><b class="pd-wh">${n0(C.powerFloor(s))} Wh</b></li>
           ${devs.map(d => { const off = Math.max(0, C.KEEP.indexOf(d.keep)) > at, n = Math.max(1, Math.round(C.num(d.n) || 1)), keep = (DEV.KEEPS.find(k => k[0] === d.keep) || DEV.KEEPS[1])[1];
-            return `<li><button class="pdev${off ? ' off' : ''}" type="button" data-dev="${esc(d.id)}" aria-label="${esc(d.name)}${n > 1 ? `, ${n} of them` : ''}: ${n0(C.deviceWh(d))} Wh a day, kept on at ${keep}${off ? ', so off now' : ''}. Change it."><span class="pd-ico">${svg(DEV.kindOf(d.kind).icon)}</span>
-              <span class="pd-main"><b>${esc(d.name)}${n > 1 ? ` × ${n}` : ''}</b><small>${esc(devSpec(d))} · ${keep}${d.est ? ' · typical' : ''}</small></span><b class="pd-wh">${n0(C.deviceWh(d))} Wh</b><i aria-hidden="true">›</i></button></li>`; }).join('')}</ul>
+            return `<li><button class="pdev${off ? ' off' : ''}" type="button" data-dev="${esc(d.id)}" aria-label="${esc(d.name)}${n > 1 ? `, ${n} of them` : ''}: ${n0(C.deviceWh(d, s))} Wh a day, kept on at ${keep}${off ? ', so off now' : ''}. Change it."><span class="pd-ico">${svg(DEV.kindOf(d.kind).icon)}</span>
+              <span class="pd-main"><b>${esc(d.name)}${n > 1 ? ` × ${n}` : ''}</b><small>${esc(devSpec(d))} · ${keep}${d.est ? ' · typical' : ''}</small></span><b class="pd-wh">${n0(C.deviceWh(d, s))} Wh</b><i aria-hidden="true">›</i></button></li>`; }).join('')}</ul>
         <span class="mono">Add a device</span>
         <div class="ptiles">${DEV.KINDS.map(k => `<button class="ptile" type="button" data-add="${k.id}">${svg(k.icon)}<b>${esc(k.name)}</b></button>`).join('')}</div>
         ${devs.length ? '' : `<span class="mono">Or type one figure</span>
@@ -977,7 +986,7 @@ function openPowerUse() {
     };
     const out = () => {
       const o = el('pd-out');
-      if (o && edit) o.innerHTML = `<b>${n0(C.deviceWh(edit))} Wh</b><span>a day from your stored power${edit.usb ? '' : ', with the 15% a wall plug loses'}</span>`;
+      if (o && edit) o.innerHTML = `<b>${n0(C.deviceWh(edit, s))} Wh</b><span>a day from your stored power${edit.usb ? '' : ', with the 15% a wall plug loses'}</span>`;
     };
     const editor = () => {
       const d = edit, k = DEV.kindOf(d.kind), isNew = !devsOf().some(x => x.id === d.id), kwh = C.num(d.wh) !== null ? Math.round(d.wh * 365 / 100) / 10 : '';
@@ -993,7 +1002,7 @@ function openPowerUse() {
         <p class="note">${KEEP_NOTE[d.keep] || ''}</p>
         <span class="mono">It runs from</span>
         <div class="seg" role="group" aria-label="It runs from"><button type="button" data-usb="0" aria-pressed="${!d.usb}">Wall plug</button><button type="button" data-usb="1" aria-pressed="${!!d.usb}">USB or DC</button></div>
-        <p class="note">${esc(k.note)}${d.est ? ' Correct it from the label, or from the watts your power station shows while it runs.' : ''}</p>
+        <p class="note">${esc(k.note)}${k.cycles && C.num(d.wh) === null ? ` ${NEED.climateOf(s) ? 'In your climate' : 'Until your climate is set'}: ${Math.round(C.dutyOf(k.id, s) * 100)}% of its rated watts.` : ''}${d.est ? ' Correct it from the label, or from the watts your power station shows while it runs.' : ''}</p>
         <p class="err" id="pd-err" hidden></p>
         <div class="dlg-foot">${isNew ? '' : '<button class="btn small danger" type="button" data-x="remove">Remove</button>'}<button class="btn primary grow" type="button" data-x="keep">Save</button></div></div>`;
       out();
@@ -1017,7 +1026,7 @@ function openPowerUse() {
       if (!x) return;
       if (x.x === 'close') return dlg.close();
       if (x.x === 'back') { edit = null; return paint(); }
-      if (x.add) { const k = DEV.kindOf(x.add); edit = { id: uid(), kind: k.id, name: k.id === 'other' ? '' : k.name, w: k.w, h: k.h, n: 1, keep: k.keep, usb: false, est: k.w !== null, ...(k.duty ? { duty: k.duty } : {}) }; return paint(); }
+      if (x.add) { const k = DEV.kindOf(x.add); edit = { id: uid(), kind: k.id, name: k.id === 'other' ? '' : k.name, w: k.w, h: k.h, n: 1, keep: k.keep, usb: false, est: k.w !== null }; return paint(); }
       if (x.dev) { const d = devsOf().find(d => d.id === x.dev); if (d) { edit = { ...d }; paint(); } return; }
       if (x.keep && edit) { edit.keep = x.keep; return paint(); }
       if (x.usb !== undefined && edit) { edit.usb = x.usb === '1'; return paint(); }
@@ -1029,7 +1038,7 @@ function openPowerUse() {
         if (n < 1 || n > 20) return err('pd-err', 'How many: from 1 to 20.');
         const had = ownUse(), first = !devsOf().length, before = rankNow();
         const rec = { id: d.id, kind: k.id, name: name.slice(0, 40), w, h, n, keep: C.KEEP.includes(d.keep) ? d.keep : 'basic', usb: !!d.usb, est: k.w !== null && w === k.w && wh === null,
-          ...(wh !== null ? { wh } : {}), ...(C.num(d.duty) !== null && wh === null ? { duty: C.num(d.duty) } : {}) };
+          ...(wh !== null ? { wh } : {}), ...(C.num(d.duty) !== null && wh === null && !k.cycles ? { duty: C.num(d.duty) } : {}) };
         s.devices = devsOf().some(x => x.id === rec.id) ? devsOf().map(x => (x.id === rec.id ? rec : x)) : devsOf().concat(rec);
         edit = null;
         if (await store(first && had ? `${rec.name} saved. Your devices now take the place of the single figure.` : `${rec.name} saved.`, before)) paint();
@@ -1255,8 +1264,8 @@ function canSkip(key) { const open = openMissions(), m = missionsAll().find(x =>
 // Prep mode is for getting ready. Live mode is for getting through something that is happening now:
 // the same supplies and the same calculation, fed with what is really working.
 const isLive = () => !!(S.live && S.live.on);
-const wday = d => { const [y, m, dd] = d.split('-').map(Number); return new Date(y, m - 1, dd).toLocaleDateString('en-MY', { weekday: 'short', day: 'numeric', month: 'short' }); };
-const stamp = iso => new Date(iso).toLocaleString('en-MY', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+const wday = d => { const [y, m, dd] = d.split('-').map(Number); return new Date(y, m - 1, dd).toLocaleDateString(LOC, { weekday: 'short', day: 'numeric', month: 'short' }); };
+const stamp = iso => new Date(iso).toLocaleString(LOC, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
 function liveCtx() {
   const lv = S.live, s = S.settings, t = today(), sit = s.situation || {}, answers = sit.answers || {};
@@ -1264,7 +1273,7 @@ function liveCtx() {
   // While live, only water that has actually been captured counts: the heater's water is added when its step is ticked.
   const r = C.evaluate(scn, live(), { ...s, situation: { ...sit, answers: { ...answers, heaterL: 0 } } }, t, typeLabel);
   const wn = r.needs.find(n => n.id === 'water'), p = wn ? wn.info : null, left = LV.daysLeft(lv, t);
-  const clock = iso => new Date(iso).toLocaleString('en-MY', { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+  const clock = iso => new Date(iso).toLocaleString(LOC, { weekday: 'short', hour: 'numeric', minute: '2-digit' });
   const steps = LV.steps(lv, { answers, water: p, left, heat: C.heatFor(scn, answers, live().filter(C.isGear)), clock }), isDone = k => !!(lv.done[k] && lv.done[k].on);
   return { lv, scn, r, p, left, answers, day: LV.dayNumber(lv, t), usedToday: !!(lv.used && lv.used[t]),
     todo: steps.filter(x => !isDone(x.key)), done: steps.filter(x => isDone(x.key)) };
@@ -1446,10 +1455,10 @@ function viewLog() {
   if (!rows.length) return h + '<p class="empty">Nothing of that kind yet.</p>';
   for (const e of rows) {
     const d = new Date(e.at), ok = !isNaN(d);
-    const k = ok ? d.toLocaleDateString('en-MY', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : String(e.at);
+    const k = ok ? d.toLocaleDateString(LOC, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : String(e.at);
     if (k !== day) { h += (day ? '</ul>' : '') + `<h2 class="sect small">${esc(k)}</h2><ul class="log">`; day = k; }
     const dl = C.num(e.delta) || 0;
-    h += `<li><span class="l-what"><b>${esc(e.item)}</b><small>${esc(ACT[e.type] || e.type)}${ok ? ' · ' + esc(d.toLocaleTimeString('en-MY', { hour: 'numeric', minute: '2-digit' })) : ''}</small></span>
+    h += `<li><span class="l-what"><b>${esc(e.item)}</b><small>${esc(ACT[e.type] || e.type)}${ok ? ' · ' + esc(d.toLocaleTimeString(LOC, { hour: 'numeric', minute: '2-digit' })) : ''}</small></span>
       <span class="l-num"><b class="${dl > 0 ? 'up' : dl < 0 ? 'down' : ''}">${dl > 0 ? '+' : ''}${dl ? esc(val(e.delta)) : ''}</b><small>${esc(val(e.qtyAfter))} left</small></span></li>`;
   }
   return h + '</ul><p class="note">Newest first, up to 400 entries.</p>';
@@ -1529,6 +1538,8 @@ function viewMore() {
       <p class="note">With your own Anthropic API key, Claude reads the pack from your photos and fills in the form for you to check. The same key runs Ask Claude on the Ready screen. The key stays on this phone. Photos go to Anthropic only when you tap Read label, and your list of items (never photos) only when you tap Ask Claude. Use a key made for this app, with a spend limit.</p>
       <label class="f">API key<input id="k-key" class="secret" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="${S.apiKey ? 'Saved. Paste a new one to replace it' : 'sk-ant-…'}"></label>
       <label class="f">Model<select id="k-model">${MODELS.map(m => opt(m.id, m.label, s.apiModel)).join('')}</select></label>
+      <label class="f">Dates on packs are usually written<select id="k-dates">${opt('', `From this phone${(DATE_ORDERS.find(o => o[0] === phoneDates()) || [])[1] ? ': ' + DATE_ORDERS.find(o => o[0] === phoneDates())[1].toLowerCase() : ''}`, s.packDates || '')}${DATE_ORDERS.map(o => opt(o[0], o[1], s.packDates || '')).join('')}</select></label>
+      <p class="note">Used only when a pack does not make the order clear, as with 05/06/27.</p>
       <div class="actions">${S.apiKey ? '<button class="btn danger" type="button" data-act="key-remove">Remove key</button><button class="btn" type="button" data-act="key-test">Test</button>' : ''}<button class="btn primary" type="submit">Save</button></div>`, 'form', ' id="key-form"') +
 
     fold('situation', 'Your household and situation', (() => { const p = SIT.progress((s.situation || {}).answers, (s.situation || {}).other); return `${esc(hh)} · ${p.done} of ${p.total}`; })(), `
@@ -2112,7 +2123,7 @@ function openItem(id, preset, startArea, opts) {
     if (reading) { readAgain = true; return; }             // a photo was added mid-read: read once more when this one ends
     reading = true; paintPhotos();
     try {
-      const out = await readLabel({ apiKey: S.apiKey, model: s.apiModel, blobs, area: areaTouched ? v.area : null, categories: s.foodCategories, types: READ_TYPES, areas: ACTIVE });
+      const out = await readLabel({ apiKey: S.apiKey, model: s.apiModel, blobs, area: areaTouched ? v.area : null, categories: s.foodCategories, region: { order: packOrder() }, types: READ_TYPES, areas: ACTIVE });
       collect(); applyRead(out);
     } catch (e) {
       collect();
@@ -3282,7 +3293,7 @@ function openJourney(at, opts) {
     if (S.apiKey && navigator.onLine) {
       busy = true; toast('Reading the label…');
       try {
-        const out = await readLabel({ apiKey: S.apiKey, model: s.apiModel, blobs: [blob], area: it.area, categories: s.foodCategories, types: READ_TYPES, areas: ACTIVE });
+        const out = await readLabel({ apiKey: S.apiKey, model: s.apiModel, blobs: [blob], area: it.area, categories: s.foodCategories, region: { order: packOrder() }, types: READ_TYPES, areas: ACTIVE });
         if (out.brand) patch.brand = out.brand;
         if (out.model) patch.model = out.model;
         if (it.area === 'water' && it.type === 'treatment' && C.num(it.cap) === null && out.litresPerUnit !== null) patch.cap = out.litresPerUnit;
@@ -4007,6 +4018,7 @@ main.addEventListener('submit', async e => {
   } else if (e.target.id === 'key-form') {
     const key = $('#k-key').value.trim();
     S.settings.apiModel = $('#k-model').value;
+    S.settings.packDates = $('#k-dates').value || null;
     const ok = await guard(async () => { await saveSettings(); if (key) { await DB.put('meta', key, 'apiKey'); S.apiKey = key; } });
     if (ok) {
       render();

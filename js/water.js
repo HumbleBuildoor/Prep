@@ -15,22 +15,28 @@ const num = v => { if (v === null || v === undefined || v === '') return null; c
 
 export const POSTURES = [['bare', 'Bare minimum'], ['basic', 'Basic'], ['comfort', 'Comfortable']];
 
-// Children under 10, counted as a share of an adult: [id, label, share of an adult's water, share of an adult's food].
-// Water: EFSA's adequate intakes by age against the adult average of 2.25 L (2.5 L men, 2.0 L women).
-// Food: Malaysia's Recommended Nutrient Intakes 2017 for energy by age against the adult average of about 2,040 kcal.
-// Each share uses the higher of the boys' and girls' figures and is rounded up to the next 0.05. From 10 years, a person counts as an adult.
+// Children under 10: [id, label, share of an adult's water, kcal a day, litres of water a day at the least].
+// Food: the daily energy requirement of the FAO, WHO and UNU (2001), which is worldwide, taking the highest figure in each band,
+//   boys at the band's top age: 775 kcal at 11 to 12 months, 1,252 at 3 to 4 years, 1,573 at 6 to 7, 1,978 at 9 to 10. A child's
+//   need is its own. It is counted as that many kcal over the adults' figure in use, so it does not shrink when the adults' figure
+//   is fitted lower; it still follows the household when it cuts back or is on the move.
+// Water: EFSA's adequate intakes by age against the adult average of 2.25 L (2.5 L men, 2.0 L women), each rounded up to the next
+//   0.05, so a child's water follows the adults' in heat; and never under the child's own adequate intake.
+// From 10 years, a person counts as an adult.
 export const KIDS = [
-  ['baby', 'Babies under 1', 0.45, 0.4],
-  ['k1', 'Children 1 to 3', 0.6, 0.5],
-  ['k4', 'Children 4 to 6', 0.75, 0.65],
-  ['k7', 'Children 7 to 9', 0.95, 0.9],
+  ['baby', 'Babies under 1', 0.45, 775, 1.0],
+  ['k1', 'Children 1 to 3', 0.6, 1252, 1.3],
+  ['k4', 'Children 4 to 6', 0.75, 1573, 1.6],
+  ['k7', 'Children 7 to 9', 0.95, 1978, 2.1],
 ];
+/** The standard adult figures a household starts on, used when it has none of its own. */
+export const STD_KCAL = 2100, STD_DRINK = 3;
 
 /** The household as head count and as adult shares: { adults, kids, heads, water, food }. */
 export function peopleOf(s) {
-  const adults = Math.max(0, num(s && s.adults) || 0), k = (s && s.kids) || {};
+  const adults = Math.max(0, num(s && s.adults) || 0), k = (s && s.kids) || {}, kc = num(s && s.kcalStandard) || STD_KCAL, dl = num(s && s.drinkL) || STD_DRINK;
   let kids = 0, water = adults, food = adults;
-  for (const [id, , wf, ff] of KIDS) { const n = Math.max(0, Math.round(num(k[id]) || 0)); kids += n; water += n * wf; food += n * ff; }
+  for (const [id, , wf, kcal, least] of KIDS) { const n = Math.max(0, Math.round(num(k[id]) || 0)); kids += n; water += n * Math.max(wf, least / dl); food += n * kcal / kc; }
   return { adults, kids, heads: adults + kids, water, food };
 }
 

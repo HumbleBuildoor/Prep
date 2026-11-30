@@ -672,16 +672,20 @@ test('levels: in order, out of 100, with the share of the next level added', () 
 test('people: children under 10 count as shares of an adult for water and food, and as heads for washing', () => {
   assert.deepEqual(C.peopleOf({ adults: 2 }), { adults: 2, kids: 0, heads: 2, water: 2, food: 2 });
   const p = C.peopleOf({ adults: 2, kids: { baby: 1, k1: 1, k4: 1, k7: 1, nonsense: 9 } });
-  assert.equal(p.heads, 6); assert.equal(p.kids, 4); near(p.water, 2 + 0.45 + 0.6 + 0.75 + 0.95); near(p.food, 2 + 0.4 + 0.5 + 0.65 + 0.9);
-  // every share is a published child's figure over the adult's, rounded up to the next 0.05
-  const up = x => Math.ceil(x * 20 - 1e-9) / 20, water = { baby: 1000, k1: 1300, k4: 1600, k7: 2100 }, food = { baby: 720, k1: 980, k4: 1300, k7: 1750 };
-  for (const [id, , wf, ff] of C.KIDS) { near(wf, up(water[id] / 2250)); near(ff, up(food[id] / 2042.5)); }
-  // in a scenario: one child aged 4 to 6 adds 0.75 of an adult's drinking water, a whole person's washing water, and 0.65 of an adult's food
+  assert.equal(p.heads, 6); assert.equal(p.kids, 4); near(p.water, 2 + 0.45 + 0.6 + 0.75 + 0.95); near(p.food, 2 + (775 + 1252 + 1573 + 1978) / 2100);
+  // water: a published child's figure over the adult's, rounded up to the next 0.05. Food: the child's own kcal a day, worldwide figures.
+  const up = x => Math.ceil(x * 20 - 1e-9) / 20, water = { baby: 1000, k1: 1300, k4: 1600, k7: 2100 }, food = { baby: 775, k1: 1252, k4: 1573, k7: 1978 };
+  for (const [id, , wf, kcal, least] of C.KIDS) { near(wf, up(water[id] / 2250)); assert.equal(kcal, food[id]); near(least, water[id] / 1000); }
+  // a child's need is its own: it does not shrink when the adults' figures are fitted lower, and its water is never under its own adequate intake
+  near(C.peopleOf({ adults: 2, kids: { k4: 1 }, kcalStandard: 1800 }).food * 1800, 2 * 1800 + 1573);
+  near(C.peopleOf({ adults: 2, kids: { k7: 1 }, drinkL: 2 }).water * 2, 2 * 2 + 2.1);
+  near(C.peopleOf({ adults: 2, kids: { k7: 1 }, drinkL: 3.6 }).water, 2.95);                 // in heat a child's water follows the adults'
+  // in a scenario: one child aged 4 to 6 adds 0.75 of an adult's drinking water, a whole person's washing water, and 1,573 kcal of food
   const S0 = { ...S, adults: 2 }, S1 = { ...S, adults: 2, kids: { k4: 1 } }, off = scn('water-cut');
   const w0 = WT.plan(off, [], S0, {}, { target: 3 }), w1 = WT.plan(off, [], S1, {}, { target: 3 });
   near(w1.D / w0.D, 2.75 / 2); near(w1.W / w0.W, 3 / 2);
   const f0 = C.evaluate(scn('shops-closed'), [], S0, TODAY).needs.find(n => n.id === 'food').lines[0].perDay, f1 = C.evaluate(scn('shops-closed'), [], S1, TODAY).needs.find(n => n.id === 'food').lines[0].perDay;
-  near(f1 / f0, 2.65 / 2);
+  near(f1 / f0, (2 + 1573 / 2100) / 2);
 });
 
 test('gear: a listed stove is a stove, is never counted as fuel, and never asks for a burn time', () => {
@@ -947,4 +951,27 @@ test('devices: Wh a day from watts and hours, more on a mains socket, and kept o
   near(C.powerFor(s, true), C.powerFloor(s), 1e-9);                              // away: the essentials only
   near(C.powerFor({ ...s, useWh: 5 }, false), C.powerFloor(s) + cpap + fan, 1e-9);   // listed devices take the place of a single figure
   assert.equal(C.powerFor({ ...S, useWh: 800 }, false), 800);                     // with no devices, the single figure still rules
+});
+
+test('a motor that cycles draws as much of its rated watts as the household’s own climate makes it', () => {
+  const tropic = { climate: { id: 'tropic', hotC: 32, rh: 80 } }, office = { climate: { hotC: 29.5, rh: 80, meanC: 25 } }, mild = { climate: { hotC: 27.5, rh: 50 } }, cold = { climate: { hotC: 12, rh: 70 } }, desert = { climate: { hotC: 50, rh: 10, meanC: 47 } };
+  near(C.dutyOf('fridge', tropic), 0.019 * (28 - 4), 1e-9);                      // 0.46: a study chose 0.45 for homes in Southeast Asia
+  near(C.dutyOf('fridge', office), 0.386, 0.02);                                 // 0.40 in a 25°C room: an office test measured 0.386
+  near(C.dutyOf('fridge', mild), 1 / 3, 1e-9);                                   // a 21.5°C room: the rule of thumb is about one third
+  near(C.dutyOf('fridge', cold), 1 / 3, 1e-9); assert.equal(C.dutyOf('fridge', desert), 0.8); assert.equal(C.dutyOf('fridge', {}), 0.4);   // never under a third
+  near(C.dutyOf('aircon', office), 0.4, 0.02);                                   // measured: 0.4 with 29 to 30°C outside and 25°C inside
+  near(C.dutyOf('aircon', tropic), 0.6, 0.02);                                   // the figure the same study used for homes
+  assert.equal(C.dutyOf('aircon', cold), 0.1); assert.equal(C.dutyOf('aircon', desert), 0.95); assert.equal(C.dutyOf('aircon', {}), 0.6);
+  assert.equal(C.dutyOf('fan', tropic), null); assert.equal(C.dutyOf(undefined, tropic), null);
+  near(C.deviceWh({ kind: 'fridge', w: 150, h: 24, duty: 0.9 }, tropic), 150 * 24 * 0.456 / 0.85, 1e-6);   // the climate, not a figure saved with the device
+  near(C.deviceWh({ kind: 'fridge', w: 150, h: 24 }, {}), 150 * 24 * 0.4 / 0.85, 1e-9);
+  near(C.deviceWh({ kind: 'fridge', wh: 1000, w: 150, h: 24 }, tropic), 1000 / 0.85, 1e-9);                 // the energy label wins
+  near(C.deviceWh({ kind: 'fan', w: 58, h: 8 }, tropic), 58 * 8 / 0.85, 1e-9);                              // any other device is as it was
+  near(C.devicesWh({ ...S, ...tropic, posture: 'comfort', devices: [{ kind: 'fridge', w: 150, h: 24, keep: 'comfort' }] }), 150 * 24 * 0.456 / 0.85, 1e-6);
+});
+
+test('the label reader assumes no country: it is told the usual order where the household is, and the pack comes first', () => {
+  const with_ = readPrompt(null, [], {}, null, { order: 'month/day/year' }), without = readPrompt(null, [], {}, null);
+  assert.match(with_, /Where the owner lives, dates on packs are usually written month\/day\/year\. Go by the pack itself/);
+  assert.match(without, /go by the pack itself/); assert.match(without, /give null for the date/); assert.doesNotMatch(with_ + without, /Malaysia/);
 });

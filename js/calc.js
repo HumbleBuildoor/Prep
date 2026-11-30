@@ -2,6 +2,7 @@
 // No DOM and no storage in here, so this file can be unit-tested in Node.
 
 import * as W from './water.js';
+import { climateOf } from './needs.js';
 
 export const DAY = 864e5;
 
@@ -138,13 +139,34 @@ export const KEEP = ['bare', 'basic', 'comfort'];
 export const AC_EFF = 0.85;
 
 /**
+ * The share of its rated watts a motor that cycles draws over the hours it is on, from the air the household lives in.
+ * null for any other device.
+ *   A fridge works against the gap between the room and its inside, about 4°C: 0.019 for each degree of that gap, and never under
+ *   one third. The line passes close to three published figures: about one third in homes in the United States (a rule of thumb),
+ *   0.386 measured in an office in Malaysia, and the 0.45 the same study chose for homes in Southeast Asia. None of the three
+ *   states a room temperature: they are read here as 21.5°C, 25°C and 28°C. The room is taken at the average temperature of the
+ *   household's hottest month, as there is no cooling in a cut.
+ *   An air-con works against the gap between a hot day outside and the room: 0.087 for each degree over 25°C. One study measured
+ *   0.4 with 29 to 30°C outside and 25°C inside, in an office, and used 0.6 for homes: the line gives 0.39 at 29.5°C and 0.61 at
+ *   32°C. It is the rougher of the two.
+ *   Until the household's climate is known: 0.4 for a fridge, between the published figures, and the study's 0.6 for an air-con.
+ */
+export function dutyOf(kind, s) {
+  if (kind !== 'fridge' && kind !== 'aircon') return null;
+  const c = climateOf(s), clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  if (kind === 'fridge') return c ? clamp(0.019 * (c.mean - 4), 1 / 3, 0.8) : 0.4;
+  return c ? clamp(0.087 * (c.hot - 25), 0.1, 0.95) : 0.6;
+}
+
+/**
  * Wh a day one listed device takes from stored power. d: { w, h, duty?, wh?, n?, usb? }. wh, when given, is its Wh a day outright
- * (a fridge's label, say). duty is the share of the time a motor that cycles is running. A device on a mains socket costs more
+ * (a fridge's label, say). For a fridge or an air-con the share of its rated watts it draws comes from the household's climate (s). A device on a mains socket costs more
  * than it uses, because the power station has to make mains power; one on USB or DC is counted as it is.
  */
-export function deviceWh(d) {
+export function deviceWh(d, s) {
   if (!d) return 0;
-  const own = num(d.wh), raw = own !== null ? own : (num(d.w) || 0) * (num(d.h) || 0) * (num(d.duty) ?? 1);
+  const duty = dutyOf(d.kind, s) ?? num(d.duty) ?? 1;
+  const own = num(d.wh), raw = own !== null ? own : (num(d.w) || 0) * (num(d.h) || 0) * duty;
   return Math.max(0, raw) * Math.max(1, Math.round(num(d.n) || 1)) / (d.usb ? 1 : AC_EFF);
 }
 
@@ -156,7 +178,7 @@ export function devicesWh(s, posture) {
   const list = s && Array.isArray(s.devices) ? s.devices : [];
   if (!list.length) return null;
   const at = KEEP.indexOf(posture || W.postureOf(s));
-  return list.reduce((x, d) => x + (Math.max(0, KEEP.indexOf(d.keep)) <= at ? deviceWh(d) : 0), 0);
+  return list.reduce((x, d) => x + (Math.max(0, KEEP.indexOf(d.keep)) <= at ? deviceWh(d, s) : 0), 0);
 }
 
 /** kcal per adult a day. Bare minimum eats the survival ration; Basic and Comfortable eat the standard one. */
