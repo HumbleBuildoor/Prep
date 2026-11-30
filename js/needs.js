@@ -32,9 +32,9 @@ const HENRY = {
 };
 export function bmr(sex, age, kg) { const r = HENRY[sex].find(x => age < x[0]); return r[1] * kg + r[2]; }
 
-/** Water turnover in ml a day (Yamada et al. 2022, equation 1), for a non-athlete at sea level in a high-HDI country. */
-export function turnover(sex, age, kg, pal, tempC, rh) {
-  return 1076 * pal + 14.34 * kg + (sex === 'm' ? 374.9 : 0) + 5.823 * rh - 0.3529 * age * age + 24.78 * age + 1.865 * tempC * tempC - 19.66 * tempC - 713.1;
+/** Water turnover in ml a day (Yamada et al. 2022, equation 1), for a non-athlete in a high-HDI country. altM: metres above the sea. */
+export function turnover(sex, age, kg, pal, tempC, rh, altM = 0) {
+  return 1076 * pal + 14.34 * kg + (sex === 'm' ? 374.9 : 0) + 5.823 * rh + 0.4726 * altM - 0.3529 * age * age + 24.78 * age + 1.865 * tempC * tempC - 19.66 * tempC - 713.1;
 }
 /** The share of turnover that is drunk or eaten. The body makes about 10% itself and takes in about 5% through skin and lungs. */
 export const INTAKE = 0.85;
@@ -52,15 +52,38 @@ export const CLIMATES = [
 ];
 
 /**
- * The air a climate is counted at: { hot, mean, rh }. hot is the high of a hot day, used when the power is off or on the move,
- * because there is no cooling. mean is the day's average, used when the power is on: the equation was fitted to outdoor means.
- * The gap between the two is an estimate: about 4°C where the air is humid, 6 in between, 7.5 where it is dry.
+ * The air a climate is counted at: { hot, mean, rh, alt }. hot is the high of a hot day, used when the power is off or on the
+ * move, because there is no cooling. mean is the day's average, used when the power is on: the equation was fitted to outdoor
+ * means. A climate read from weather records brings its own mean (meanC) and altitude (altM). For one picked by hand the gap
+ * between high and mean is an estimate: about 4°C where the air is humid, 6 in between, 7.5 where it is dry; and altitude is 0.
  */
 export function climateOf(s) {
   const c = s && s.climate, hot = num(c && c.hotC), rh = num(c && c.rh);
   if (hot === null || rh === null) return null;
-  const h = clamp(hot, -20, 50), r = clamp(rh, 5, 100);
-  return { id: c.id || '', hot: h, mean: h - (r >= 70 ? 4 : r >= 40 ? 6 : 7.5), rh: r };
+  const h = clamp(hot, -20, 50), r = clamp(rh, 5, 100), own = num(c.meanC);
+  return { id: c.id || '', hot: h, mean: own !== null ? Math.min(h, clamp(own, -30, 50)) : h - (r >= 70 ? 4 : r >= 40 ? 6 : 7.5), rh: r, alt: clamp(num(c.altM) ?? 0, 0, 5000) };
+}
+
+/**
+ * A climate from daily weather records: the month that is hottest by day, averaged over the years given.
+ * d: { time: ['yyyy-mm-dd'], tmax: [], tmean?: [], tmin?: [], rh?: [] }.
+ * Returns { month, hotC, meanC, rh } (meanC and rh are null when the records do not hold them), or null with too few days.
+ */
+export function climateFrom(d) {
+  const m = Array.from({ length: 12 }, () => ({ n: 0, max: 0, nm: 0, mean: 0, nr: 0, rh: 0 }));
+  ((d && d.time) || []).forEach((day, i) => {
+    const k = Number(String(day).slice(5, 7)) - 1, hi = num(d.tmax && d.tmax[i]);
+    if (!(k >= 0 && k < 12) || hi === null) return;
+    const lo = num(d.tmin && d.tmin[i]), avg = num(d.tmean && d.tmean[i]) ?? (lo !== null ? (hi + lo) / 2 : null), rh = num(d.rh && d.rh[i]);
+    m[k].n++; m[k].max += hi;
+    if (avg !== null) { m[k].nm++; m[k].mean += avg; }
+    if (rh !== null) { m[k].nr++; m[k].rh += rh; }
+  });
+  let best = -1;
+  m.forEach((x, k) => { if (x.n >= 20 && (best < 0 || x.max / x.n > m[best].max / m[best].n)) best = k; });
+  if (best < 0) return null;
+  const x = m[best], r1 = v => Math.round(v * 10) / 10;
+  return { month: best + 1, hotC: r1(x.max / x.n), meanC: x.nm ? r1(x.mean / x.nm) : null, rh: x.nr ? Math.round(x.rh / x.nr) : null };
 }
 
 /** Whether enough is known about an adult to fit figures to them. Under 18 the equations do not apply, so the standard figure stays. */
@@ -78,7 +101,7 @@ export function person(p, c) {
   const b = bmr(p.sex, age, kg);
   const out = { bmr: b, kcal: { bare: b * PAL.bare + more, home: b * PAL.home + more, move: b * PAL.move + more }, protein: 0.83 * kg + (x ? x.protein : 0), water: null, turn: null };
   if (c) {
-    const floor = AI[p.sex] + (x ? x.waterL : 0), t = (pal, temp) => turnover(p.sex, age, kg, pal, temp, c.rh);
+    const floor = AI[p.sex] + (x ? x.waterL : 0), t = (pal, temp) => turnover(p.sex, age, kg, pal, temp, c.rh, c.alt);
     const turn = { on: t(PAL.home, c.mean), off: t(PAL.home, c.hot), move: t(PAL.move, c.hot) };
     const L = ml => Math.max(floor, ml * INTAKE / 1000 + (x ? x.waterL : 0));
     const on = L(turn.on), off = Math.max(on, L(turn.off));

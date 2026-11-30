@@ -16,7 +16,7 @@ import * as GEAR from './gear.js';
 import * as NEED from './needs.js';
 import * as DEV from './devices.js';
 
-const APP_VERSION = '1.34.0';
+const APP_VERSION = '1.35.0';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -508,11 +508,8 @@ function viewReady() {
   for (const x of views) if (!x.v.covered && (!weak || x.v.ratio < weak.v.ratio)) weak = x;
   const heroCls = !S.scenarios.length || covered === S.scenarios.length ? 'ok' : covered === 0 ? 'bad' : 'short';
 
+  // Live mode is one tap away on every screen, from the top bar. What is open is on the To do tab.
   let h = levelCard();
-  // Live mode is always one tap away, even before anything is logged: its steps help on the day whatever the stock.
-  h += '<button class="livelink" data-act="live-go">Something is happening now<small>Start Live mode</small></button>';
-  const m = todoModel(), open = openMissions().length + m.gaps.length + m.bags.length + m.now.length + m.finds.length + m.flags.length;
-  if (open) h += `<a class="todolink" href="#todo"><span>To do</span><b>${open} open${m.now.length ? ` · ${m.now.length} due now` : ''}</b></a>`;
   if (!items.length) {
     h += `<div class="card"><h2>Start here</h2><p class="note">Add your first item with a photo of the pack, or bring in a backup file.</p>
       <div class="actions start"><button class="btn primary" data-act="add">Add item</button><a class="btn" href="#more">Import a backup</a></div></div>`;
@@ -525,8 +522,7 @@ function viewReady() {
   h += `<div class="posture"><span class="mono">How far you would cut back</span><div class="seg" role="group" aria-label="How far you would cut back">${WT.POSTURES.map(p =>
       `<button data-act="posture" data-v="${p[0]}" aria-pressed="${pos === p[0]}">${p[1]}</button>`).join('')}</div>
       <div class="posture-line"><span class="note">A person a day: ${n0(C.kcalFor({}, s))} kcal, ${n1(s.drinkL ?? 3)} L to drink, ${n1(WT.washLitres(s))} L to wash and cook.</span>
-      <button class="chip fitchip${s.fit ? ' on' : ''}" data-act="fit">${s.fit ? 'Fitted to you' : 'Fit to you'}</button>
-      ${items.some(i => i.area === 'food') ? '<button class="btn small" data-act="meals">Plan meals</button>' : ''}</div></div>`;
+      <button class="chip fitchip${s.fit ? ' on' : ''}" data-act="fit">${s.fit ? 'Fitted to you' : 'Fit to you'}</button></div></div>`;
   h += '<ul class="tilegrid">' + views.map(({ scn, v }) =>
     `<li><button class="scn t-${v.cls}" data-act="scn" data-id="${esc(scn.id)}"><span class="ringbox">${ring(v.ratio, v.cls, v.days === null ? '–' : v.days === Infinity ? '✓' : fmtDays(v.days))}</span>
       <span class="t-of">of ${plural(v.of, 'day')}</span><span class="t-name">${esc(scn.name)}</span><span class="t-lim">${esc(v.limit)}</span></button></li>`).join('') +
@@ -661,6 +657,27 @@ function fitFigures(d) {
   return `<span class="mono">Your household, a day</span>${water}${food}${pets}`;
 }
 
+const WEATHER = 'https://archive-api.open-meteo.com/v1/archive';
+/**
+ * The climate where the phone is, read from three years of daily weather: the month that is hottest by day, and the altitude.
+ * The position is rounded to about 10 km before it leaves the phone, and is not kept.
+ */
+async function fetchClimate(lat, lon) {
+  const r1 = v => Math.round(v * 10) / 10, y = new Date().getFullYear();
+  const ask = async daily => {
+    const res = await fetch(`${WEATHER}?latitude=${r1(lat)}&longitude=${r1(lon)}&start_date=${y - 3}-01-01&end_date=${y - 1}-12-31&daily=${daily}&timezone=auto`);
+    if (res.status === 400) return null;      // the service does not take one of those names
+    if (!res.ok) throw new Error('weather ' + res.status);
+    return res.json();
+  };
+  // Mean temperature and humidity when the service has them; the plain highs and lows if it does not take those names.
+  const j = (await ask('temperature_2m_max,temperature_2m_mean,relative_humidity_2m_mean')) || (await ask('temperature_2m_max,temperature_2m_min'));
+  const d = j && j.daily, c = d && NEED.climateFrom({ time: d.time, tmax: d.temperature_2m_max, tmean: d.temperature_2m_mean, tmin: d.temperature_2m_min, rh: d.relative_humidity_2m_mean });
+  if (!c) throw new Error('no climate');
+  return { ...c, altM: C.num(j.elevation) === null ? null : Math.max(0, Math.round(j.elevation)) };
+}
+const PIN_ICON = '<path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>';
+
 function openFit() {
   const s = S.settings, count = k => Math.max(0, Math.round(C.num(s[k]) || 0)), nP = { dog: count('dogs'), cat: count('cats') };
   // A working copy: nothing changes until Save.
@@ -683,11 +700,31 @@ function openFit() {
       $('#fit-out', dlg).innerHTML = fitFigures(d);
       openFigs.forEach(k => { const e = dlg.querySelector(`details.fig[data-fig="${k}"]`); if (e) e.open = true; });
     };
+    // The climate from the phone's own location, when it has one and is online. The tiles stay as the way to do it by hand.
+    let locMsg = '', locBad = false;
+    const say = (m, bad) => { locMsg = m || ''; locBad = !!bad; const e = $('#fit-loc', dlg); if (e) { e.textContent = locMsg; e.hidden = !locMsg; e.classList.toggle('bad', locBad); } };
+    const locate = async () => {
+      if (!navigator.geolocation) return say('This browser cannot give a location. Pick a climate below.', true);
+      say('Finding where you are…');
+      let pos;
+      try { pos = await new Promise((res, rej) => navigator.geolocation.getCurrentPosition(res, rej, { enableHighAccuracy: false, timeout: 20000, maximumAge: 3600000 })); }
+      catch (e) { return say(e && e.code === 1 ? 'Location is switched off for this app. Allow it in your browser, or pick a climate below.' : 'Could not find where you are. Pick a climate below.', true); }
+      say('Reading the climate there…');
+      try {
+        const c = await fetchClimate(pos.coords.latitude, pos.coords.longitude);
+        w.climate = { id: 'auto', hotC: c.hotC, rh: c.rh ?? (w.climate ? C.num(w.climate.rh) : null), meanC: c.meanC, altM: c.altM, month: c.month };
+        locMsg = c.rh === null ? 'Temperature filled in. Humidity was not available: type it.' : ''; locBad = false;
+        if (dlg.querySelector('.dlg.fit')) paint();
+      } catch (e) { say(navigator.onLine === false ? 'You are offline. Pick a climate below.' : 'Could not reach the weather service. Pick a climate below.', true); }
+    };
     const paint = () => {
-      const c = w.climate;
+      const c = w.climate, auto = !!c && c.id === 'auto';
       remember();
       dlg.innerHTML = `<div class="dlg fit"><div class="dlg-head"><h2>Fit to you</h2><button class="btn small" type="button" data-x="close">Close</button></div>
         <span class="mono">Your climate</span>
+        ${navigator.geolocation ? `<button class="btn locbtn${auto ? ' on' : ''}" type="button" data-x="locate">${svg(PIN_ICON)}${auto ? 'From your location' : 'Use my location'}</button>` : ''}
+        <p class="note floc${locBad ? ' bad' : ''}" id="fit-loc"${locMsg ? '' : ' hidden'}>${esc(locMsg)}</p>
+        ${auto ? `<p class="note">The hottest month where you are is ${new Date(2024, (C.num(c.month) || 1) - 1, 1).toLocaleDateString('en-MY', { month: 'long' })}${C.num(c.altM) !== null ? `, and you are ${n0(c.altM)} m above the sea` : ''}. Your position was rounded to about 10 km, sent once, and not kept. Weather data by Open-Meteo.com.</p>` : ''}
         <div class="ftiles" role="group" aria-label="Your climate">${NEED.CLIMATES.map(k => `<button class="ftile" type="button" data-clim="${k.id}" aria-pressed="${!!c && c.id === k.id}"><span class="ft-ico">${svg(CLIM_ICON[k.id])}</span><b>${esc(k.name)}</b></button>`).join('')}</div>
         ${c ? `<div class="fclim"><label class="f">A hot day, °C<input id="ft-hot" type="number" inputmode="decimal" min="-20" max="50" step="1" value="${v(c.hotC)}"></label><label class="f">Humidity, %<input id="ft-rh" type="number" inputmode="decimal" min="5" max="100" step="5" value="${v(c.rh)}"></label></div>` : ''}
         <span class="mono">Adults</span>
@@ -710,7 +747,7 @@ function openFit() {
     paint();
     dlg.oninput = e => {
       const t = e.target, n = C.num(t.value), set = (o, k) => { if (n === null) delete o[k]; else o[k] = n; };
-      if (t.id === 'ft-hot' && w.climate) w.climate.hotC = n;
+      if (t.id === 'ft-hot' && w.climate) { const c = w.climate, old = C.num(c.hotC); if (C.num(c.meanC) !== null && old !== null && n !== null) c.meanC = Math.round((c.meanC + n - old) * 10) / 10; c.hotC = n; }      // a climate read from records keeps its gap between high and mean
       else if (t.id === 'ft-rh' && w.climate) w.climate.rh = n;
       else if (t.dataset.pa !== undefined) set(w.people[+t.dataset.pa], 'age');
       else if (t.dataset.pk !== undefined) set(w.people[+t.dataset.pk], 'kg');
@@ -723,6 +760,7 @@ function openFit() {
       if (!x) return;
       if (x.x === 'close') return dlg.close();
       if (x.x === 'who') { dlg.close(); return openJourney('who'); }
+      if (x.x === 'locate') return locate();
       if (x.clim) { const k = NEED.CLIMATES.find(c => c.id === x.clim); w.climate = w.climate && w.climate.id === k.id ? null : { id: k.id, hotC: k.hotC, rh: k.rh }; return paint(); }
       if (x.sex) { const p = w.people[+x.i]; if (p.sex === x.sex) delete p.sex; else p.sex = x.sex; if (p.sex !== 'f') delete p.state; return paint(); }
       if (x.st) { const p = w.people[+x.i]; if (p.state === x.st) delete p.state; else p.state = x.st; return paint(); }
@@ -736,7 +774,7 @@ function openFit() {
       for (const k of ['dog', 'cat']) for (const [i, p] of w.petsBy[k].entries()) {
         if (C.num(p.kg) !== null && !NEED.pet(k, p, null)) return err(`${petName({ kind: k, i })}: type its weight in kg, from 0.3 to 120.`);
       }
-      s.climate = w.climate ? { id: w.climate.id || '', hotC: C.num(w.climate.hotC), rh: C.num(w.climate.rh) } : null;
+      s.climate = w.climate ? { id: w.climate.id || '', hotC: C.num(w.climate.hotC), rh: C.num(w.climate.rh), ...(w.climate.id === 'auto' ? Object.fromEntries(['meanC', 'altM', 'month'].filter(k => C.num(w.climate[k]) !== null).map(k => [k, C.num(w.climate[k])])) : {}) } : null;
       s.people = w.people.map(p => (NEED.personOk(p) ? { sex: p.sex, age: C.num(p.age), kg: C.num(p.kg), ...(p.sex === 'f' && p.state ? { state: p.state } : {}) } : young(p) ? { age: C.num(p.age) } : {}));
       s.petsBy = Object.fromEntries(['dog', 'cat'].map(k => [k, w.petsBy[k].map(p => (C.num(p.kg) !== null ? { kg: C.num(p.kg), stage: p.stage || 'adult' } : {}))]));
       const before = LVL.assess(levelChecks()).passed;
@@ -893,6 +931,7 @@ function supplyBoard(area) {
         : own ? `Phones and one light alone${fd === null ? ' are not covered yet' : ` would last ${readDays(fd)} days`}.` : 'List what you would run in a cut, and the days follow it.';
       return `<button class="usebtn" type="button" data-act="poweruse" aria-label="Daily use: ${n0(use)} Wh a day, ${what}. Change it."><span class="mono">Daily use</span><b>${n0(use)} Wh</b><small>${devs.length ? plural(devs.length, 'device') : own ? 'yours' : 'phones and one light'}</small><i aria-hidden="true">›</i></button>
         <p class="note sbnote">${note}</p>`; })() : ''}
+    ${area === 'food' && all.length ? `<button class="usebtn" type="button" data-act="meals" aria-label="Plan meals from the food you hold."><span class="mono">Meals</span><b>Plan meals</b><small>from what you hold</small><i aria-hidden="true">›</i></button>` : ''}
     ${by.length ? `<div class="chiprow" role="group" aria-label="Where it is kept"><button class="chip" data-act="sloc" data-v="" aria-pressed="${!loc}">All<b>${all.length}</b></button>${by.map(x => `<button class="chip" data-act="sloc" data-v="${esc(x.l)}" aria-pressed="${loc === x.l}">${esc(x.l)}<b>${x.n}</b></button>`).join('')}</div>` : ''}`;
 }
 

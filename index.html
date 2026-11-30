@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://api.anthropic.com https://*.workers.dev; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://api.anthropic.com https://*.workers.dev https://archive-api.open-meteo.com; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="theme-color" content="#090c0b">
 <meta name="description" content="Household preparedness: your rank, your next mission, your supplies and how long they last when water, power or the shops stop.">
 <title>Prep</title>
@@ -16,6 +16,7 @@
 <header class="top">
   <h1>Prep</h1>
   <span class="pill p-plain" id="net" hidden>Offline</span>
+  <button class="livelink" data-act="live-go" aria-label="Something is happening now. Start Live mode."><i aria-hidden="true"></i>Live</button>
   <button class="btn primary" data-act="add"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add item</button>
 </header>
 <div id="banner"></div>

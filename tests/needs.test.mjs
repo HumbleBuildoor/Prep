@@ -26,7 +26,7 @@ test('resting burn follows the Oxford equations by sex and age band', () => {
 
 test('one adult: energy by activity, protein by weight, water by climate', () => {
   const c = N.climateOf(HOME), p = N.person(HOME.people[0], c);
-  assert.deepEqual(c, { id: 'tropic', hot: 32, mean: 28, rh: 80 });
+  assert.deepEqual(c, { id: 'tropic', hot: 32, mean: 28, rh: 80, alt: 0 });
   near(p.bmr, 14.2 * 80 + 593, 1e-9);
   near(p.kcal.bare, 1729 * 1.27, 1e-9); near(p.kcal.home, 1729 * 1.53, 1e-9); near(p.kcal.move, 1729 * 2, 1e-9);
   near(p.protein, 0.83 * 80, 1e-9);
@@ -87,4 +87,21 @@ test('water on the move has its own figure, and falls back to the power-off one'
   assert.equal(W.plan(scn, [], { ...s, drinkMoveL: 4.5 }, {}, { target: 3 }).D, 9);
   const home = { id: 'y', place: 'home', days: 3, tap: false, grid: false };
   assert.equal(W.plan(home, [], { ...s, drinkMoveL: 4.5 }, {}, { target: 3 }).D, 8);   // at home with the power off: the power-off figure
+});
+
+test('a climate read from weather records: the month hottest by day, its own mean, and altitude in the water figure', () => {
+  const time = [], tmax = [], tmean = [], tmin = [], rh = [];
+  for (let y = 2023; y <= 2025; y++) for (let m = 1; m <= 12; m++) for (let d = 1; d <= 28; d++) {
+    time.push(`${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`);
+    const hot = m === 5 ? 34 : 31;                                   // May is the hottest month
+    tmax.push(hot + (y - 2024)); tmin.push(hot - 9 + (y - 2024)); tmean.push(hot - 4.5 + (y - 2024)); rh.push(m === 5 ? 76 : 82);
+  }
+  assert.deepEqual(N.climateFrom({ time, tmax, tmean, rh }), { month: 5, hotC: 34, meanC: 29.5, rh: 76 });
+  assert.deepEqual(N.climateFrom({ time, tmax, tmin }), { month: 5, hotC: 34, meanC: 29.5, rh: null });    // no mean given: halfway between high and low
+  assert.equal(N.climateFrom({ time: time.slice(0, 10), tmax: tmax.slice(0, 10) }), null);                    // too few days to call it a climate
+  assert.equal(N.climateFrom(null), null);
+  const auto = N.climateOf({ climate: { id: 'auto', hotC: 34, rh: 76, meanC: 29.5, altM: 1500 } });
+  assert.deepEqual(auto, { id: 'auto', hot: 34, mean: 29.5, rh: 76, alt: 1500 });                              // its own mean, not the estimated gap
+  const low = N.person({ sex: 'm', age: 40, kg: 80 }, { ...auto, alt: 0 }), high = N.person({ sex: 'm', age: 40, kg: 80 }, auto);
+  near(high.turn.on - low.turn.on, 0.4726 * 1500, 1e-9);                                                      // 0.47 ml for each metre
 });

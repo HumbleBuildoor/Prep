@@ -769,3 +769,12 @@ details.fig > summary { display: flex; align-items: center; gap: 12px; padding: 
 .keepseg { display: flex; } .keepseg button { flex: 1; padding: 0 6px; font-size: 14px; }
 .pedit .note { margin: 0; } .puse .err { margin: 0; color: var(--bad); font-size: 14px; }
 @media (max-width: 380px) { .pl-row { grid-template-columns: 88px 1fr 52px 56px; } }
+
+/* 1.35: Live mode is entered from the top bar */
+.top .livelink { width: auto; min-height: 40px; padding: 0 12px; gap: 7px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--warn); font: 600 13px var(--body); letter-spacing: .02em; justify-content: center; flex: none; margin-left: auto; }
+.top .livelink i { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); } body.live .top .livelink { display: none; }
+.top .livelink + .btn { margin-left: 0; }
+
+/* 1.35: the climate from the phone's location */
+.locbtn { gap: 8px; min-height: 48px; justify-content: center; } .locbtn svg { width: 20px; height: 20px; } .locbtn.on { border-color: var(--ok); color: var(--ok); background: var(--ok-soft); font-weight: 600; }
+.floc { margin: 0; } .floc.bad { color: var(--bad); }
