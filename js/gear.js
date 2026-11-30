@@ -66,6 +66,7 @@ export const CATALOG = {
     { key: 'torch', label: 'Torch', icon: '<path d="M4 9l5 2h9a2 2 0 0 1 0 4H9l-5 2z"/><path d="M13 13h2"/>', set: { area: 'power', type: 'light', kind: 'torch', name: 'Torch' } },
     { key: 'headlamp', label: 'Headlamp', icon: '<path d="M4 13a8 8 0 0 1 16 0"/><rect x="9" y="11" width="6" height="5" rx="1.5"/><path d="M12 19v2M8 18.5l-1 1.500M16 18.500l1 1.500"/>', set: { area: 'power', type: 'light', kind: 'headlamp', name: 'Headlamp' } },
     { key: 'lantern', label: 'Lantern', icon: '<path d="M9 8h6l1 9H8z"/><path d="M10 8V6h4v2M9 20h6M8 17h8"/><path d="M10 6a2 2 0 0 1 4 0"/>', set: { area: 'power', type: 'light', kind: 'lantern', name: 'Lantern' } },
+    { key: 'solarlight', label: 'Solar light', icon: '<circle cx="12" cy="6.5" r="2.5"/><path d="M12 1.5v1M7.5 3.500l.7.7M16.500 3.500l-.7.7M6 6.500h1M17 6.500h1"/><path d="M9 13h6l1 7H8z"/><path d="M10 13v-1.500h4V13"/>', set: { area: 'power', type: 'light', kind: 'solarlight', name: 'Solar light' } },
     kit('light', 'candles', 'Candles', '<rect x="9" y="10" width="6" height="11" rx="1"/><path d="M12 10V8"/><path d="M12 6.5c1-1.200 1-2.300 0-3.500-1 1.200-1 2.300 0 3.500z"/>'),
     kit('light', 'batteries', 'Spare batteries', '<rect x="7" y="6" width="10" height="15" rx="2"/><path d="M10 6V4h4v2M10 12h4M12 10v4"/>'),
   ],

@@ -19,8 +19,9 @@ import * as WATCH from './watch.js';
 import { localeOf, packDates } from './region.js';
 import * as HOLD from './hold.js';
 import * as CC from './monitor.js';
+import * as WAYS from './ways.js';
 
-const APP_VERSION = '1.43.0';
+const APP_VERSION = '1.44.0';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -381,6 +382,9 @@ const ICON = {
   plus: '<path d="M12 5v14M5 12h14"/>',
 };
 ICON.fit = ICON.you; ICON.more = ICON.second; ICON.bag = ICON.bags; ICON.vehicle = ICON.carkit = ICON.car; ICON.safehouse = ICON.second; ICON.storage = ICON.other = ICON.store; ICON.reach = ICON.place; ICON.nobag = ICON.bags;
+// Fallbacks: one line in that becomes three ways out, and a picture for each job.
+ICON.ways = '<path d="M3 12h5M8 12c3 0 3-6 7-6h5M8 12c3 0 3 6 7 6h5M8 12h12"/><path d="M18 4l2 2-2 2M18 10l2 2-2 2M18 16l2 2-2 2"/>';
+const JOB_ICON = { drink: AREA_ICON.water, treat: GEAR.CATALOG.water[0].icon, eat: AREA_ICON.food, light: ICON.light, charge: AREA_ICON.power, leave: ICON.place };
 /** The picture for a mission: what it is about, at a glance. */
 const missionIcon = c => { const k = c.topic || c.id; return svg(ICON[k] || AREA_ICON[k === 'stock' ? 'water' : k] || AREA_ICON.kit); };
 const thingIcon = t => { const k = thingKind(t); return svg(ICON[k] || AREA_ICON[k] || AREA_ICON.kit); };
@@ -715,6 +719,9 @@ function viewYou() {
       ${tile('poweruse', AREA_ICON.power, 'Power you use', `${n0(C.powerFor(s, false))} Wh a day`, devs.length ? plural(devs.length, 'device') + ' listed' : own ? 'your own figure' : 'phones and one light', devs.length > 0 || own > 0)}
       ${tile('situation', ICON.plan || ICON.you, 'Your situation', `${sit.done} of ${sit.total} answered`, 'people, water, vehicle, money, plan', sit.done >= sit.total, '', 'wide')}
     </div>
+    ${iv.js.finished ? (wy => `<button class="wstrip" type="button" data-act="ways" aria-label="Fallbacks: ${wy.met} of ${wy.jobs.length} jobs have ${wy.target} ways that fail differently. Open the board.">
+      <span class="ws-h"><span class="mono">Fallbacks</span><b>${wy.met}<small>/${wy.jobs.length}</small></b></span>
+      <span class="ws-jobs">${wy.jobs.map(j => `<span class="ws-j${j.ok ? ' ok' : ''}">${svg(JOB_ICON[j.id])}${wayDots(j, wy.target)}</span>`).join('')}</span></button>`)(waysNow()) : ''}
     ${postureBlock()}`;
   // The interviews: what is left to answer, then the way back into each.
   const dots = (done, total) => `<span class="dots">${Array.from({ length: Math.min(12, total) }, (_, i) => `<i class="${i < Math.round(done / total * Math.min(12, total)) ? 'on' : ''}"></i>`).join('')}</span>`;
@@ -1848,7 +1855,7 @@ function route() {
   main.scrollTop = 0;
 }
 
-function refresh() { if (settleJourney()) guard(saveSettings); render(); renderBanner(); }
+function refresh() { const a = settleJourney(), b = settleLadder(); if (a || b) guard(saveSettings); render(); renderBanner(); }
 
 // ---------- dialogs ----------
 let dlgCleanup = null;
@@ -2959,6 +2966,42 @@ const gasMax = () => (gasAuto() ? gasMonthG() : Math.max(0, C.num(S.settings.gas
 /** The butane can the app knows: its grams and its minutes of flame, from the item form's own template. */
 const CAN = TEMPLATES.fuel[0].set;
 
+// ---------- fallbacks ----------
+/**
+ * What the fallbacks are read from (js/ways.js): the answers, the gear and stock at hand, and a day of this household's own figures at
+ * the Bare minimum, so that a day of water means its day. What is kept at a second place is not at hand, and what is past its date
+ * counts only where the household counts such things.
+ */
+function waysCtx() {
+  const s = S.settings, sit = s.situation || {}, a = sit.answers || {}, bare = yardSettings('bare'), t0 = today();
+  const good = i => { const d = C.daysLeft(i.bestBefore, t0); return d === null || d >= 0 || !!s.countExpired; };
+  const items = live().filter(i => (C.num(i.qty) || 0) > 0 && good(i)), hand = items.filter(i => !C.elsewhere(i, s));
+  const t = C.totals(hand), pp = C.peopleOf(s), pets = (C.num(s.dogs) || 0) + (C.num(s.cats) || 0), seconds = locsOf('safehouse');
+  const heat = C.heatFor({ place: 'home', grid: false }, a, hand.filter(i => i.area === 'fuel' && i.type === 'stove'));
+  const how = loc => { const mine = placeFacts(loc).reach; return [].concat(mine !== undefined ? mine : (seconds.length === 1 && a.reach) || []); };
+  return { answers: a, other: sit.other || {}, has: (area, type, kind) => hand.some(i => i.area === area && i.type === type && i.kind === kind),
+    treatOther: hand.some(i => i.area === 'water' && i.type === 'treatment' && i.kind !== 'filter' && i.kind !== 'tablets'),
+    dayL: pp.water * (C.num(bare.drinkHotL) ?? 4) + pets * (C.num(bare.petWaterEach) || 0), dayKcal: pp.food * C.kcalFor({ ration: 'household' }, bare), dayWh: C.powerFloor(bare),
+    waterL: t.water, readyKcal: hand.filter(i => i.area === 'food' && !i.needsCooking).reduce((x, i) => x + (C.num(i.qty) || 0) * (C.num(i.kcal) || 0), 0), storedWh: t.power, fuelMin: t.fuel,
+    lights: hand.filter(i => i.area === 'power' && i.type === 'light' && i.kind !== 'solarlight').length, stove: heat.stove, stoveOwned: heat.owns, vehicles: locsOf('vehicle').length,
+    seconds: seconds.map(l => ({ name: l, how: how(l), reach: how(l).length > 0, litres: C.totals(items.filter(i => i.location === l)).water })) };
+}
+/** The fallbacks today, against the ways a rank asks of each job. A week is the first rank that asks, and the only one the app checks so far. */
+const waysNow = () => WAYS.read(waysCtx(), WAYS.targetAt(50));
+
+/**
+ * A row added to the ladder after a household has earned a rank never takes that rank away. On the ranks it held when the row arrived
+ * the row is an extra: shown, worth doing, and not waited for. The rank held is recorded once, when the first run is finished, and
+ * travels with the settings to the household's other devices.
+ */
+function settleLadder() {
+  const s = S.settings;
+  if (S.error || SYNC.busy || C.num((s.ladder || {}).ways) !== null || !(s.journey || {}).finished) return false;      // never from a household half arrived from its other devices
+  const all = levelChecks();
+  s.ladder = { ...(s.ladder || {}), ways: LVL.assess({ ...all, 50: (all[50] || []).filter(c => c.id !== 'ways') }).passed };
+  return true;
+}
+
 /** The checks behind each level the app can check so far. The 3-day levels are measured at the Bare minimum, a week at Basic, so a level means the same in every household. */
 function levelChecks() {
   const s = S.settings, a = (s.situation || {}).answers || {}, items = live(), js = journeyState(), ft = NEED.fit(s);
@@ -3079,13 +3122,18 @@ function levelChecks() {
   const pets5 = !(pets && a5) ? [] : [{ id: 'petfood', topic: 'pets', t: 'pets', loc: home, have: ptd, of: WEEK, unit: 'days', label: 'Pet food for a week', ok: ptd >= WEEK, share: ptd / WEEK, act: 'bag:pets',
     add: petL.length ? `+ ${fmtDays(WEEK - Math.min(WEEK, petL[0].days))} days of ${petL[0].label.toLowerCase()}` : '', hint: petL.length > 1 ? `and ${petL[1].label.toLowerCase()}` : '',
     step: petL.length ? petL.map(l => `${l.label} covers ${fmtDays(Math.min(WEEK, l.days))} of 7 days.`).join(' ') + ' Add the rest, and log it under Pets.' : '' }];
+  // Fallbacks: two ways of doing each vital job that do not fail together. One row stands for all six jobs; the board behind it shows each.
+  // On a rank the household held before this row existed, it is an extra.
+  const wy = waysNow(), wadv = WAYS.advice(wy.short), kept = C.num((s.ladder || {}).ways);
+  const ways5 = [{ id: 'ways', topic: 'ways', short: 'Fallbacks', t: 'home', loc: home, opt: kept !== null && kept >= 50, have: wy.met, of: wy.jobs.length, unit: 'jobs', label: 'Two ways to do each vital job',
+    ok: wy.met >= wy.jobs.length, share: wy.share, act: 'ways', add: wadv.add, hint: wy.short ? `${wy.jobs.length - wy.met} of ${wy.jobs.length} jobs short` : '', step: wadv.step }];
   const docs = [].concat(a.docs || []), docsOk = docs.some(x => x === 'paper' || x === 'digital'), cashOk = !!a.cash && a.cash !== 'none';
   const own = (s.situation || {}).other || {};      // a place to go, or a way to get there, given in the household's own words counts
   const placeOk = [].concat(a.elsewhere || []).some(x => x !== 'none') || !!own.elsewhere || seconds.length > 0, reachOk = [].concat(a.reach || []).length > 0 || !!own.reach;
   const trigOk = a.trigger === 'yes' || a.trigger === 'rough', rallyOk = a.rally === 'yes';
   return {
     // Water first, and with it the rest of the week's water when the home cannot hold it.
-    50: [...water5, ...more5, ...food5, ...power5, ...pets5],
+    50: [...water5, ...more5, ...food5, ...power5, ...pets5, ...ways5],
     40: [
       { id: 'bags', t: 'you', have: a.bagEach === 'yes' ? 1 : a.bagEach === 'one' ? 0.5 : 0, of: 1, label: 'A grab bag for each adult', ok: a.bagEach === 'yes', share: a.bagEach === 'one' ? 0.5 : 0, act: 'chapter:40:c40-bags',
         step: a.bagEach === 'one' ? 'You share one bag. Set up a second, so each adult carries their own.' : a.bagEach === 'no' ? 'Set up a bag for each adult. A backpack you already own will do.' : 'Say whether each adult has a grab bag.' },
@@ -3453,6 +3501,9 @@ function goAct(go, key) {
   const [act, arg, extra] = String(go || '').split(':'), c = checkOf(key);
   if (act === 'thing') openThing(String(go).length > 6 ? String(go).slice(6) : c ? c.t : '');
   else if (act === 'places') openPlaces();
+  else if (act === 'ways') openWays(arg || '');
+  else if (act === 'gear') openJourney('g-' + arg, { chapter: 45 });
+  else if (act === 'situation') openSituation(SIT.SECTIONS.findIndex(x => x.id === arg) + 1);
   else if (act === 'fit') openFit();
   else if (act === 'hold') openHold();
   else if (act === 'journey') openJourney(arg || undefined, { mission: key });
@@ -3515,6 +3566,43 @@ function openMission(key) {
       if (e.target.closest('[data-x="close"]')) return dlg.close();
       if (e.target.closest('[data-x="skip"]')) { dlg.close(); return void (await skipMission(m.key)); }
       if (e.target.closest('[data-x="go"]')) { dlg.close(); goAct(m.c.act, m.key); }
+    };
+  });
+}
+
+/** Four dots for a job: filled for each way that fails differently, dashed for a way the rank asks for and the household lacks. */
+const wayDots = (j, T) => `<span class="wdots" aria-hidden="true">${Array.from({ length: WAYS.MAX_WAYS }, (_, i) => `<i class="${i < j.n ? 'on' : i < T ? 'ask' : ''}"></i>`).join('')}</span>`;
+/**
+ * The fallbacks board: each vital job with the ways this household has of doing it. A dot is a way that fails differently from the
+ * others. A way that would fail together with one already counted is shown, and not counted. One tap opens what adds the next way.
+ */
+function openWays(at) {
+  openDlg(() => {
+    let open = at || (waysNow().short || {}).id || '';
+    const low = x => String(x || '').charAt(0).toLowerCase() + String(x || '').slice(1), cap = x => String(x || '').charAt(0).toUpperCase() + String(x || '').slice(1);
+    const paint = () => {
+      const r = waysNow(), T = r.target;
+      const said = w => (w.counted ? `Fails when ${WAYS.failsText(w.deps)}.${w.note ? ` ${cap(w.note)}.` : ''}` : w.have ? `Not counted: it fails together with ${low(w.with)}.` : w.note ? `${cap(w.note)}.` : '');
+      const shown = w => w.have || w.note || w.suggest !== false;      // a way the app would never suggest is listed only once the household has it
+      const way = w => `<li class="wy ${w.counted ? 'on' : w.have ? 'dup' : 'no'}"><b class="wy-m" aria-hidden="true">${w.counted ? '●' : w.have ? '=' : '○'}</b>
+          <span class="wy-t"><b>${esc(w.label)}</b>${said(w) ? `<small>${esc(said(w))}</small>` : ''}</span>
+          ${!w.have && w.go && w.tip && w.suggest !== false ? `<button class="btn small" type="button" data-go="${esc(w.go)}" aria-label="${esc(w.label)}: ${w.ask ? 'answer' : 'add it'}">${w.ask ? 'Answer' : 'Add'}</button>` : ''}</li>`;
+      dlg.innerHTML = `<div class="dlg wyb"><div class="dlg-head"><span class="thg-h"><span class="th-ico">${svg(ICON.ways)}</span><h2>Fallbacks</h2></span><button class="btn small" type="button" data-x="close">Close</button></div>
+        <p class="note">Each vital job, and the ways you have of doing it. Two ways that fail together count as one.</p>
+        <div class="wlegend" role="img" aria-label="${esc(WAYS.TARGETS.map(([lv, n]) => `${LVL.LEVELS.find(L => L.n === lv).name} asks for ${n} ways of each job`).join('. '))}."><span class="mono">Asked</span>${WAYS.TARGETS.map(([lv, n]) => `<span class="wl${n === T ? ' now' : ''}"><b>${n}</b><small>${esc(LVL.LEVELS.find(L => L.n === lv).name.toLowerCase())}</small></span>`).join('')}</div>
+        <ul class="wjobs">${r.jobs.map(j => `<li class="wjob ${j.ok ? 'ok' : 'short'}${open === j.id ? ' open' : ''}"><button class="wj-h" type="button" data-job="${j.id}" aria-expanded="${open === j.id}" aria-label="${esc(j.label)}: ${plural(j.n, 'way')} that ${j.n === 1 ? 'counts' : 'count'}, ${T} asked. ${open === j.id ? 'Close' : 'Open'} it.">
+            <span class="wj-ico">${svg(JOB_ICON[j.id])}</span><b>${esc(j.label)}</b>${wayDots(j, T)}<span class="mono wj-n">${j.n}</span></button>
+          ${open === j.id ? `<ul class="wys">${j.ways.filter(shown).map(way).join('')}</ul>` : ''}</li>`).join('')}</ul>
+        <details class="why"><summary class="mono">What this is</summary><p class="note">Supplies say how long you last. Fallbacks say how surely. The US Army plans four ways to keep in contact, chosen so that one failure does not take out two. This board borrows that rule for six jobs at home, read from your answers and your gear. A week asks for two ways. A month and three months will ask for three and four, once the app can check those ranks.</p></details>
+        <div class="dlg-foot"><button class="btn grow" type="button" data-x="ladder">Ranks</button></div></div>`;
+    };
+    paint();
+    dlg.onclick = e => {
+      const go = e.target.closest('[data-go]'), job = e.target.closest('[data-job]');
+      if (e.target.closest('[data-x="close"]')) return dlg.close();
+      if (e.target.closest('[data-x="ladder"]')) { dlg.close(); return openLevels(); }
+      if (go) { dlg.close(); return goAct(go.dataset.go, '50:ways'); }
+      if (job) { open = open === job.dataset.job ? '' : job.dataset.job; paint(); }
     };
   });
 }
@@ -4258,6 +4346,7 @@ document.addEventListener('click', async e => {
     case 'ladder': openLevels(); break;
     case 'thing': openThing(b.dataset.v); break;
     case 'places': openPlaces(); break;
+    case 'ways': openWays(b.dataset.v || ''); break;
     case 'gloc': S.f.gloc = b.dataset.v; render(); break;
     case 'sloc': S.f.loc = b.dataset.v; render(); break;
     case 'poweruse': openPowerUse(); break;
@@ -4569,7 +4658,7 @@ async function start() {
     console.error(e);
     S.error = 'This browser would not open the app\'s storage. Private or incognito windows often block it. Open the app in a normal window.';
   }
-  if (settleJourney()) guard(saveSettings);
+  { const a = settleJourney(), b = settleLadder(); if (a || b) guard(saveSettings); }
   route(); renderBanner();
   try { if (!S.error && S.view === 'ready' && journeyCtx().fresh && !sessionStorage.getItem('prep.noauto')) openJourney(); } catch (e) { /* the card on Home still offers it */ }
   try { const from = sessionStorage.getItem('prep.updatedFrom'); if (from) { sessionStorage.removeItem('prep.updatedFrom'); if (from !== APP_VERSION) toast(`Updated to version ${APP_VERSION}.`); } } catch (e) { /* ignore */ }
