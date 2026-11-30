@@ -836,6 +836,25 @@ test('a bag is measured for its share of the household, and stock at a second pl
   assert.equal(fed([tin('Home'), tin('Cabin')]), fed([tin('Home')]));
 });
 
+test('power: the household\'s own daily figure counts at home, the essentials everywhere else', () => {
+  const s = { ...DEFAULT_SETTINGS, adults: 2, posture: 'bare' }, T = '2026-11-30';
+  const station = { id: 'p', area: 'power', type: 'station', name: 'Station', location: 'Home', qty: 1, cap: 1024, confirmed: true };
+  const home = { id: 'h', place: 'home', days: 3, tap: true, grid: false, shops: true, ration: 'household' }, away = { id: 'a', place: 'away', days: 3, tap: false, grid: false, shops: false, ration: 'household', locations: ['Home'] };
+  const perDay = (scn, set) => C.evaluate(scn, [station], set, T).needs.find(n => n.id === 'power').lines[0].perDay;
+  // the essentials: two phones at half a charge, and a little for light
+  assert.equal(C.powerFloor(s), 28); assert.equal(C.powerFor(s), 28); assert.equal(C.powerFloor({ ...s, posture: 'basic' }), 46);
+  assert.equal(perDay(home, s), 28);
+  // with a figure of its own, the home is counted at that figure, whatever the posture
+  const own = { ...s, useWh: 800 };
+  assert.equal(C.powerFor(own), 800); assert.equal(C.powerFor({ ...own, posture: 'comfort' }), 800); assert.equal(C.powerFloor(own), 28);
+  assert.equal(perDay(home, own), 800);
+  assert.ok(Math.abs(C.evaluate(home, [station], own, T).needs.find(n => n.id === 'power').lines[0].days - 1.28) < 1e-9);
+  // away from home it is the essentials again, and a bag carries its share of those
+  assert.equal(C.powerFor(own, true), 28); assert.equal(perDay(away, own), 28); assert.equal(perDay({ ...away, share: 0.5 }, own), 14);
+  // nothing, zero or nonsense means no figure of its own
+  for (const bad of [null, undefined, 0, -5, '', 'x']) assert.equal(C.powerFor({ ...s, useWh: bad }), 28, String(bad));
+});
+
 import * as GEAR from '../js/gear.js';
 import { normalise as normaliseRead, buildPrompt as readPrompt } from '../js/reader.js';
 import { AREAS, ACTIVE, UI_AREAS } from '../js/defaults.js';

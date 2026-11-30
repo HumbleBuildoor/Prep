@@ -39,6 +39,7 @@ The app has two modes. **Prep mode** is for getting and staying ready. **Live mo
 - **Adaptive plans for food, cooking fuel and power**, the same way as water: routes by the household's state, real limits, and clever moves first (what the home already has, things that do two jobs, things that store flat).
 - The rest of the questions as a short chapter for each level, and the long list retired.
 - **Pictures before words, across the rest of the app.** To do rows, briefings, the ladders, Supplies, Live mode and More, in the style of the home screen.
+- **Power, the rest of the way.** A daily figure of the household's own is in. Next: a list of devices (watts, hours a day, how vital each is), so the figure is a budget by tier; then what comes in (a solar panel, the car) and a plan for what to switch off first to reach a number of days; then one real day on the power station, measured, in place of the estimates.
 - **More than one measure of readiness.** Rank counts time for now. Safety, comfort and proof (gear tried, a drill done) join it once the app has features that can measure them properly.
 - **Manuals for the exact gear.** With a brand and model, the app finds the maker's manual and keeps a short field card of it on the device: how to use it, its limits, its safety warnings, how to fix it. Advice in an event is then drawn from the gear really at hand.
 - **What to get for each gap**: what to look for first, then products that meet it.

@@ -113,9 +113,19 @@ export function applyCaps(base, groups) {
  * Stored power used in a day, in Wh: a charge a day for each phone the household keeps going, half of that at Bare minimum
  * (low-power mode, one phone kept for news and calls), and a little for light. With no count given, one phone for each adult.
  */
-export function powerFor(s) {
+/** Wh a day for the essentials alone: the phones, and a little for light. This is the floor, and what every rank is measured with. */
+export function powerFloor(s) {
   const phones = Math.max(0, num(s.phones) ?? Math.round(W.peopleOf(s).adults));
   return phones * (num(s.phoneWh) ?? 18) * (W.postureOf(s) === 'bare' ? 0.5 : 1) + (num(s.otherWh) ?? 10);
+}
+
+/**
+ * Wh a day. At home it is the household's own figure when it has given one (useWh): what it intends to run in a cut, whatever
+ * the posture. Without one, and always away from home, it is the essentials: nobody carries a fridge in a bag.
+ */
+export function powerFor(s, away) {
+  const own = num(s.useWh);
+  return !away && own !== null && own > 0 ? own : powerFloor(s);
 }
 
 /** kcal per adult a day. Bare minimum eats the survival ration; Basic and Comfortable eat the standard one. */
@@ -275,7 +285,7 @@ export function evaluate(scn, items, s, today, labelOf) {
 
   if (!scn.grid || away) {
     const p = by('power').filter(it => !isGear(it));
-    needs.push(need('power', 'Power', [line('power', 'Stored power', stock(p), 'Wh', powerFor(s) * share)], target, { logged: p.length > 0 }));
+    needs.push(need('power', 'Power', [line('power', 'Stored power', stock(p), 'Wh', powerFor(s, away) * share)], target, { logged: p.length > 0 }));
   }
 
   if (!scn.shops || away) {

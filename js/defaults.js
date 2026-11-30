@@ -84,6 +84,7 @@ export const DEFAULT_SETTINGS = {
   flameMinPerDay: 30, boilMinPerL: 4,
   // Power: counted for each phone, and less at Bare minimum. phones: null means one for each adult.
   phones: null, phoneWh: 18, otherWh: 10,
+  useWh: null,                 // the household's own figure for power used at home in a cut, Wh a day; null means the essentials
   powerWhPerDay: 50,          // the single figure used before power was counted by the phone; kept for older versions
   noResupplyDays: 3,           // shops that are open are still not counted on for this many days at the start of an event
   oilCap: 0.1, oilCategory: 'Oil & Fat', sweetCap: 0, sweetCategory: 'Honey & Sweeteners',
@@ -179,8 +180,8 @@ export const SOURCES = [
   { what: 'No shopping for the first 3 days of an event',
     why: 'A working rule, not a published figure: open shops are busiest and emptiest at the start, so food, fuel and pet food are counted for those days even when shops are open. Set it to 0 to count on open shops from day one.',
     url: '', from: 'Working rule. Change it under Rations and rules.' },
-  { what: 'Power: 18 Wh a day for each phone, half of that at Bare minimum, and 10 Wh for light',
-    why: 'An estimate, not a published standard. One full charge of a phone is about 15 to 19 Wh (a 4,000 to 5,000 mAh battery at 3.85 V). At Bare minimum the app counts half a charge a day: low-power mode, and one phone kept for news and calls. 10 Wh runs a small LED lantern for a few hours. Power bank energy is mAh × 3.7 V ÷ 1000, times 0.85 for conversion loss.',
+  { what: 'Power: your own daily figure, or 18 Wh a day for each phone, half of that at Bare minimum, and 10 Wh for light',
+    why: 'Set what you intend to run in a cut on the Power board, in Wh a day: watts times hours, read from the device or from a power station’s own display. Days at home then follow your figure. Without one the app counts the essentials only, and ranks and grab bags always use the essentials, so a rank means the same in every home. The essentials are an estimate, not a published standard. One full charge of a phone is about 15 to 19 Wh (a 4,000 to 5,000 mAh battery at 3.85 V). At Bare minimum the app counts half a charge a day: low-power mode, and one phone kept for news and calls. 10 Wh runs a small LED lantern for a few hours. Power bank energy is mAh × 3.7 V ÷ 1000, times 0.85 for conversion loss.',
     url: '', from: 'Estimate. Change it under Rations and rules to match your devices.' },
   { what: 'Scenario lengths',
     why: 'Three days for a grab bag and two weeks at home follow common public-health advice. The other lengths are planning choices. Change them freely.',

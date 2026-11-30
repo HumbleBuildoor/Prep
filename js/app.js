@@ -14,7 +14,7 @@ import * as JN from './journey.js';
 import * as LVL from './levels.js';
 import * as GEAR from './gear.js';
 
-const APP_VERSION = '1.31.1';
+const APP_VERSION = '1.31.2';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -571,6 +571,44 @@ function viewGear() {
  * The board at the head of Water, Food and Power: how much there is, how long it would last at home if everything stopped, and where
  * it is kept. A tap on a place shows only what is there. The days are for the whole home, so they show only with every place in view.
  */
+/** The household's own figure for the power it uses at home in a cut, in Wh a day, or 0 when it has not given one. */
+const ownUse = () => { const n = C.num(S.settings.useWh); return n !== null && n > 0 ? n : 0; };
+
+/** Sets the daily power figure: one number, with a small sum beside it for anyone who knows watts and hours. */
+function openPowerUse() {
+  const s = S.settings, floor = C.powerFloor({ ...s, posture: 'bare' });
+  openDlg(() => {
+    dlg.innerHTML = `<div class="dlg puse"><div class="dlg-head"><h2>Power you use in a cut</h2><button class="btn small" type="button" data-x="close">Close</button></div>
+      <label class="f big">Wh a day<input id="pu-wh" type="number" inputmode="decimal" min="0" step="1" placeholder="${n0(floor)}" value="${esc(ownUse() || '')}" aria-describedby="pu-err"></label>
+      <p class="err" id="pu-err" hidden></p>
+      <span class="mono">Work it out</span>
+      <div class="pucalc"><label class="f">Watts<input id="pu-w" type="number" inputmode="decimal" min="0" step="1" placeholder="60"></label><span aria-hidden="true">×</span><label class="f">Hours a day<input id="pu-h" type="number" inputmode="decimal" min="0" max="24" step="0.5" placeholder="8"></label><button class="btn" type="button" data-x="sum">Add</button></div>
+      <p class="note">Watts are on the device’s label, and a power station shows the watts it is putting out. Add each thing you would run. Left blank, the app counts phones and one light: ${n0(floor)} Wh a day.</p>
+      <div class="dlg-foot">${ownUse() ? '<button class="btn small" type="button" data-x="clear">Clear</button>' : ''}<button class="btn primary grow" type="button" data-x="save">Save</button></div></div>`;
+    const el = id => $('#' + id, dlg), err = m => { const e = el('pu-err'); e.textContent = m || ''; e.hidden = !m; };
+    const put = async v => { s.useWh = v; if (await guard(saveSettings)) { dlg.close(); refresh(); toast(v ? `Daily use set to ${n0(v)} Wh.` : 'Back to phones and one light.'); } };
+    dlg.oninput = () => err('');
+    dlg.onclick = async e => {
+      const x = (e.target.closest('[data-x]') || {}).dataset;
+      if (!x) return;
+      if (x.x === 'close') return dlg.close();
+      if (x.x === 'sum') {
+        const w = C.num(el('pu-w').value), h = C.num(el('pu-h').value);
+        if (w === null || w <= 0 || h === null || h <= 0 || h > 24) return err('Type the watts, and the hours a day from 0 to 24.');
+        el('pu-wh').value = String(Math.round((C.num(el('pu-wh').value) || 0) + w * h)); el('pu-w').value = ''; el('pu-h').value = ''; err(''); el('pu-w').focus();
+        return;
+      }
+      if (x.x === 'clear') return put(null);
+      if (x.x === 'save') {
+        const raw = el('pu-wh').value.trim(), n = C.num(raw);
+        if (raw === '') return put(null);
+        if (n === null || n <= 0) return err('Type a number above 0, or leave it blank for phones and one light.');
+        return put(Math.round(n));
+      }
+    };
+  });
+}
+
 function supplyBoard(area) {
   const s = S.settings, all = live().filter(it => uiArea(it.area) === area), loc = s.locations.includes(S.f.loc) ? S.f.loc : '';
   const amt = its => { const t = C.totals(its); return area === 'water' ? t.water : area === 'food' ? t.kcal : t.power; };
@@ -586,7 +624,9 @@ function supplyBoard(area) {
       <div class="gh-m">${loc ? '' : `<div class="gm"><span class="mono">Lasts</span><span class="bar"><i style="width:${d ? Math.round(Math.min(1, d / 14) * 100) : 0}%"></i></span><b>${days} d</b></div>`}
         ${side.map(x => `<div class="gm"><span class="mono">${x[0]}</span><span></span><b>${x[1]}${x[2] ? ' ' + x[2] : ''}</b></div>`).join('')}</div></div>
     ${by.length > 1 && sum > 0 ? `<span class="locbar" aria-hidden="true">${by.filter(x => x.a > 0).map((x, i) => `<i class="lb${i % 4}${loc && loc !== x.l ? ' dim' : ''}" style="flex:${x.a}"></i>`).join('')}</span>` : ''}
-    ${area === 'power' ? '<p class="note sbnote">The days are for phones and one light. A fridge, a fan or other appliances are not counted yet.</p>' : ''}
+    ${area === 'power' ? (() => { const own = ownUse(), floor = C.powerFloor({ ...s, posture: 'bare' }), fd = (stopDays({ useWh: null }).find(x => x.id === 'power') || {}).days;
+      return `<button class="usebtn" type="button" data-act="poweruse" aria-label="Daily use: ${n0(own || floor)} Wh a day, ${own ? 'your own figure' : 'phones and one light'}. Change it."><span class="mono">Daily use</span><b>${n0(own || floor)} Wh</b><small>${own ? 'yours' : 'phones and one light'}</small><i aria-hidden="true">›</i></button>
+        <p class="note sbnote">${own ? `Phones and one light alone${fd === null || fd === undefined ? ' are not covered yet' : ` would last ${readDays(fd)} days`}.` : 'Set what you intend to run in a cut, and the days follow it.'}</p>`; })() : ''}
     ${by.length ? `<div class="chiprow" role="group" aria-label="Where it is kept"><button class="chip" data-act="sloc" data-v="" aria-pressed="${!loc}">All<b>${all.length}</b></button>${by.map(x => `<button class="chip" data-act="sloc" data-v="${esc(x.l)}" aria-pressed="${loc === x.l}">${esc(x.l)}<b>${x.n}</b></button>`).join('')}</div>` : ''}`;
 }
 
@@ -597,7 +637,7 @@ function viewSupplies() {
   const chip = (id, label) => `<button class="chip" data-act="area" data-v="${id}" aria-pressed="${f.area === id}">${id ? areaIcon(id) : ''}${esc(label)}</button>`;
   const board = ['water', 'food', 'power'].includes(f.area);      // on a board the place is chosen by its chips, so it does not open the filters
   const active = (f.loc && !board ? 1 : 0) + (f.st ? 1 : 0) + (f.sort && f.sort !== 'due' ? 1 : 0), open = f.open || active > 0;
-  return `<div class="searchrow"><input type="search" id="f-q" data-f="q" placeholder="Search ${total} items" value="${esc(f.q)}" aria-label="Search">
+  return `<div class="searchrow"><input type="search" id="f-q" data-f="q" placeholder="Search ${total} ${total === 1 ? 'item' : 'items'}" value="${esc(f.q)}" aria-label="Search">
       <button class="btn icon${active ? ' on' : ''}" data-act="filters" aria-expanded="${open}" aria-label="Filters and sorting">${svg(FILTER)}${active ? `<b>${active}</b>` : ''}</button></div>
     <div class="chiprow" role="group" aria-label="Area">${chip('', 'All')}${UI_AREAS.filter(a => a.id !== 'kit').map(a => chip(a.id, a.short)).join('')}</div>
     ${['water', 'food', 'power'].includes(f.area) ? supplyBoard(f.area) : ''}
@@ -2198,7 +2238,7 @@ function settleJourney() {
 function levelChecks() {
   const s = S.settings, a = (s.situation || {}).answers || {}, items = live(), js = journeyState();
   // The same yardstick in every home: Bare minimum, and never less per day than the app's own defaults. A household may plan for more than that, not less.
-  const bare = { ...s, posture: 'bare', ...Object.fromEntries(['kcalSurvival', 'proteinPerDay', 'drinkL', 'drinkHotL', 'washBareL', 'petWaterEach', 'flameMinPerDay', 'boilMinPerL', 'phoneWh', 'otherWh'].map(k => [k, Math.max(C.num(s[k]) ?? 0, DEFAULT_SETTINGS[k])])) };
+  const bare = { ...s, posture: 'bare', useWh: null, ...Object.fromEntries(['kcalSurvival', 'proteinPerDay', 'drinkL', 'drinkHotL', 'washBareL', 'petWaterEach', 'flameMinPerDay', 'boilMinPerL', 'phoneWh', 'otherWh'].map(k => [k, Math.max(C.num(s[k]) ?? 0, DEFAULT_SETTINGS[k])])) };
   const pets = (C.num(s.dogs) || 0) + (C.num(s.cats) || 0);
   // Level 20: dry taps for 3 days, power on. Only water that is in the home counts: no empty containers, no river or pool.
   const wp = WT.plan({ id: 'level-20', place: 'home', grid: true, tap: false, shops: true, days: 3 }, items.filter(i => i.area === 'water' && !C.elsewhere(i, s)), bare, { ...a, containersL: 0, tubL: 0, source: [] }, { pets, target: 3 });
@@ -2356,8 +2396,8 @@ function thingList() {
 const thingsNow = () => LVL.things(levelChecks(), thingList());
 
 /** How long water, food and power would last at home if taps, power and shops all stopped today, at the Bare minimum. */
-function stopDays() {
-  const r = C.evaluate({ id: 'all-off', name: '', place: 'home', grid: false, tap: false, shops: false, days: READ_MAX, ration: 'household' }, live(), { ...S.settings, posture: 'bare' }, today(), typeLabel);
+function stopDays(over) {
+  const r = C.evaluate({ id: 'all-off', name: '', place: 'home', grid: false, tap: false, shops: false, days: READ_MAX, ration: 'household' }, live(), { ...S.settings, posture: 'bare', ...over }, today(), typeLabel);
   return [['water', 'Water'], ['food', 'Food'], ['power', 'Power']].map(([id, label]) => { const n = r.needs.find(x => x.id === id); return { id, label, days: !n || !n.logged ? null : Math.min(READ_MAX, C.cover(n, READ_MAX)) }; });
 }
 /** The readouts count as far as a year, the longest length on the ladder. A number that stopped at 30 hid every change above it. */
@@ -2417,7 +2457,7 @@ function levelCard() {
       <span class="lvl-n">${CHEVRONS(rank.n)}<b>${esc(rank.name)}</b><small>Rank ${rank.tag}</small></span>
       <span class="lvl-rank"><span class="mono">${R.nxt ? `<b>${R.pct}%</b> to ${esc(R.nxt.name)}` : 'Top rank'}</span></span></span></button>`;
   h += `<div class="reads-top mono">If everything stopped today<span>Bare minimum</span></div><div class="reads">${stopDays().map((r, i) => { const d = r.days, cls = d === null ? 'none' : d < 1 ? 'bad' : d < 3 ? 'low' : 'ok';
-      return `<button class="read r-${cls}" type="button" data-act="board" data-v="${r.id}" aria-label="${r.label}: ${d === null ? 'not logged' : `${readDays(d)} days`}. Open the ${r.label.toLowerCase()} board."><span class="mono">${areaIcon(r.id)}${r.label}</span><span class="read-n"><b>${readDays(d)}</b><small>${d === null ? 'not logged' : 'days'}</small></span><span class="bar"><i style="width:${d === null ? 0 : Math.round(Math.min(1, d / 14) * 100)}%;animation-delay:${0.4 + i * 0.15}s"></i></span></button>`; }).join('')}</div>`;
+      return `<button class="read r-${cls}" type="button" data-act="board" data-v="${r.id}" aria-label="${r.label}: ${d === null ? 'not logged' : `${readDays(d)} days`}. Open the ${r.label.toLowerCase()} board."><span class="mono">${areaIcon(r.id)}${r.label}</span><span class="read-n"><b>${readDays(d)}</b><small>${d === null ? 'not logged' : r.id === 'power' && ownUse() ? 'days at your use' : 'days'}</small></span><span class="bar"><i style="width:${d === null ? 0 : Math.round(Math.min(1, d / 14) * 100)}%;animation-delay:${0.4 + i * 0.15}s"></i></span></button>`; }).join('')}</div>`;
   // The interview comes before the jobs: what is left to answer shows whatever the rank, because answering needs nothing bought.
   // A screen added to the first run after a household finished it is asked here too: it never takes a rank away, and it is never left unasked.
   const js = journeyState(), added = js.finished ? js.steps.filter(st => !screenKnown(st, journeyCtx())) : [], cl = js.finished && !added.length ? chaptersLeft()[0] : null;
@@ -2809,7 +2849,7 @@ function openJourney(at, opts) {
 
     light: st => {
       const items = live().filter(it => it.area === 'power').sort(byAge), keys = POWER_GEAR.map(g => g.key), others = items.filter(x => !keys.includes(x.kind));
-      const phones = C.num(s.phones) ?? Math.round(C.peopleOf(s).adults), wh = C.powerFor({ ...s, posture: 'bare' });
+      const phones = C.num(s.phones) ?? Math.round(C.peopleOf(s).adults), wh = C.powerFloor({ ...s, posture: 'bare' });
       return `<section class="jq"><h2>${esc(st.title)}</h2><p class="jwhy">${esc(st.why)}</p>
         <div class="jrows">${stepRow('phones', 'Phones to keep charged', phones, 'the ones you would rely on')}</div>
         <p class="jmeans">Counted as ${n0(wh)} Wh a day at the Bare minimum: half a charge for each phone on low-power mode, and a little for light. For 3 days that is ${n0(wh * 3)} Wh.</p>
@@ -3230,6 +3270,7 @@ document.addEventListener('click', async e => {
     case 'places': openPlaces(); break;
     case 'gloc': S.f.gloc = b.dataset.v; render(); break;
     case 'sloc': S.f.loc = b.dataset.v; render(); break;
+    case 'poweruse': openPowerUse(); break;
     case 'board': Object.assign(S.f, { area: b.dataset.v, loc: '', q: '', st: '' }); if (S.view === 'supplies') { render(); main.scrollTop = 0; } else location.hash = '#supplies'; break;
     case 'gearstep': openJourney('g-' + b.dataset.v, { chapter: 45 }); break;
     case 'chapter': openJourney(undefined, { chapter: Number(b.dataset.v) }); break;

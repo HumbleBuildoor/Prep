@@ -29,7 +29,8 @@ export function context({ settings, locations, scenarioLines, note, today, plan 
     `Their own planning figures, per adult a day, with how far they have chosen to cut back (${POSTURES.find(x => x[0] === postureOf(s))[1]}): ${postureOf(s) === 'bare' ? s.kcalSurvival : s.kcalStandard} kcal, ${s.proteinPerDay} g protein, ` +
       `${s.drinkL ?? 3} L of drinking water (${s.drinkHotL ?? 4} L with the power off or on the move), ${washLitres(s)} L of water for washing and cooking. ` +
       `Washing water can be any clean water. At home, ${s.reserveDays ?? 1} day(s) of sealed drinking water per person is held back and not counted. ` +
-      `Stored power is counted for ${s.phones ?? s.adults} phone(s) at ${s.phoneWh ?? 18} Wh each a day (half of that when they cut back to Bare minimum) plus ${s.otherWh ?? 10} Wh for light.`,
+      (Number(s.useWh) > 0 ? `At home they plan to use ${Math.round(Number(s.useWh))} Wh of stored power a day in a cut: their own figure, and what the days of power at home are worked out with. Away from home, and for their rank, power is counted for ` : 'Stored power is counted for ') +
+      `${s.phones ?? s.adults} phone(s) at ${s.phoneWh ?? 18} Wh each a day (half of that when they cut back to Bare minimum) plus ${s.otherWh ?? 10} Wh for light.`,
     `For a carried bag they want single items no heavier than ${s.bagMaxG ?? 500} g and water bottles no larger than ${s.bagMaxL ?? 1.5} L.`,
     p && p.store !== undefined && p.store !== null ? `Their home can hold at most ${p.store} L of stored drinking water. That is a hard limit.` : '',
     p ? `The app measures readiness as a rank on a ladder of ten, earned in order. Their rank is ${p.rank}.${p.nextRank ? ` They are ${p.pct}% of the way to ${p.nextRank}, which takes: ${p.nextName}` : ''}${p.mission ? ` Their next step there, in the app's words: ${p.mission}` : ''} Speak of ranks, never of a level out of 100.` : '',
