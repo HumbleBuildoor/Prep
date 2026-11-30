@@ -104,9 +104,9 @@ function drink(c, treatWays) {
       ...(near.length ? (safe ? {} : { note: 'needs a way to make it safe', go: 'gear:water', tip: 'a filter or tablets, for the water near your home' })
         : src.includes('none') ? { note: 'you said there is no water nearby', suggest: false } : src.includes('pool') ? { note: 'a pool is for washing, not drinking', suggest: false }
         : { note: 'say what water is near your home', go: 'situation:water', tip: 'say whether there is a river near your home, or rain you could collect', ask: true }) },
-    { id: 'second', label: second ? `Water at ${second.name}` : 'Water at a second place', have: !!second, deps: ['place'],
+    { id: 'second', label: second ? `Water at ${second.name}` : 'Water at a safe house', have: !!second, deps: ['place'],
       ...(second ? {} : any ? (any.reach ? { note: `less than a day of water at ${any.name}`, go: 'thing:loc:' + any.name, tip: `a day of water kept at ${any.name}` } : { note: `say how you would get to ${any.name}`, go: 'thing:loc:' + any.name, tip: `say how you would get to ${any.name}`, ask: true })
-        : { go: 'places', tip: 'a second place, with water kept there' }) },
+        : { go: 'places', tip: 'a safe house, with water kept there' }) },
   ];
 }
 
@@ -171,7 +171,7 @@ function leave(c) {
  *   waterL, readyKcal, storedWh, fuelMin, lights   what is at hand: drinking water, food that needs no cooking, stored power, flame, lights
  *   stove, stoveOwned   a stove that can be carried is usable (owned, with somewhere ventilated to stand it); is owned
  *   vehicles            how many of its places are vehicles
- *   seconds             its second places: [{ name, reach: whether it has said how it would get there, how: the ways it named, litres }]
+ *   seconds             its safe houses: [{ name, reach: whether it has said how it would get there, how: the ways it named, litres }]
  * }
  * target: the ways asked of each job (see targetAt). Returns { target, met, share, jobs, short }:
  *   jobs   [{ id, label, to, ways, n, picked, ok, next }]. A way is { id, label, have, deps, note?, go?, tip?, ask?, suggest?, counted, with? }: counted when it is

@@ -22,7 +22,7 @@ import * as CC from './monitor.js';
 import * as WAYS from './ways.js';
 import * as PROOF from './proof.js';
 
-const APP_VERSION = '1.45.0';
+const APP_VERSION = '1.46.0';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -712,21 +712,41 @@ function interviewsLeft() {
  */
 function viewYou() {
   const s = S.settings, items = live(), t = C.totals(items), f = NEED.fit(s), cl = s.climate, a = (s.situation || {}).answers || {};
-  const iv = interviewsLeft(), sit = SIT.progress(a, (s.situation || {}).other), devs = devsOf(), own = ownUse();
-  const kinds = k => locsOf(k).length, placeBits = [['bag', 'bag'], ['vehicle', 'vehicle'], ['safehouse', 'second place']].filter(([k]) => kinds(k)).map(([k, w]) => plural(kinds(k), w));
+  const iv = interviewsLeft(), devs = devsOf(), own = ownUse();
   const tile = (act, icon, title, value, sub, known, v, cls) => `<button class="st-tile${known ? ' known' : ''}${cls ? ' ' + cls : ''}" type="button" data-act="${act}"${v ? ` data-v="${v}"` : ''} aria-label="${esc(title)}: ${esc(value)}. ${esc(sub)}. Change it."><span class="st-ico">${svg(icon)}</span><span class="mono">${esc(title)}</span><b>${esc(value)}</b><small>${esc(sub)}</small><i class="st-dot" aria-hidden="true"></i></button>`;
   const fitAll = f.of > 0 && f.fitted === f.of && f.petsFitted === f.petsOf;
   const home = { highrise: 'Condo or flat', landed: 'Landed house', other: 'Other home' }[a.homeType];
   const hold = HOLD.read(s), fillL = (x => x.drink + x.wash)(fillLeft(hold.fill)), limSet = C.num(s.storeL) !== null;
+  // Each thing the app can be told about says how far its questions are answered. A place also says its level.
+  const said = p => `${p.done} of ${p.total} answered`, full = p => p.total > 0 && p.done >= p.total;
+  const hp = aboutProgress('home'), pp = aboutProgress('house'), lp = aboutProgress('plan'), levels = thingsNow();
+  // A figure of the home: what it is like outside, the water it can hold, the power it uses. Each opens the place to change it.
+  const fig = (act, icon, title, value, sub, known, short, word) => `<button class="st-fig${known ? ' known' : ''}" type="button" data-act="${act}" aria-label="${esc(title)}: ${esc(value)}. ${esc(sub)}. Change it.">${svg(icon)}<b>${esc(short)}</b><small>${esc(word)}</small></button>`;
+  const place = p => { const pr = aboutProgress(p.id), T = levels.find(x => x.id === p.id);
+    return `<button class="st-tile st-place${full(pr) ? ' known' : ''}" type="button" data-act="about" data-v="${esc(p.id)}" aria-label="${esc(KIND_NAME[p.kind])}: ${esc(p.name)}.${T ? ` Level ${T.level}.` : ''} ${said(pr)}. Open it."><span class="st-ico">${thingIcon(p.id)}</span><span class="mono">${esc(KIND_NAME[p.kind])}</span><b>${esc(p.name)}</b>${T ? `<small>Level ${T.level}</small>` : ''}<small>${said(pr)}</small><i class="st-dot" aria-hidden="true"></i></button>`; };
   let h = `<div class="st-head"><h2 class="sect">State</h2><a class="btn small" href="#more">${svg(COG_ICON, ' width="18" height="18"')}Settings</a></div>
+    <h3 class="mono st-sect">People</h3>
     <div class="st-grid">
       ${tile('fit', ICON.you, 'People and pets', whoText(s), fitAll ? 'figures fitted to you' : f.fitted || f.petsFitted ? `${f.fitted} of ${plural(f.of, 'adult')} fitted` : 'standard figures', fitAll)}
-      ${tile('fit', CLIM_ICON[cl && CLIM_ICON[cl.id] ? cl.id : 'tropic'], 'Climate', cl ? `${n0(cl.hotC)}° by day, ${n0(cl.rh)}% humid` : 'Not set', cl ? (cl.id === 'auto' ? `from your location${C.num(cl.altM) !== null ? `, ${n0(cl.altM)} m up` : ''}` : (NEED.CLIMATES.find(k => k.id === cl.id) || { name: 'your own figures' }).name.toLowerCase()) : 'needed for your water figure', !!cl)}
-      ${tile('journey', ICON.home, 'Home', home || 'Not described', iv.js.finished ? 'first run answered' : `${iv.js.done} of ${plural(iv.js.steps.length, 'step')} answered`, iv.js.finished, iv.js.finished ? 'done' : '')}
-      ${tile('places', ICON.bags, 'Places', placeBits.length ? placeBits.join(', ') : 'Home only', `${plural(s.locations.length, 'location')} in all`, placeBits.length > 0)}
-      ${tile('hold', AREA_ICON.water, 'Water you can hold', `${n0(storeLimit())} L${fillL > 0 ? ` · +${n0(fillL)} L` : ''}`, !limSet ? 'assumed: say what fits' : hold.fill === null ? 'stored; say what you could fill' : fillL > 0 ? 'stored, and to fill when a cut is coming' : 'stored; nothing to fill', limSet && hold.fill !== null)}
-      ${tile('poweruse', AREA_ICON.power, 'Power you use', `${n0(C.powerFor(s, false))} Wh a day`, devs.length ? plural(devs.length, 'device') + ' listed' : own ? 'your own figure' : 'phones and one light', devs.length > 0 || own > 0)}
-      ${tile('situation', ICON.plan || ICON.you, 'Your situation', `${sit.done} of ${sit.total} answered`, 'people, water, vehicle, money, plan', sit.done >= sit.total, '', 'wide')}
+      ${tile('about', ICON.papers, 'About you', said(pp), 'health, skills, money, pets', full(pp), 'house')}
+    </div>
+    <h3 class="mono st-sect">Places</h3>
+    <div class="st-home${full(hp) ? ' known' : ''}">
+      <button class="st-home-h" type="button" data-act="about" data-v="home" aria-label="Home: ${esc(home || 'Not described')}. ${said(hp)}. Open it."><span class="st-ico">${svg(ICON.home)}</span><span class="st-home-t"><span class="mono">Home</span><b>${esc(home || 'Not described')}</b><small>${said(hp)}</small></span><i class="st-dot" aria-hidden="true"></i></button>
+      <div class="st-figs">
+        ${fig('fit', CLIM_ICON[cl && CLIM_ICON[cl.id] ? cl.id : 'tropic'], 'Climate', cl ? `${n0(cl.hotC)}° by day, ${n0(cl.rh)}% humid` : 'Not set', cl ? (cl.id === 'auto' ? `from your location${C.num(cl.altM) !== null ? `, ${n0(cl.altM)} m up` : ''}` : (NEED.CLIMATES.find(k => k.id === cl.id) || { name: 'your own figures' }).name.toLowerCase()) : 'needed for your water figure', !!cl, cl ? `${n0(cl.hotC)}° · ${n0(cl.rh)}%` : 'Not set', 'climate')}
+        ${fig('hold', AREA_ICON.water, 'Water you can hold', `${n0(storeLimit())} L${fillL > 0 ? ` · +${n0(fillL)} L` : ''}`, !limSet ? 'assumed: say what fits' : hold.fill === null ? 'stored; say what you could fill' : fillL > 0 ? 'stored, and to fill when a cut is coming' : 'stored; nothing to fill', limSet && hold.fill !== null, `${n0(storeLimit())} L${fillL > 0 ? ` +${n0(fillL)}` : ''}`, limSet ? 'water it holds' : 'water, assumed')}
+        ${fig('poweruse', AREA_ICON.power, 'Power you use', `${n0(C.powerFor(s, false))} Wh a day`, devs.length ? plural(devs.length, 'device') + ' listed' : own ? 'your own figure' : 'phones and one light', devs.length > 0 || own > 0, `${n0(C.powerFor(s, false))} Wh`, 'power a day')}
+      </div>
+    </div>
+    <div class="st-grid">
+      ${placeList().slice(1).map(place).join('')}
+      <button class="st-tile st-add" type="button" data-act="places" aria-label="Places: ${plural(s.locations.length, 'location')} in all. Add a place, or say what each one is.">
+        <span class="st-ico">${svg('<path d="M12 5v14M5 12h14"/>')}</span><span class="mono">Places</span><b>Add a place</b><small>${plural(s.locations.length, 'location')} in all</small></button>
+    </div>
+    <h3 class="mono st-sect">Plan</h3>
+    <div class="st-grid">
+      ${tile('about', ICON.place, 'Your plan', said(lp), 'when to leave, where to meet, what you leave with', full(lp), 'plan', 'wide')}
     </div>
     ${iv.js.finished ? (wy => `<button class="wstrip" type="button" data-act="ways" aria-label="Fallbacks: ${wy.met} of ${wy.jobs.length} jobs have ${wy.target} ways that fail differently. Open the board.">
       <span class="ws-h"><span class="mono">Fallbacks</span><b>${wy.met}<small>/${wy.jobs.length}</small></b></span>
@@ -1371,13 +1391,13 @@ function todoModel() {
   const covered = g => { const m = g.where === 'away' ? bagM : homeM; return (g.line === 'water:water' && m.includes('water')) || (g.need === 'food' && m.includes('food')) || (g.need === 'power' && m.includes('power')) || (g.need === 'pets' && (g.where === 'away' ? m.includes('pets') : openM.some(x => x.c.id === 'petfood' && x.n === nextN))); };
   const all = [
     ...waterRoutes(C.gaps(scns, items, s, t, typeLabel), items, s, sit.answers || {}).filter(x => !(x.kind === 'gap' && covered(x.g)) && !(x.kind === 'find' && x.f.bag && bagM.includes('water'))),
-    ...SIT.findOuts(sit.answers, sit.other).filter(f => f.qid !== 'stove').map(f => ({ kind: 'find', key: f.key, f })),
+    ...SIT.findOuts(houseAnswers(), sit.other).filter(f => f.qid !== 'stove').map(f => ({ kind: 'find', key: f.key, f })),
     // A filter or tablets named in the answers only count once they are logged with the litres they treat.
     ...([].concat((sit.answers || {}).treat || []).some(x => x === 'filter' || x === 'tablets') && !items.some(i => i.area === 'water' && i.type === 'treatment')
       ? [{ kind: 'find', key: 'find:logTreatment', f: { text: 'Log your water filter or tablets under Water, with the litres they treat, so they count.', section: 'Water', item: { area: 'water', type: 'treatment' } } }] : []),
     ...((C.num((s.kids || {}).baby) || 0) + (C.num((s.kids || {}).k1) || 0) > 0 ? [{ kind: 'flag', key: SIT.BABY_FLAG.key, f: SIT.BABY_FLAG }] : []),
     // What a chapter's question flags (no bags, no copies, no place to go) is a mission of that chapter's level, so it is not listed a second time.
-    ...SIT.flags(sit.answers).filter(f => !(f.key.startsWith('flag:stove:') && ((s.journey || {}).seen || {}).cook) && !JN.chapterOf(f.key.split(':')[1])).map(f => ({ kind: 'flag', key: f.key, f })),
+    ...SIT.flags(houseAnswers()).filter(f => !(f.key.startsWith('flag:stove:') && ((s.journey || {}).seen || {}).cook) && !JN.chapterOf(f.key.split(':')[1])).map(f => ({ kind: 'flag', key: f.key, f })),
   ];
   const d = datesNow(items), on = all.filter(x => TD.isOn(off, x.key, t)), of = k => on.filter(x => x.kind === k);
   return { horizon: hz, gaps: of('gap').filter(x => x.g.where !== 'away'), bags: on.filter(x => (x.kind === 'gap' && x.g.where === 'away') || (x.kind === 'find' && x.f.bag)), finds: of('find').filter(x => !x.f.bag), flags: of('flag'), dates: d,
@@ -1789,7 +1809,7 @@ function viewMore() {
       <div class="actions start"><button class="btn primary small" data-act="journey"${journeyState().finished ? ' data-v="done"' : ''}>${journeyState().finished ? 'Your first-run answers' : journeyState().done ? 'Continue setting up' : 'Set up your household'}</button>
         ${Object.values(JN.CHAPTERS).map(c => `<button class="btn small" data-act="chapter" data-v="${c.n}">Chapter: ${esc(c.title)}</button>`).join('')}
         <button class="btn small" data-act="situation">More about your situation</button>
-        ${SIT.flags((s.situation || {}).answers).length ? `<button class="btn small" data-act="situation" data-v="end">See what it flags (${SIT.flags((s.situation || {}).answers).length})</button>` : ''}</div>`) +
+        ${SIT.flags(houseAnswers()).length ? `<button class="btn small" data-act="situation" data-v="end">See what it flags (${SIT.flags(houseAnswers()).length})</button>` : ''}</div>`) +
 
     fold('monitor', 'Command centre', (() => { const m = monitorNow(); return `${m.t.n} watched`; })(), `
       <p class="note">The dial on Home has a light for each system you watch: your stores, what the forecast shows, and your links. Choose which ones.</p>
@@ -2731,17 +2751,42 @@ function openMeals() {
 }
 
 // ---------- your situation: a tap-through questionnaire ----------
-function openSituation(startAt) {
+/**
+ * The questionnaire. With nothing named it is the whole of it, starting with what each location is. Named for the people, the plan or
+ * one place (see aboutOf), it asks only what belongs there. The people's, the plan's and the home's answers are the household's own
+ * record. Any other place keeps its own answers, and shows the household's older answer as its own until it is given one.
+ */
+function openSituation(startAt, about) {
   const s = S.settings;
   const sit = s.situation = Object.assign({ answers: {}, notes: {}, kinds: {}, other: {} }, s.situation || {});
-  const last = SIT.SECTIONS.length + 1;                 // 0 = locations, 1..n = sections, n+1 = summary
-  let step = Math.max(0, Math.min(last, startAt || 0)), dirty = false;
+  const T = about ? aboutOf(about) : null, secs = T ? T.sections : SIT.SECTIONS, own = !!T && !T.record;      // own: a place that keeps its own answers
+  if (about && !T) return;
+  const first = T ? 1 : 0, last = secs.length + 1;      // 0 = locations (the whole questionnaire only), 1..n = sections, n+1 = summary
+  let step = Math.max(first, Math.min(last, startAt || 0)), dirty = false;
   const save = async () => { if (dirty) { dirty = false; await guard(saveSettings); } };
+  // What counts as the answers here, and where a change is written. A place that takes back an answer that was carried over to it
+  // keeps a mark, so the household's older answer does not come back.
+  const P = () => (own ? placeAns(T) : null);
+  const A = () => (own ? P().eff : sit.answers), O = () => (own ? P().other : sit.other), N = () => (own ? P().notes : sit.notes);
+  const mine = () => { const at = sit.at = Object.assign({}, sit.at); return (at[T.loc] = Object.assign({}, at[T.loc])); };
+  const put = (q, v) => {
+    if (!own) { if (v === undefined) delete sit.answers[q.id]; else sit.answers[q.id] = v; }
+    else { const m = mine(); if (v !== undefined) m[q.id] = v; else { delete m[q.id]; if (placeAns(T).eff[q.id] !== undefined) m[q.id] = SIT.takenBack(q); } }
+    dirty = true;
+  };
+  const putIn = (key, plain, id, v) => {                 // an answer in the household's own words, or a section's note
+    const box = own ? (m => (m[key] = Object.assign({}, m[key])))(mine()) : plain;
+    if (v) box[id] = v; else delete box[id];
+    dirty = true;
+  };
   // A question the first run asks on a screen of its own is not asked again here. The older yes-or-no about owning a stove is replaced by the list of stoves.
-  const guided = q => !!JN.stepOf(q.id) || q.id === 'stove';
+  // That holds for the household's own record: another place has no first run, so it is asked everything here.
+  const guided = q => !own && (!!JN.stepOf(q.id) || q.id === 'stove'), held = q => !own && HOLD_QS.includes(q.id);
+  const words = q => (own && q.q1) || q.q;              // a question asked of one place that is not the home has words of its own
+  const titleOf = sec => (!T ? sec.title : own ? (secs.length > 1 ? `${T.name} · ${sec.id === 'home' ? 'The place itself' : sec.id === 'places' ? 'Getting there' : sec.title}` : T.name) : sec.title);
   const head = t => `<div class="dlg-head"><h2>${esc(t)}</h2><button class="btn small" type="button" data-x="close">Close</button></div>
-    <div class="bar"><i style="width:${(step / last * 100).toFixed(0)}%"></i></div>`;
-  const foot = next => `<div class="dlg-foot">${step ? '<button class="btn small" data-x="back">Back</button>' : ''}<button class="btn primary grow" data-x="next">${next}</button></div>`;
+    <div class="bar"><i style="width:${((step - first) / (last - first) * 100).toFixed(0)}%"></i></div>`;
+  const foot = next => `<div class="dlg-foot">${step > first ? '<button class="btn small" data-x="back">Back</button>' : ''}<button class="btn primary grow" data-x="next">${next}</button></div>`;
   const paint = () => {
     if (step === 0) {
       dlg.innerHTML = `<div class="dlg">${head('Your places')}
@@ -2749,24 +2794,25 @@ function openSituation(startAt) {
         ${s.locations.map((l, i) => `<label class="f">${esc(l)}<select data-kind="${i}">${opt('', 'Choose…', sit.kinds[l] || '')}${SIT.KINDS.map(k => opt(k[0], k[1], sit.kinds[l] || '')).join('')}</select></label>`).join('')}
         <p class="note">Add a place from Places, on State. Rename one in Settings → Locations and categories.</p>${foot('Next')}</div>`;
     } else if (step < last) {
-      const sec = SIT.SECTIONS[step - 1];
+      const sec = secs[step - 1], ans = A(), oth = O(), carried = own ? P().carried : [];
       const count = (id, label, v) => `<label class="f">${label}<input id="${id}" type="number" inputmode="numeric" min="0" step="1" value="${esc(val(v))}"></label>`;
-      dlg.innerHTML = `<div class="dlg">${head(sec.title)}<p class="note">${esc(sec.intro)} ${step} of ${SIT.SECTIONS.length}.</p>
-        ${sec.id === 'people' ? `<p class="note sug">${esc(whoText(s))}. Who lives here, and anyone who depends on medicine or powered equipment, are in the first run. <button class="link" type="button" data-x="jump" data-to="who">Change</button></p>` : ''}
+      dlg.innerHTML = `<div class="dlg">${head(titleOf(sec))}<p class="note">${esc(sec.intro)}${secs.length > 1 ? ` ${step} of ${secs.length}.` : ''}</p>
+        ${carried.some(id => sec.qs.some(q => q.id === id)) ? '<p class="note sug">Filled in from what you answered before. Change anything that is different here.</p>' : ''}
+        ${own ? '' : `${sec.id === 'people' ? `<p class="note sug">${esc(whoText(s))}. Who lives here, and anyone who depends on medicine or powered equipment, are in the first run. <button class="link" type="button" data-x="jump" data-to="who">Change</button></p>` : ''}
         ${sec.id !== 'people' && sec.qs.some(q => (JN.stepOf(q.id) && !JN.chapterOf(q.id)) || q.id === 'stove') ? `<p class="note sug">The ${sec.id === 'home' ? 'home itself, the taps in a power cut, cooking and the fridge' : 'rest of this'} are in the first run. <button class="link" type="button" data-x="jump" data-to="">Open it</button></p>` : ''}
         ${[...new Set(sec.qs.map(q => JN.chapterOf(q.id)).filter(Boolean))].map(n => `<p class="note sug">Part of this is asked in the chapter ${esc(JN.CHAPTERS[n].title)}. <button class="link" type="button" data-x="jumpc" data-to="${n}">Open it</button></p>`).join('')}
-        ${sec.qs.some(q => HOLD_QS.includes(q.id)) ? '<p class="note sug">What you could fill, and whether a cut comes with warning, are in Water your home holds. <button class="link" type="button" data-x="hold">Open it</button></p>' : ''}
-        ${sec.qs.filter(q => SIT.asked(q, sit.answers) && !guided(q) && !HOLD_QS.includes(q.id)).map(q => { const cur = [].concat(sit.answers[q.id] || []);
-          if (q.num) return `<fieldset class="q"><legend>${esc(q.q)}</legend><div class="numrow"><input type="number" inputmode="decimal" min="0" step="any" data-num="${q.id}" aria-label="${esc(q.q)}" value="${typeof sit.answers[q.id] === 'number' ? esc(sit.answers[q.id]) : ''}"><span>${esc(q.num)}</span>
-            <button class="chip" type="button" data-q="${q.id}" data-v="dk" aria-pressed="${sit.answers[q.id] === 'dk'}">Not sure</button></div>${q.hint ? `<p class="note">${esc(q.hint)}</p>` : ''}</fieldset>`;
-          return `<fieldset class="q"><legend>${esc(q.q)}${q.multi ? ' <small>Pick any</small>' : ''}</legend><div class="chipwrap">${q.opts.map(o =>
-          `<button class="chip" type="button" data-q="${q.id}" data-v="${o[0]}" aria-pressed="${cur.includes(o[0])}">${esc(o[1])}</button>`).join('')}<button class="chip other" type="button" data-oq="${q.id}" aria-pressed="${!!sit.other[q.id]}">Other…</button></div>
-          <input class="otherbox" data-other="${q.id}" maxlength="200" placeholder="Type your own answer" aria-label="Your own answer" value="${esc(sit.other[q.id] || '')}"${sit.other[q.id] ? '' : ' hidden'}></fieldset>`; }).join('')}
-        <label class="f">Anything to add about this (optional)<textarea id="sit-note" rows="2">${esc(sit.notes[sec.id] || '')}</textarea></label>
+        ${sec.qs.some(q => HOLD_QS.includes(q.id)) ? '<p class="note sug">What you could fill, and whether a cut comes with warning, are in Water your home holds. <button class="link" type="button" data-x="hold">Open it</button></p>' : ''}`}
+        ${sec.qs.filter(q => SIT.asked(q, ans) && !guided(q) && !held(q)).map(q => { const cur = [].concat(ans[q.id] ?? []);
+          if (q.num) return `<fieldset class="q"><legend>${esc(words(q))}</legend><div class="numrow"><input type="number" inputmode="decimal" min="0" step="any" data-num="${q.id}" aria-label="${esc(words(q))}" value="${typeof ans[q.id] === 'number' ? esc(ans[q.id]) : ''}"><span>${esc(q.num)}</span>
+            <button class="chip" type="button" data-q="${q.id}" data-v="dk" aria-pressed="${ans[q.id] === 'dk'}">Not sure</button></div>${q.hint ? `<p class="note">${esc(q.hint)}</p>` : ''}</fieldset>`;
+          return `<fieldset class="q"><legend>${esc(words(q))}${q.multi ? ' <small>Pick any</small>' : ''}</legend><div class="chipwrap">${q.opts.map(o =>
+          `<button class="chip" type="button" data-q="${q.id}" data-v="${o[0]}" aria-pressed="${cur.includes(o[0])}">${esc(o[1])}</button>`).join('')}<button class="chip other" type="button" data-oq="${q.id}" aria-pressed="${!!oth[q.id]}">Other…</button></div>
+          <input class="otherbox" data-other="${q.id}" maxlength="200" placeholder="Type your own answer" aria-label="Your own answer" value="${esc(oth[q.id] || '')}"${oth[q.id] ? '' : ' hidden'}></fieldset>`; }).join('')}
+        <label class="f">Anything to add about this (optional)<textarea id="sit-note" rows="2">${esc(N()[sec.id] || '')}</textarea></label>
         ${foot(step === last - 1 ? 'Finish' : 'Next')}</div>`;
     } else {
-      const p = SIT.progress(sit.answers, sit.other), fl = SIT.flags(sit.answers);
-      dlg.innerHTML = `<div class="dlg">${head('What your answers show')}
+      const p = T ? SIT.progressIn(T.scopes, A(), O()) : SIT.progress(sit.answers, sit.other), fl = T ? SIT.flags(A(), q => T.scopes.includes(SIT.scopeOf(q.id))) : SIT.flags(houseAnswers());
+      dlg.innerHTML = `<div class="dlg">${head(T ? `${T.name} · what the answers show` : 'What your answers show')}
         <p>${p.done} of ${p.total} questions answered.${p.done < p.total ? ' Go back any time to fill in the rest.' : ''}</p>
         ${fl.length ? `<ul class="finds">${fl.map(f => `<li class="f-medium"><b>${esc(f.section)}</b><span class="todo">${esc(f.text)}</span></li>`).join('')}</ul>` : `<p class="note">${p.done ? 'Nothing flagged by the answers so far.' : 'No answers yet.'}</p>`}
         <p class="note">These flags come from fixed rules in the app, not from AI. For a fuller read that also looks at your supplies, ask Claude.</p>
@@ -2774,7 +2820,7 @@ function openSituation(startAt) {
     }
     dlg.scrollTop = 0;
   };
-  const keepNote = () => { const n = $('#sit-note', dlg); if (!n || step < 1 || step >= last) return; const id = SIT.SECTIONS[step - 1].id, v = n.value.trim().slice(0, 600); if ((sit.notes[id] || '') !== v) { if (v) sit.notes[id] = v; else delete sit.notes[id]; dirty = true; } };
+  const keepNote = () => { const n = $('#sit-note', dlg); if (!n || step < 1 || step >= last) return; const id = secs[step - 1].id, v = n.value.trim().slice(0, 600); if ((N()[id] || '') !== v) putIn('_notes', sit.notes, id, v); };
   openDlg(() => {
     dlgCleanup = () => { keepNote(); save().then(() => { if (S.view !== 'log') render(); }); };      // the answers change Ready, To do and More
     paint();
@@ -2791,16 +2837,14 @@ function openSituation(startAt) {
       const nq = e.target.dataset.num;
       if (nq !== undefined) {                          // a question answered with a number
         const n = C.num(e.target.value);
-        if (n !== null && n >= 0) sit.answers[nq] = n; else delete sit.answers[nq];
-        dirty = true;
+        put(secs[step - 1].qs.find(x => x.id === nq), n !== null && n >= 0 ? n : undefined);
         const dk = dlg.querySelector(`[data-q="${nq}"]`); if (dk) dk.setAttribute('aria-pressed', 'false');
         return;
       }
       const q = e.target.dataset.other;
       if (q === undefined) return;
       const v = e.target.value.trim();
-      if (v) sit.other[q] = v; else delete sit.other[q];
-      dirty = true;
+      putIn('_other', sit.other, q, v);
       const chip = dlg.querySelector(`[data-oq="${q}"]`); if (chip) chip.setAttribute('aria-pressed', String(!!v));
     };
     dlg.onclick = async e => {
@@ -2808,17 +2852,16 @@ function openSituation(startAt) {
       if (o) { const box = dlg.querySelector(`[data-other="${o.dataset.oq}"]`); box.hidden = !box.hidden && !box.value; if (!box.hidden) box.focus(); return; }
       const c = e.target.closest('[data-q]');
       if (c) {
-        const q = SIT.SECTIONS[step - 1].qs.find(x => x.id === c.dataset.q), v = c.dataset.v, lone = ['none', 'no', 'dk', 'na'];
-        let cur = [].concat(sit.answers[q.id] || []);
+        const q = secs[step - 1].qs.find(x => x.id === c.dataset.q), v = c.dataset.v, lone = ['none', 'no', 'dk', 'na'];
+        let cur = [].concat(A()[q.id] ?? []);
         if (!q.multi) cur = cur.includes(v) ? [] : [v];
         else if (cur.includes(v)) cur = cur.filter(x => x !== v);
         else cur = lone.includes(v) ? [v] : cur.filter(x => !lone.includes(x)).concat(v);      // "none" and a real answer cannot both stand
-        if (cur.length) sit.answers[q.id] = q.multi ? cur : cur[0]; else delete sit.answers[q.id];
-        dirty = true;
+        put(q, cur.length ? (q.multi ? cur : cur[0]) : undefined);
         dlg.querySelectorAll(`[data-q="${q.id}"]`).forEach(b => b.setAttribute('aria-pressed', String(cur.includes(b.dataset.v))));
         const box = dlg.querySelector(`[data-num="${q.id}"]`); if (box && cur.length) box.value = '';
         // An answer can bring up a follow-up question, or remove one.
-        if (SIT.SECTIONS[step - 1].qs.some(x => x.when)) { keepNote(); const y = dlg.scrollTop; paint(); dlg.scrollTop = y; }
+        if (secs[step - 1].qs.some(x => x.when)) { keepNote(); const y = dlg.scrollTop; paint(); dlg.scrollTop = y; }
         return;
       }
       const b = e.target.closest('[data-x]');
@@ -2830,7 +2873,7 @@ function openSituation(startAt) {
       if (x === 'hold') { keepNote(); dlg.close(); return openHold(); }
       if (x === 'jumpc') { const n = Number(b.dataset.to); dlg.close(); return openJourney(undefined, { chapter: n }); }
       if (x === 'review') { dlg.close(); return openAdvisor('review'); }
-      step = Math.max(0, Math.min(last, step + (x === 'back' ? -1 : 1)));
+      step = Math.max(first, Math.min(last, step + (x === 'back' ? -1 : 1)));
       paint();
     };
   });
@@ -2866,7 +2909,7 @@ function journeyCtx() {
 
 // ---------- places ----------
 // A location is a place the household keeps things. What a place is, its kind, decides what it is measured against: a grab bag against
-// its share of 3 days away, a vehicle against being ready to drive out, a second place against being ready to arrive at. Any other
+// its share of 3 days away, a vehicle against being ready to drive out, a safe house against being ready to arrive at. Any other
 // location is part of the home. A place may later be given a purpose of its own within its kind; the kind is what is asked today.
 const DEFAULT_KIND = { Home: 'home', 'Bag 1': 'bag', 'Bag 2': 'bag', Car: 'vehicle' };      // the app's own starting names say what they are
 
@@ -2884,15 +2927,45 @@ function kindOf(loc) {
   return d === 'bag' && !lists.length ? d : '';      // a starting bag the household has taken out of its leaving scenarios is no longer a bag
 }
 const locsOf = kind => S.settings.locations.filter(l => kindOf(l) === kind);
-/** The locations that are part of the home: every one that is not a bag, a vehicle or a second place. */
+/** The locations that are part of the home: every one that is not a bag, a vehicle or a safe house. */
 const atHomeLocs = () => S.settings.locations.filter(l => !PLACE_KINDS.includes(kindOf(l)));
 /** The locations that are grab bags. */
 const bagLocs = () => locsOf('bag');
 /** The kinds of place that have a level of their own, in the order they are shown. */
 const PLACE_KINDS = ['bag', 'vehicle', 'safehouse'];
-const KIND_NAME = { home: 'Home', bag: 'Grab bag', vehicle: 'Vehicle', safehouse: 'Second place', storage: 'Storage', other: 'Other' };
+const KIND_NAME = { home: 'Home', bag: 'Grab bag', vehicle: 'Vehicle', safehouse: 'Safe house', storage: 'Storage', other: 'Other' };
 /** What a place has been told about itself: how full the tank is kept, how the household would get there. */
 const placeFacts = loc => (((S.settings.situation || {}).at || {})[loc]) || {};
+/**
+ * The household's places, each with what it is: the home, then its safe houses, its vehicles and its bags, as listed.
+ * The home is one place however many cupboards and store rooms it is logged under.
+ */
+const placeList = () => [{ id: 'home', loc: homeLoc(), kind: 'home', name: homeName() }, ...['safehouse', 'vehicle', 'bag'].flatMap(k => locsOf(k).map(loc => ({ id: 'loc:' + loc, loc, kind: k, name: loc })))];
+/** One place's answers (js/situation.js): its own, and what is carried over from the household's older answers where it has none. */
+const placeAns = p => SIT.placeAnswers(S.settings.situation, p.loc, p.kind, p.kind === 'home' ? 1 : locsOf(p.kind).length);
+/** The household's answers as the flags and the find-outs read them: a place's own answer stands in for the household's older one. */
+const houseAnswers = () => SIT.houseView(S.settings.situation, placeList());
+/**
+ * What can be asked about: the people ('house'), the plan ('plan'), the home ('home') or one other place ('loc:' and its name).
+ * Returns { id, name, kind, loc, scopes, sections, record }: record says the answers are the household's own record, as the people's,
+ * the plan's and the home's are; any other place keeps its own. Null for something the household does not have.
+ */
+function aboutOf(id) {
+  if (id === 'house') return { id, name: 'About you', kind: '', loc: '', scopes: ['house'], sections: SIT.sectionsFor(['house']), record: true };
+  // The plan is one page: what has been agreed, then what the household would leave with and where it would go.
+  if (id === 'plan') { const secs = SIT.sectionsFor(['plan']), own = secs.find(x => x.id === 'plan');
+    return { id, name: 'Your plan', kind: '', loc: '', scopes: ['plan'], record: true,
+      sections: [{ id: 'plan', title: 'Your plan', intro: 'What you have agreed between you, what you would leave with, and where you would go.', qs: [...(own ? own.qs : []), ...secs.filter(x => x.id !== 'plan').flatMap(x => x.qs)] }] }; }
+  const p = placeList().find(x => x.id === id);
+  return p ? { ...p, scopes: SIT.KIND_SCOPES[p.kind], sections: SIT.sectionsFor(SIT.KIND_SCOPES[p.kind]), record: p.kind === 'home' } : null;
+}
+/** How far the questions about one of those have been answered: { done, total }. */
+function aboutProgress(id) {
+  const T = aboutOf(id), sit = S.settings.situation || {};
+  if (!T) return { done: 0, total: 0 };
+  const p = T.record ? { eff: sit.answers || {}, other: sit.other || {} } : placeAns(T);
+  return SIT.progressIn(T.scopes, p.eff, p.other);
+}
 
 /**
  * Says what a place is. A grab bag is what the leaving scenarios count, so they follow: a place that becomes a bag joins them,
@@ -2998,7 +3071,7 @@ const CAN = TEMPLATES.fuel[0].set;
 // ---------- fallbacks ----------
 /**
  * What the fallbacks are read from (js/ways.js): the answers, the gear and stock at hand, and a day of this household's own figures at
- * the Bare minimum, so that a day of water means its day. What is kept at a second place is not at hand, and what is past its date
+ * the Bare minimum, so that a day of water means its day. What is kept at a safe house is not at hand, and what is past its date
  * counts only where the household counts such things.
  */
 function waysCtx() {
@@ -3105,15 +3178,15 @@ function baseChecks() {
         step: `Power in ${loc} covers ${d(p4)} for ${whose}. Add ${n0(pWh4)} Wh: about ${plural(Math.ceil(pWh4 / 31), 'power bank')} of 10,000 mAh.` },
     ];
   });
-  // A vehicle and a second place have a level of their own, and never hold the rank back: a household is not marked down for owning a car.
+  // A vehicle and a safe house have a level of their own, and never hold the rank back: a household is not marked down for owning a car.
   const facts = (s.situation || {}).at || {}, cars = locsOf('vehicle'), seconds = locsOf('safehouse'), kitTiles = GEAR.carKit();
-  // How the household would get to a second place: what it said of that place, or its one answer when there is only one such place.
+  // How the household would get to a safe house: what it said of that place, or its one answer when there is only one such place.
   const reachOf = loc => { const mine = (facts[loc] || {}).reach; return [].concat(mine !== undefined ? mine : (seconds.length === 1 && a.reach) || []); };
   const carChecks = cars.flatMap(loc => {
     // What the household said about its vehicle counts for the vehicle when there is only one, until the vehicle is told otherwise.
     const own = (facts[loc] || {}).tank, tank = own !== undefined ? (own === 'none' ? '' : own) : (cars.length === 1 && a.tank) || '', t = 'loc:' + loc, k = '@' + loc;
     const there = items.filter(i => i.location === loc), lack = kitTiles.filter(x => !there.some(i => GEAR.ofTile(i, x))), got = kitTiles.length - lack.length;
-    const ev = cars.length === 1 && a.fuelType === 'ev';      // the household's one vehicle is electric: it is charge that is kept above half
+    const ev = SIT.placeAnswers(s.situation, loc, 'vehicle', cars.length).eff.fuelType === 'ev';      // an electric vehicle: it is charge that is kept above half
     return [
       { id: 'fuel' + k, topic: 'fuel', short: ev ? 'Charge kept above half' : 'Fuel kept above half', t, loc, opt: true, have: tank === 'half' ? 1 : 0, of: 1, add: tank === 'half' ? '' : ev ? 'Recharge at half' : 'Refill at half', label: ev ? `${loc}: kept above half a charge` : `${loc}: kept above half a tank`, ok: tank === 'half', share: tank === 'varies' ? 0.5 : 0, act: 'thing',
         ask: 'tank', value: tank ? [tank] : [], step: tank ? 'Refill at half, not at empty, and say so here once it is a habit.' : 'Say how full you usually keep it.' },
@@ -3143,7 +3216,7 @@ function baseChecks() {
   const brim = room > 0.05 ? items.concat({ id: '\u0000', area: 'water', type: 'drinking', name: '', location: home, qty: 1, cap: room, confirmed: true }) : items;
   const wd5 = d7(w5), wcap = !w5 ? WEEK : d7(C.evaluate(weekScn, brim, basic, today(), typeLabel).needs.find(n => n.id === 'water'));      // the days of water with the home full
   const wMaxed = !!w5 && limitSet && wcap < WEEK - 1e-6, weekL = stored + gap5;       // its own figure is short of a week, whatever is added
-  // A second place counts for the days its own water and its own ready-to-eat food cover. What needs cooking there is not counted: the app does not know its kitchen.
+  // A safe house counts for the days its own water and its own ready-to-eat food cover. What needs cooking there is not counted: the app does not know its kitchen.
   const lastsAt = loc => { const its = items.filter(i => i.location === loc), ready = its.filter(i => i.area === 'food' && !i.needsCooking).reduce((x, i) => x + (C.num(i.qty) || 0) * (C.num(i.kcal) || 0), 0);
     return Math.min(wl5 && wl5.perDay > 0 ? C.totals(its).water / wl5.perDay : Infinity, kl5 && kl5.perDay > 0 ? ready / kl5.perDay : Infinity); };
   const reachable = seconds.filter(l => reachOf(l).length), awayDays = reachable.reduce((x, l) => x + lastsAt(l), 0), rest = wMaxed ? WEEK - wcap : 0;
@@ -3156,10 +3229,10 @@ function baseChecks() {
     return { ...c, cap: wcap, maxed: true, ok: true, share: 1, label: `Drinking water: all your home can hold, ${fmtDays(wcap)} of 7 days` };
   })()];
   const more5 = !wMaxed ? [] : [(() => {
-    const c = { id: 'more', topic: 'more', t: 'you', have: Math.min(rest, awayDays), of: Math.max(1, Math.ceil(rest)), unit: 'days', label: `The other ${fmtDays(rest)} days of the week, at a second place`, ok: awayDays >= rest - 1e-6, share: rest > 0 ? Math.min(1, awayDays / rest) : 1, act: 'places', step: '' };
+    const c = { id: 'more', topic: 'more', t: 'you', have: Math.min(rest, awayDays), of: Math.max(1, Math.ceil(rest)), unit: 'days', label: `The other ${fmtDays(rest)} days of the week, at a safe house`, ok: awayDays >= rest - 1e-6, share: rest > 0 ? Math.min(1, awayDays / rest) : 1, act: 'places', step: '' };
     if (c.ok) return c;
     const p = reachable[0] || seconds[0];
-    if (!p) return { ...c, add: `+ ${fmtDays(rest)} days elsewhere`, hint: 'a second place', step: `Your home holds all the water it can, which covers ${fmtDays(wcap)} of 7 days. Add a second place that can cover the other ${fmtDays(rest)}. Or open another way to get water at home: a filter and a source nearby.` };
+    if (!p) return { ...c, add: `+ ${fmtDays(rest)} days elsewhere`, hint: 'a safe house', step: `Your home holds all the water it can, which covers ${fmtDays(wcap)} of 7 days. Add a safe house that can cover the other ${fmtDays(rest)}. Or open another way to get water at home: a filter and a source nearby.` };
     if (!reachOf(p).length) return { ...c, act: 'thing:loc:' + p, add: `+ a way to ${p}`, step: `Say how you would get to ${p}. A place only counts once you can reach it.` };
     const its = items.filter(i => i.location === p), needL = Math.max(0, rest * wl5.perDay - C.totals(its).water), needK = Math.max(0, rest * (kl5 ? kl5.perDay : 0) - its.filter(i => i.area === 'food' && !i.needsCooking).reduce((x, i) => x + (C.num(i.qty) || 0) * (C.num(i.kcal) || 0), 0));
     return { ...c, act: 'thing:loc:' + p, add: needL > 0.05 ? `+ ${n1(needL)} L at ${p}` : `+ ${n0(needK)} kcal at ${p}`, hint: needL > 0.05 && needK > 1 ? `and ${n0(needK)} kcal` : '',
@@ -3274,7 +3347,7 @@ const locOfThing = t => (String(t || '').startsWith('loc:') ? String(t).slice(4)
 const thingKind = t => (locOfThing(t) ? kindOf(locOfThing(t)) || 'other' : t);
 /** The name of the thing a check belongs to, as the household calls it. */
 const thingName = t => locOfThing(t) || (t === 'home' ? homeName() : (LVL.THINGS.find(x => x.id === t) || { name: '' }).name);
-/** The things this household has: the people, the home, then each bag, each vehicle and each second place it has listed. */
+/** The things this household has: the people, the home, then each bag, each vehicle and each safe house it has listed. */
 function thingList() {
   return [...LVL.THINGS.map(T => ({ ...T, name: thingName(T.id) })),
     ...PLACE_KINDS.flatMap(kind => locsOf(kind).map(l => ({ id: 'loc:' + l, kind, name: l, what: LVL.KIND_WHAT[kind] })))];
@@ -3548,7 +3621,7 @@ function levelCard() {
   if (th.length) h += `<div class="things"><div class="reads-top mono">Your levels</div><div class="thing-row">${th.map((T, i) => `<button class="thing${T.next ? '' : ' full'}" data-act="thing" data-v="${T.id}" aria-label="${esc(T.name)}: level ${T.level}. ${T.next ? `Next: ${esc(T.next.name)}, ${T.next.done} of ${T.next.of} done.` : 'Everything the app can check here is done.'}">
       <span class="th-top"><span class="th-ico">${thingIcon(T.id)}</span><b>${T.level}</b></span><span class="th-name">${esc(T.name)}</span>
       <span class="bar"><i style="width:${Math.round(T.share * 100)}%;animation-delay:${1 + i * 0.12}s"></i></span></button>`).join('')}
-      <button class="thing add" data-act="places" aria-label="Places: add a bag, a vehicle or a second place, or say what each location is."><span class="th-top"><span class="th-ico">${svg(ICON.plus)}</span></span><span class="th-name">Places</span></button></div></div>`;
+      <button class="thing add" data-act="places" aria-label="Places: add a bag, a vehicle or a safe house, or say what each location is."><span class="th-top"><span class="th-ico">${svg(ICON.plus)}</span></span><span class="th-name">Places</span></button></div></div>`;
   h += `<button class="rungs" data-act="ladder" aria-label="Open the ladder of ranks"><span class="rungs-top"><span class="mono">Ranks</span></span>
       <span class="rung-row">${LVL.LEVELS.map(L => `<span class="rung${L.n <= v.passed ? ' done' : v.next && L.n === v.next.n ? ' now' : ''}"><i></i><small>${L.n / 10}</small></span>`).join('')}</span></button>`;
   return h + '</section>';
@@ -3563,6 +3636,10 @@ function goAct(go, key) {
   else if (act === 'proof') { if (arg && arg !== 'skills') openDrill(arg); else openProof(arg || ''); }
   else if (act === 'gear') openJourney('g-' + arg, { chapter: 45 });
   else if (act === 'situation') openSituation(SIT.SECTIONS.findIndex(x => x.id === arg) + 1);
+  else if (act === 'about') {                             // about:<house | plan | home | loc:Name>, and from a place's own sheet about:here
+    const id = arg === 'loc' ? String(go).slice(6) : arg === 'here' ? (c ? c.t : '') : arg;
+    openSituation(1, id);
+  }
   else if (act === 'fit') openFit();
   else if (act === 'hold') openHold();
   else if (act === 'journey') openJourney(arg || undefined, { mission: key });
@@ -3570,7 +3647,7 @@ function goAct(go, key) {
   else if (act === 'add-food') openSweep();
   else if (act === 'chapter') openJourney(extra || undefined, { chapter: Number(arg), mission: key });
   else if (act === 'bag') {
-    // Something for one place, a bag or a second place: the form keeps that place as the location, whatever the app would otherwise suggest.
+    // Something for one place, a bag or a safe house: the form keeps that place as the location, whatever the app would otherwise suggest.
     const at = { loc: (c && c.loc) || bagLocs()[0] || '' };
     if (arg === 'treatment') openItem(null, { area: 'water', type: 'treatment' }, undefined, at);
     else if (arg === 'light') openItem(null, { area: 'power', type: 'light', name: 'Torch' }, undefined, at);
@@ -3813,7 +3890,7 @@ async function setFact(loc, key, v, shown) {
   const s = S.settings, sit = s.situation = Object.assign({ answers: {}, notes: {}, kinds: {}, other: {} }, s.situation || {});
   const at = sit.at = Object.assign({}, sit.at), mine = at[loc] = Object.assign({}, at[loc]), f = FACT_OPTS[key];
   if (!f || !f.opts.some(o => o[0] === v)) return false;
-  // shown: what the sheet showed as chosen. It may be the household's one answer carried over to its only vehicle or second place.
+  // shown: what the sheet showed as chosen. It may be the household's one answer carried over to its only vehicle or safe house.
   const cur = (shown || []).filter(x => f.opts.some(o => o[0] === x));
   if (f.multi) mine[key] = cur.includes(v) ? cur.filter(x => x !== v) : cur.concat(v);
   else mine[key] = cur[0] === v ? 'none' : v;       // 'none': asked and taken back, so the carried-over answer does not return
@@ -3861,7 +3938,7 @@ function openThing(id) {
       const share = T.kind === 'bag' && bags.length > 1 ? `<div class="pshare" role="img" aria-label="Carries for 1 of ${bags.length} shares of the household"><span class="mono">Carries for</span><span class="pips">${bags.map(b => `<i class="${b === loc ? 'on' : ''}"></i>`).join('')}</span><span class="mono">1 of ${bags.length}</span></div>` : '';
       dlg.innerHTML = `<div class="dlg thg"><div class="dlg-head"><span class="thg-h"><span class="th-ico">${thingIcon(T.id)}</span><h2>${esc(T.name)}</h2></span><button class="btn small" type="button" data-x="close">Close</button></div>
         <div class="thg-lv" role="img" aria-label="Level ${T.level}${T.opt ? ', a side level: it never holds your rank back' : ''}"><b>${T.level}</b><span class="mono">Level${T.opt ? ' · side' : ''}</span><span class="bar"><i style="width:${Math.round(T.share * 100)}%"></i></span></div>
-        ${loc ? placeReads(loc) : ''}${share}${T.id === 'home' ? (() => { const k = homeCeiling(), w = k.water;
+        ${loc ? placeReads(loc) : ''}${share}${(ab => (ab ? (p => `<button class="about-row" type="button" data-go="about:${esc(ab.id)}" aria-label="About ${ab.id === 'house' ? 'you' : 'this place'}: ${p.done} of ${p.total} answered. Open the questions.">${svg(ICON.papers)}<b>${p.done} / ${p.total}</b><span>${ab.id === 'house' ? 'about you' : 'about this place'}, answered</span><i aria-hidden="true">›</i></button>`)(aboutProgress(ab.id)) : ''))(aboutOf(T.id === 'you' ? 'house' : T.id))}${T.id === 'home' ? (() => { const k = homeCeiling(), w = k.water;
           return `<div class="ceil"><span class="mono">Ceiling · what this home can hold</span>
             <button class="ceil-row" type="button" data-go="hold" aria-label="Water: ${w.set ? `holds ${n0(w.limit)} litres` : `not set, taken as ${n0(w.limit)} litres`}${w.days === null ? '' : `, which reaches ${readDays(w.days)} days`}. Change it.">${areaIcon('water')}<b>${n0(w.limit)} L</b><span>${w.set ? '' : 'assumed · '}${w.days === null ? 'the taps cover it' : `reaches ${readDays(w.days)} d`}</span><i aria-hidden="true">›</i></button>
             <div class="ceil-row" role="img" aria-label="Cooking gas: the app asks for no more than ${n1(k.gas.g / 1000)} kilograms indoors, ${plural(k.gas.cans, 'can')}${k.gas.days === null ? '' : `, about ${fmtDays(k.gas.days)} days of cooking`}.">${svg(ICON.fuel)}<b>${n1(k.gas.g / 1000)} kg</b><span>gas indoors${k.gas.days === null ? '' : ` · ${fmtDays(k.gas.days)} d of cooking`}</span></div>
@@ -3895,8 +3972,8 @@ function openThing(id) {
   });
 }
 
-/** The kinds a place can be given here. Storage away from home is a second place; a cupboard or a store room is part of the home. */
-const PLACE_TILES = [['home', 'At home'], ['bag', 'Grab bag'], ['vehicle', 'Vehicle'], ['safehouse', 'Second place']];
+/** The kinds a place can be given here. Storage away from home is a safe house; a cupboard or a store room is part of the home. */
+const PLACE_TILES = [['home', 'At home'], ['bag', 'Grab bag'], ['vehicle', 'Vehicle'], ['safehouse', 'Safe house']];
 const tileKind = loc => { const k = kindOf(loc); return PLACE_TILES.some(t => t[0] === k) ? k : 'home'; };
 /** Your places: what each location is, and a way to add one. What a place is decides what it is measured against. */
 function openPlaces() {
@@ -3906,7 +3983,7 @@ function openPlaces() {
     const paint = keep => {
       const s = S.settings, th = thingsNow(), all = live(), name = keep !== undefined ? keep : '';
       dlg.innerHTML = `<div class="dlg plc"><div class="dlg-head"><h2>Places</h2><button class="btn small" type="button" data-x="close">Close</button></div>
-        <p class="note">Tap a place to say what it is. Each bag, vehicle and second place gets its own level.</p>
+        <p class="note">Tap a place to say what it is. Each bag, vehicle and safe house gets its own level.</p>
         <ul class="places">${s.locations.map((l, i) => { const k = tileKind(l), T = th.find(x => x.id === 'loc:' + l), n = all.filter(it => it.location === l).length;
           return `<li class="place${open === l ? ' open' : ''}"><button class="pl-row" type="button" data-loc="${i}" aria-expanded="${open === l}" aria-label="${esc(l)}: ${esc(KIND_NAME[k])}, ${plural(n, 'item')}${T ? `, level ${T.level}` : ''}. Change what it is.">
               <span class="th-ico">${svg(ICON[k])}</span><span class="pl-name"><b>${esc(l)}</b><small class="mono">${esc(PLACE_TILES.find(t => t[0] === k)[1])}</small></span>
@@ -4103,7 +4180,7 @@ function openJourney(at, opts) {
         ${gap > 0 && !goal ? '<p class="note">Log what you have today. What is missing becomes a job in To do, and nothing else waits for it.</p>' : ''}
         <p class="note">The app keeps ${plural(C.num(s.reserveDays) ?? 1, 'day')} of sealed water back as a reserve and does not count it. Water you logged before is included.</p>
         <label class="f">The most drinking water your home can hold, in litres<input id="j-store" type="number" inputmode="decimal" min="0" step="1" value="${esc(storeLimit())}"></label>
-        <p class="note">The app never asks you to store more than this. Past it, it looks for other ways: containers to fill, a way to make water safe, a second place.</p>
+        <p class="note">The app never asks you to store more than this. Past it, it looks for other ways: containers to fill, a way to make water safe, a safe house.</p>
         <button class="btn small" type="button" data-x="photo">Add with a photo instead</button></section>`; },
 
     gear: st => (st.gear === 'cook' ? screens.cook(st) : screens.light(st)),
@@ -4403,7 +4480,7 @@ function openAdvisor(kind) {
         (r.needs.length ? r.needs.map(n => `${n.name} ${!n.logged ? 'nothing logged' : n.days === Infinity ? 'does not run out' : fmtDays(n.days) + ' days'}${n.target !== r.target ? ` (needed for the first ${n.target} days)` : ''}`).join('; ') : 'nothing needs stocking') + '.';
     }).join('\n');
     const kindOf = it => areaOf(it.area).name + ' / ' + (it.area === 'food' ? it.category : typeLabel(it.area, it.type));
-    const sitText = SIT.summary(s.situation, s.locations);
+    const sitText = SIT.summary(s.situation, s.locations, kindOf);
     // Claude is told what the app's own coach already knows, so the two never pull in different directions:
     // the rank and the step being worked on, and the most water the home can hold.
     const R = rankNow(), lv = R.v, step = activeMission();
@@ -4605,6 +4682,7 @@ document.addEventListener('click', async e => {
     case 'advise': openAdvisor(b.dataset.v); break;
     case 'orphans': openOrphans(); break;
     case 'situation': openSituation(b.dataset.v === 'end' ? 999 : b.dataset.v === 'people' ? 1 : 0); break;
+    case 'about': openSituation(1, b.dataset.v || 'home'); break;
     case 'sync-now': b.disabled = true; if (await syncNow()) toast('Synced.'); else toast(syncText()); render(); break;
     case 'sync-code': S.sync.show = !S.sync.show; render(); break;
     case 'sync-copy':

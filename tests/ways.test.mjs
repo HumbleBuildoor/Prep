@@ -96,7 +96,7 @@ test('a household that drinks bottled water only does not count boiling', () => 
   assert.equal(job(r, 'treat').next.tip, 'a water filter');
 });
 
-test('water nearby counts once there is a way to make it safe; a pool never does; a second place needs a way there and a day of water', () => {
+test('water nearby counts once there is a way to make it safe; a pool never does; a safe house needs a way there and a day of water', () => {
   const dry = { ...FLAT, treatOther: false, answers: { ...FLAT.answers, cooking: ['portable'], source: ['river'] } };
   let r = W.read(dry, 2);
   assert.equal(way(r, 'drink', 'source').have, false);
@@ -145,7 +145,7 @@ test('leaving: a way the household cannot use is not asked for, and its own word
   r = W.read({ ...FLAT, answers: { ...FLAT.answers, reach: ['car', 'foot'] }, other: { reach: 'My brother fetches us' } }, 3);
   assert.deepEqual(job(r, 'leave').picked, ['car', 'foot', 'own']);
   assert.equal(way(r, 'leave', 'own').label, 'My brother fetches us');
-  // a way named for a second place counts too
+  // a way named for a safe house counts too
   r = W.read({ ...FLAT, seconds: [{ name: 'Cabin', reach: true, how: ['public'], litres: 0 }] }, 2);
   assert.deepEqual(job(r, 'leave').picked, ['car', 'public']);
   r = W.read({ ...FLAT, answers: { ...FLAT.answers, elsewhere: ['none'] } }, 2);

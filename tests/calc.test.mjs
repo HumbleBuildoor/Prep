@@ -823,7 +823,7 @@ test('a place that only some households have never holds the rank back', () => {
   for (const k of ['40:water', '40:food', '40:light', '40:power', '40:nobag', '40:fuel', '40:carkit', '40:reach', '40:stock']) { const b = LVL.BRIEF[k]; assert.ok(b && b.title && b.go && b.why.length > 30 && b.how.includes('{step}') && b.proof, k); }
 });
 
-test('a bag is measured for its share of the household, and stock at a second place is not at home', () => {
+test('a bag is measured for its share of the household, and stock at a safe house is not at home', () => {
   const s = { ...DEFAULT_SETTINGS, adults: 2, dogs: 1, cats: 2, posture: 'bare' }, T = '2026-11-30';
   const water = (loc, n) => ({ id: 'w' + loc + n, area: 'water', type: 'drinking', name: 'Water', location: loc, qty: n, cap: 1.5, confirmed: true });
   const away = { id: 'x', place: 'away', days: 3, ration: 'household', tap: false, grid: false, shops: false, petsAlong: true };
@@ -838,7 +838,7 @@ test('a bag is measured for its share of the household, and stock at a second pl
   assert.ok(Math.abs((need(whole, 'water', 'water').short + 3) - 2 * (need(half, 'water', 'water').short + 3)) < 1e-9);
   // a share outside 0 to 1 is the whole household
   for (const bad of [0, 1, 2, -1, 'x', null]) assert.equal(need(C.evaluate({ ...away, locations: ['Bag 1'], share: bad }, [], s, T), 'food', 'kcal').perDay, need(whole, 'food', 'kcal').perDay);
-  // water kept at a second place: a home scenario does not count it, a scenario that names the place does
+  // water kept at a safe house: a home scenario does not count it, a scenario that names the place does
   const sit = { ...s, situation: { answers: {}, kinds: { Cabin: 'safehouse', 'Store room': 'storage' } } }, home = { id: 'h', place: 'home', days: 3, tap: false, grid: true, shops: true, ration: 'household' };
   const days = (items, scn) => C.evaluate(scn, items, sit, T).needs.find(n => n.id === 'water').lines[0].have;
   assert.equal(C.elsewhere(water('Cabin', 1), sit), true); assert.equal(C.elsewhere(water('Store room', 1), sit), false); assert.equal(C.elsewhere(water('Cabin', 1), s), false);

@@ -28,7 +28,7 @@ export const horizon = v => yardstick((v && v.next) || LEVELS[LEVELS.length - 1]
 /**
  * checks: { 10: [{ id, label, ok, share?, step?, act?, opt? }], 20: [...] } for every level the app can check so far.
  * Levels come in order: a level counts only when every level below it is passed. Work done early is kept and shows as done.
- * A check marked opt belongs to a place only some households have (a vehicle, a second place). It gives that place its own level
+ * A check marked opt belongs to a place only some households have (a vehicle, a safe house). It gives that place its own level
  * and never holds the rank back, so listing one more place cannot cost a household a rank.
  * Returns { passed, score, next, checks, built, share }:
  *   passed  the highest level passed (0 when none)
@@ -77,7 +77,7 @@ export const RUNGS = {
   'you:40': { name: 'A plan to leave', can: 'Know when to go, where to go and where to meet, with papers and cash ready.' },
   'pets:40': { name: 'Ready to travel', can: 'Carry or hold each pet, with 3 days of their food packed.' },
   'pets:50': { name: 'Fed for a week', can: 'Feed each pet for 7 days with the shops shut.' },
-  'you:50': { name: 'Somewhere for the rest', can: 'A second place that holds what the home cannot, for the rest of the week.' },
+  'you:50': { name: 'Somewhere for the rest', can: 'A safe house that holds what the home cannot, for the rest of the week.' },
   'vehicle:40': { name: 'Ready to drive out', can: 'Leave without stopping for fuel, and get moving again after a breakdown.' },
   'safehouse:40': { name: 'A place to go', can: 'Get there, and find 3 days of drinking water waiting.' },
 };
@@ -224,12 +224,12 @@ export const BRIEF = {
     proof: 'Drinking water covers 7 days with the taps and the power off, or your home holds all it can.' },
   '50:limit': { title: 'How much water your home can hold', go: 'Answer',
     why: 'The app never asks you to store more water than your home can hold. So far it has assumed 3 days and a reserve, which a week goes past. Only you know the real figure.',
-    how: ['{step}', 'Count the space you would really give it: under a bed, a wardrobe floor, a store room.', 'If a week does not fit, the app looks for other ways: containers to fill, a way to make water safe, a second place.'],
+    how: ['{step}', 'Count the space you would really give it: under a bed, a wardrobe floor, a store room.', 'If a week does not fit, the app looks for other ways: containers to fill, a way to make water safe, a safe house.'],
     proof: 'You have said how many litres your home can hold.' },
   '50:more': { title: 'Somewhere for the rest', go: 'Open Places',
     why: 'Your home holds all the water it can and it is short of a week. A place cannot do more than its ceiling, so the rest of the week has to be somewhere else you can reach.',
     how: ['{step}', 'Add the place under Places, and say how you would get there.', 'Log what is kept there with that place as its location. It is not counted at home.'],
-    proof: 'A second place you can reach holds enough for the days your home cannot cover.' },
+    proof: 'A safe house you can reach holds enough for the days your home cannot cover.' },
   '50:food': { title: 'Food for a week', go: 'Add food',
     why: 'Over a week the fridge is long gone and the shops may be shut. From a week up, food is counted at the full ration, because a short ration is a way to get through days, not weeks.',
     how: ['{step}', 'Buy what your household already eats, so it gets used and replaced.', 'Food that needs cooking only counts for the days you have a way to cook it.'],

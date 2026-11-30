@@ -38,7 +38,7 @@ export function context({ settings, locations, scenarioLines, note, today, plan 
     `For a carried bag they want single items no heavier than ${s.bagMaxG ?? 500} g and water bottles no larger than ${s.bagMaxL ?? 1.5} L.`,
     p && p.store !== undefined && p.store !== null ? `Their home can hold at most ${p.store} L of stored drinking water. That is a hard limit.` : '',
     p ? `The app measures readiness as a rank on a ladder of ten, earned in order. Their rank is ${p.rank}.${p.nextRank ? ` They are ${p.pct}% of the way to ${p.nextRank}, which takes: ${p.nextName}` : ''}${p.mission ? ` Their next step there, in the app's words: ${p.mission}` : ''} Speak of ranks, never of a level out of 100.` : '',
-    p && p.places ? `Each thing and each place has a level of its own: ${p.places}. Each grab bag is measured alone, for an equal share of the household. A vehicle and a second place never hold the rank back, and stock kept at a second place is not counted at home.` : '',
+    p && p.places ? `Each thing and each place has a level of its own: ${p.places}. Each grab bag is measured alone, for an equal share of the household. A vehicle and a safe house never hold the rank back, and stock kept at a safe house is not counted at home.` : '',
     'Locations: ' + locations.join(', ') + '.',
     'Scenarios they plan for, with how long the stock they have logged lasts today:',
     scenarioLines,

@@ -187,7 +187,7 @@ export function kcalFor(scn, s) {
   return (W.postureOf(s) === 'bare' ? num(s.kcalSurvival) : num(s.kcalStandard)) || 0;
 }
 
-/** Whether an item is kept away from home, at a place the household has marked as a second place or safehouse. It is not at hand at home. */
+/** Whether an item is kept away from home, at a place the household has marked as a safe house. It is not at hand at home. */
 export function elsewhere(item, s) {
   const k = s && s.situation && s.situation.kinds;
   return !!(k && item && item.location && k[item.location] === 'safehouse');
@@ -197,7 +197,7 @@ function usable(item, scn, s, today) {
   if (item.deleted) return false;
   if (!((num(item.qty) || 0) > 0)) return false;
   if (Array.isArray(scn.locations) && scn.locations.length) { if (!scn.locations.includes(item.location)) return false; }
-  else if (elsewhere(item, s)) return false;      // kept at a second place: only a scenario that names the place counts it
+  else if (elsewhere(item, s)) return false;      // kept at a safe house: only a scenario that names the place counts it
   const d = daysLeft(item.bestBefore, today);
   if (d !== null && d < 0) {
     if (item.area === 'medical') return false;       // medicine past its expiry never counts

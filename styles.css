@@ -853,6 +853,20 @@ details.fig > summary { display: flex; align-items: center; gap: 12px; padding: 
 
 /* 1.40: the water a home can hold */
 .st-tile.wide { grid-column: 1 / -1; min-height: 0; }
+/* State in three parts: the people, each place, the plan. The home is one card with its three figures; every other place has a card of its own. */
+.st-sect { margin: 8px 0 -4px; color: var(--muted); font-size: 10.5px; }
+.st-home { position: relative; display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.st-home-h { display: grid; grid-template-columns: 32px 1fr; align-items: center; gap: 12px; width: 100%; padding: 0 22px 0 0; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; }
+.st-home-h .st-ico { margin: 0; } .st-home-t { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.st-home-t .mono { color: var(--muted); font-size: 9.5px; } .st-home-t b { font-weight: 600; font-size: 16px; line-height: 1.25; } .st-home-t small { font-size: 12px; color: var(--muted); }
+.st-home.known > .st-home-h .st-dot { background: var(--ok); border-color: var(--ok); }
+.st-figs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.st-fig { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; padding: 9px 10px; border: 1px solid var(--line); border-radius: 10px; background: none; color: var(--ink); text-align: left; }
+.st-fig svg { width: 16px; height: 16px; color: var(--warn); } .st-fig.known svg { color: var(--ok); }
+.st-fig b { max-width: 100%; font: 500 14.5px var(--mono); letter-spacing: -.03em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .st-fig small { font-size: 11px; color: var(--muted); line-height: 1.2; }
+.st-place { min-height: 104px; } .st-add { min-height: 104px; border-style: dashed; } .st-add .st-ico { background: none; border: 1px dashed var(--line); color: var(--muted); }
+.about-row { display: grid; grid-template-columns: 22px auto 1fr auto; align-items: baseline; gap: 10px; width: 100%; padding: 10px 12px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; text-align: left; }
+.about-row svg { width: 18px; height: 18px; color: var(--accent); align-self: center; } .about-row b { font: 500 17px var(--mono); letter-spacing: -.02em; } .about-row span { font-size: 13.5px; color: var(--muted); } .about-row i { color: var(--accent); font-style: normal; }
 .hbar { display: flex; height: 24px; border-radius: 8px; overflow: hidden; border: 1px solid var(--line); background: var(--surface); margin-bottom: 8px; }
 .hbar i { display: block; height: 100%; min-width: 0; }
 .hb-have { background: var(--accent); }
