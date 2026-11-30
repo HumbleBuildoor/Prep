@@ -20,8 +20,9 @@ import { localeOf, packDates } from './region.js';
 import * as HOLD from './hold.js';
 import * as CC from './monitor.js';
 import * as WAYS from './ways.js';
+import * as PROOF from './proof.js';
 
-const APP_VERSION = '1.44.0';
+const APP_VERSION = '1.45.0';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -384,6 +385,14 @@ const ICON = {
 ICON.fit = ICON.you; ICON.more = ICON.second; ICON.bag = ICON.bags; ICON.vehicle = ICON.carkit = ICON.car; ICON.safehouse = ICON.second; ICON.storage = ICON.other = ICON.store; ICON.reach = ICON.place; ICON.nobag = ICON.bags;
 // Fallbacks: one line in that becomes three ways out, and a picture for each job.
 ICON.ways = '<path d="M3 12h5M8 12c3 0 3-6 7-6h5M8 12c3 0 3 6 7 6h5M8 12h12"/><path d="M18 4l2 2-2 2M18 10l2 2-2 2M18 16l2 2-2 2"/>';
+// Proof: a stopwatch for a drill, a first-aid case for a class, a spanner for what a drill found, and a picture for each drill.
+ICON.drill = '<circle cx="12" cy="13.5" r="7"/><path d="M12 13.5V9.5M9.5 3.5h5M12 3.5v3M17.6 7.4l1.4-1.4"/>';
+ICON.skill = '<rect x="4" y="7" width="16" height="12.5" rx="2.5"/><path d="M9 7V4.5h6V7M12 10.5v5.500M9.250 13.250h5.500"/>';
+ICON.fix = '<path d="M15 5.5a4 4 0 0 0-4.7 5.3l-5.800 5.800 2.900 2.900 5.800-5.800A4 4 0 0 0 18.500 9l-2.300 2.300-2.200-.6-.6-2.200z"/>';
+ICON.proof = '<path d="M12 3 5 6v6c0 4.4 3 7.6 7 9 4-1.4 7-4.6 7-9V6z"/><path d="m9 12 2 2 4-4"/>';
+const DRILL_ICON = { dark: '<path d="M19 14.5A7.500 7.500 0 0 1 9.500 5a7.500 7.500 0 1 0 9.500 9.500z"/>',
+  door: '<path d="M5 20.500v-16h9.500v16M3 20.500h18M11.500 12.500h.01"/><path d="M17.500 9.500l3 3-3 3"/>',
+  stores: '<path d="M3.5 8 12 3.5 20.5 8v8L12 20.5 3.5 16z"/><path d="M3.5 8 12 12.5 20.5 8M12 12.5v8"/>' };
 const JOB_ICON = { drink: AREA_ICON.water, treat: GEAR.CATALOG.water[0].icon, eat: AREA_ICON.food, light: ICON.light, charge: AREA_ICON.power, leave: ICON.place };
 /** The picture for a mission: what it is about, at a glance. */
 const missionIcon = c => { const k = c.topic || c.id; return svg(ICON[k] || AREA_ICON[k === 'stock' ? 'water' : k] || AREA_ICON.kit); };
@@ -722,6 +731,10 @@ function viewYou() {
     ${iv.js.finished ? (wy => `<button class="wstrip" type="button" data-act="ways" aria-label="Fallbacks: ${wy.met} of ${wy.jobs.length} jobs have ${wy.target} ways that fail differently. Open the board.">
       <span class="ws-h"><span class="mono">Fallbacks</span><b>${wy.met}<small>/${wy.jobs.length}</small></b></span>
       <span class="ws-jobs">${wy.jobs.map(j => `<span class="ws-j${j.ok ? ' ok' : ''}">${svg(JOB_ICON[j.id])}${wayDots(j, wy.target)}</span>`).join('')}</span></button>`)(waysNow()) : ''}
+    ${iv.js.finished ? ((pf, held) => `<button class="wstrip pstrip" type="button" data-act="proof" aria-label="Proof: ${pf.of ? `${pf.done} of ${plural(pf.of, 'drill')} in date` : 'no drill to run yet'}, ${pf.trained ? 'someone trained in first aid' : 'nobody trained in first aid yet'}. Open it.">
+      <span class="ws-h"><span class="mono">Proof</span><b>${pf.of ? `${pf.done}<small>/${pf.of}</small>` : '<small>none yet</small>'}</b></span>
+      <span class="ws-jobs">${pf.all.map(x => `<span class="ws-j${x.fresh ? ' ok' : held(x.drill.level) ? '' : ' dim'}">${svg(DRILL_ICON[x.drill.id])}<span class="wdots"><i class="${x.fresh ? 'on' : held(x.drill.level) ? 'ask' : ''}"></i></span></span>`).join('')}
+        <span class="ws-j${pf.trained ? ' ok' : held(40) ? '' : ' dim'}">${svg(ICON.skill)}<span class="wdots"><i class="${pf.trained ? 'on' : held(40) ? 'ask' : ''}"></i></span></span></span></button>`)(proofNow(), (p => n => n <= p)(levelNow().passed)) : ''}
     ${postureBlock()}`;
   // The interviews: what is left to answer, then the way back into each.
   const dots = (done, total) => `<span class="dots">${Array.from({ length: Math.min(12, total) }, (_, i) => `<i class="${i < Math.round(done / total * Math.min(12, total)) ? 'on' : ''}"></i>`).join('')}</span>`;
@@ -1366,13 +1379,29 @@ function todoModel() {
     // What a chapter's question flags (no bags, no copies, no place to go) is a mission of that chapter's level, so it is not listed a second time.
     ...SIT.flags(sit.answers).filter(f => !(f.key.startsWith('flag:stove:') && ((s.journey || {}).seen || {}).cook) && !JN.chapterOf(f.key.split(':')[1])).map(f => ({ kind: 'flag', key: f.key, f })),
   ];
-  const d = TD.dates(items, s, t), on = all.filter(x => TD.isOn(off, x.key, t)), of = k => on.filter(x => x.kind === k);
+  const d = datesNow(items), on = all.filter(x => TD.isOn(off, x.key, t)), of = k => on.filter(x => x.kind === k);
   return { horizon: hz, gaps: of('gap').filter(x => x.g.where !== 'away'), bags: on.filter(x => (x.kind === 'gap' && x.g.where === 'away') || (x.kind === 'find' && x.f.bag)), finds: of('find').filter(x => !x.f.bag), flags: of('flag'), dates: d,
     now: d.over.concat(d.checks).map(e => ({ kind: 'date', key: 'date:' + e.it.id + (e.check ? ':check' : ''), e })),
     off: all.filter(x => !TD.isOn(off, x.key, t)).map(x => ({ ...x, until: off[x.key] })) };
 }
 
+/**
+ * The dated entries of the stock, with what proof has falling due among them: a drill to run again, a certificate that ends.
+ * Proof is never past its date here: a drill or a class that has lapsed is a mission again, and missions lead the list.
+ */
+function datesNow(items) {
+  const s = S.settings, t = today(), d = TD.dates(items, s, t), up = PROOF.upcoming(s.proof, t);
+  for (const p of up) { const left = C.daysLeft(p.date, t); d[left < 30 ? 'd30' : left < s.eatFirstDays ? 'first' : left < s.soonDays ? 'soon' : 'later'].push({ d: left, kind: p.kind, date: p.date, check: false, proof: p }); }
+  if (up.length) for (const k of ['d30', 'first', 'soon', 'later']) d[k].sort((x, y) => x.d - y.d);
+  return d;
+}
 function dateRow(e) {
+  if (e.proof) {
+    const tone = e.d < 30 ? 'eatfirst' : e.d < S.settings.soonDays ? 'soon' : 'ok';
+    return `<li class="row s-${tone}"><button class="row-main" data-act="proof" data-v="${esc(e.proof.go)}">
+      <span class="daybox d-${tone}"><b>${e.d > 999 ? '999+' : n0(e.d)}</b><small>${e.d === 1 ? 'day' : 'days'}</small></span>
+      <span class="row-text"><span class="nm">${esc(e.proof.name)}</span><span class="mt">${esc(e.kind)} ${esc(fdate(e.date))}</span></span></button></li>`;
+  }
   const s = S.settings, quiet = e.check && e.d > CHECK_DAYS;
   const tone = quiet ? 'ok' : e.d < 0 ? 'expired' : e.d < s.eatFirstDays ? 'eatfirst' : e.d < s.soonDays ? 'soon' : 'ok';
   return `<li class="row s-${tone}"><button class="row-main" data-act="edit" data-id="${esc(e.it.id)}">
@@ -3002,8 +3031,37 @@ function settleLadder() {
   return true;
 }
 
-/** The checks behind each level the app can check so far. The 3-day levels are measured at the Bare minimum, a week at Basic, so a level means the same in every household. */
+// ---------- proof ----------
+/** The household's drills and classes against the rank it holds (js/proof.js). passed is given by the ladder itself, which cannot ask for its own rank. */
+const proofNow = passed => PROOF.read(S.settings.proof, passed === undefined ? levelNow().passed : passed, today());
+const proofRank = d => `${LVL.rankOf(d.level).name}: ${LVL.LEVELS.find(L => L.n === d.level).name.toLowerCase()}`;
+
+/**
+ * The ladder, with proof joined to it as extras: shown, worth doing, and waited for by no rank.
+ * A drill is offered once its rank is held, one at a time, smallest first. What a drill found stays as a fix until it is ticked.
+ * A first-aid class is asked for from Ready to leave. Each extra sits on a thing the rank already asks something of, so no thing's own level waits for it.
+ */
 function levelChecks() {
+  const all = baseChecks(), passed = LVL.assess(all).passed, pr = proofNow(passed), home = homeLoc();
+  const add = (n, row) => { all[n] = [...(all[n] || []), row]; };
+  for (const x of pr.offered) {
+    const d = x.drill;
+    add(d.level, { id: 'drill-' + d.id, topic: 'drill', short: d.name, t: d.t, loc: home, opt: true, have: x.fresh ? 1 : 0, of: 1, label: d.title, ok: x.fresh, share: 0, act: 'proof:' + d.id,
+      add: d.takes, hint: x.last ? `last run ${fdate(x.at)}` : 'then log what failed', step: (x.last ? `Last run on ${fdate(x.at)}, so it is due again. ` : '') + d.how[0] });
+  }
+  for (const x of pr.all) {
+    if (!x.open.length) continue;
+    const d = x.drill, f = x.open[0];
+    add(d.level, { id: 'fix-' + d.id, topic: 'fix', short: 'Fixes', t: d.t, loc: home, opt: true, have: x.fixed, of: x.found, unit: 'fixed', label: `Fix what the drill found: ${d.name.toLowerCase()}`, ok: false, share: x.found ? x.fixed / x.found : 0, act: 'proof:' + d.id,
+      add: f.text, hint: x.open.length > 1 ? `and ${x.open.length - 1} more` : `from ${fdate(f.at)}`, step: `From the drill on ${fdate(f.at)}: ${f.text}.${x.open.length > 1 ? ` And ${x.open.length - 1} more.` : ''}` });
+  }
+  if (passed >= 40) add(40, { id: 'skill', topic: 'skill', short: 'First aid', t: 'you', opt: true, have: pr.trained ? 1 : 0, of: 1, label: 'Someone trained in first aid', ok: pr.trained, share: 0, act: 'proof:skills',
+    add: 'A first-aid class', hint: 'one adult is the start', step: pr.skills.some(k => k.aid) ? 'Your first-aid class is out of date. Take it again, and log the new one.' : 'Take a first-aid class, and log it with the date on its certificate. One adult is the start.' });
+  return all;
+}
+
+/** The checks behind each level the app can check so far. The 3-day levels are measured at the Bare minimum, a week at Basic, so a level means the same in every household. */
+function baseChecks() {
   const s = S.settings, a = (s.situation || {}).answers || {}, items = live(), js = journeyState(), ft = NEED.fit(s);
   // The same yardstick in every home: Bare minimum, and never less per day than the app's own defaults. A household may plan for more than that, not less.
   const bare = yardSettings('bare');
@@ -3248,7 +3306,7 @@ const sysIcon = x => SYS_ICON[x.id] || x.icon;
 const LEVEL_WORD = { ok: 'Green', watch: 'Amber', warn: 'Red', off: 'Not known' };
 /** Everything the command centre watches, read once: { rd, states, list, t }. r: the reading of what happens if everything stopped today. */
 function monitorNow(r) {
-  const s = S.settings, items = live(), all = r || stopEval(), lv = (levelChecks()[40] || []).filter(c => !c.opt), d = TD.dates(items, s, today());
+  const s = S.settings, items = live(), all = r || stopEval(), lv = (levelChecks()[40] || []).filter(c => !c.opt), d = datesNow(items);
   const rd = WATCH.radar(S.now, usualHot(), today());
   const states = CC.read({
     stops: { water: needDays(all, 'water'), food: needDays(all, 'food'), power: needDays(all, 'power') },
@@ -3277,7 +3335,7 @@ function sysWords(id, st) {
     }
     case 'leave': return { value: st.of ? `${st.done} of ${st.of}` : 'Not set', say: 'The checks for leaving at short notice: a bag for each adult, what is in each one, your papers, and a place to go.',
       rule: 'Green when every check is done, amber until then.', go: ['Open the ladder', 'act', 'ladder'] };
-    case 'dates': return { value: st.over ? `${st.over} past date` : st.due ? `${st.due} due soon` : 'Nothing due', say: 'Packs past their best-before date, and refills or checks that are overdue. Due soon means within 30 days.',
+    case 'dates': return { value: st.over ? `${st.over} past date` : st.due ? `${st.due} due soon` : 'Nothing due', say: 'Packs past their best-before date, and refills or checks that are overdue. Due soon means within 30 days, and counts a drill to run again or a certificate that ends.',
       rule: 'Green when nothing is past its date, amber when something is.', go: ['Open To do', 'hash', '#todo'] };
     case 'heat': return x ? { value: `${n0(x.v)}°${when(x.day)}`, say: x.over === null ? 'The highest it will feel in the days ahead. Fit the figures to you, and heat is judged against your own usual hot day.' : `The highest it will feel in the days ahead. The hottest day is ${x.over >= 0.5 ? `${n0(x.over)}° over` : 'no hotter than'} your usual hot day.`,
       rule: 'Amber from 3° over your usual hot day, red from 5°. Grey until your climate is set.', go: out } : { value: 'No reading', say: none, rule: 'Amber from 3° over your usual hot day, red from 5°.', go: out };
@@ -3460,12 +3518,12 @@ function levelCard() {
   const done = v.passed ? LVL.LEVELS.find(L => L.n === v.passed).name : '';
   const intro = S.intro ? ' intro' : ''; S.intro = false;
   const tac = document.body.classList.contains('tac');
-  const all = stopEval(), stops = stopDays(null, all), mon = monitorNow(all), mw = monitorWords(mon);
+  const all = stopEval(), stops = stopDays(null, all), mon = monitorNow(all), mw = monitorWords(mon), pf = proofNow(v.passed);
   let h = `<section class="coach${intro}"><div class="coach-top"><div class="seg skin" role="group" aria-label="Look"><button data-act="skin" data-v="" aria-pressed="${!tac}">Prep season</button><button data-act="skin" data-v="tac" aria-pressed="${tac}">SHTF</button></div></div>`;
   if (S.lowBattery && !tacManual()) h += '<p class="note">Battery is low, so the app is on the SHTF look: black and still.</p>';
   // The dial is the rank: its arc is the way to the next one.
-  h += `<button class="lvl" data-act="levels" aria-label="Rank ${rank.n}, ${esc(rank.name)}. ${R.nxt ? `${R.pct}% of the way to ${esc(R.nxt.name)}: ${esc(v.next.name)}.` : 'The top rank.'} ${done ? `${esc(done)} is done.` : 'Nothing passed yet.'} Open the ladder."><span class="dial">${gauge(R.nxt ? R.pct : 100, mon, mw.ping)}
-      <span class="lvl-n">${CHEVRONS(rank.n)}<b>${esc(rank.name)}</b><small>Rank ${rank.tag}</small></span>
+  h += `<button class="lvl" data-act="levels" aria-label="Rank ${rank.n}, ${esc(rank.name)}. ${R.nxt ? `${R.pct}% of the way to ${esc(R.nxt.name)}: ${esc(v.next.name)}.` : 'The top rank.'} ${done ? `${esc(done)} is done.` : 'Nothing passed yet.'}${pf.of ? (pf.proven ? ' Proven by drill.' : ` ${pf.done} of ${plural(pf.of, 'drill')} in date.`) : ''} Open the ladder."><span class="dial">${gauge(R.nxt ? R.pct : 100, mon, mw.ping)}
+      <span class="lvl-n">${CHEVRONS(rank.n)}<b>${esc(rank.name)}</b><small>Rank ${rank.tag}${pf.of ? `<span class="pv${pf.proven ? ' all' : ''}" aria-hidden="true">${pf.held.map(x => `<i class="${x.fresh ? 'on' : ''}"></i>`).join('')}</span>` : ''}</small></span>
       <span class="lvl-rank"><span class="mono">${R.nxt ? `<b>${R.pct}%</b> to ${esc(R.nxt.name)}` : 'Top rank'}</span></span></span></button>
     <button class="lvl-scan" type="button" data-act="monitor" aria-label="Command centre. ${esc(mw.said)}. Open it."><span class="sc-line sc-${mw.sys.cls}"><i aria-hidden="true"></i>${esc(mw.sys.line)}</span><span class="sc-line sc-${mw.out.cls}"><i aria-hidden="true"></i>${esc(mw.out.line)}</span></button>`;
   h += `<div class="reads-top mono">If everything stopped today<span>Bare minimum</span></div><div class="reads">${stops.map((r, i) => { const d = r.days, cls = d === null ? 'none' : d < 1 ? 'bad' : d < 3 ? 'low' : 'ok';
@@ -3502,6 +3560,7 @@ function goAct(go, key) {
   if (act === 'thing') openThing(String(go).length > 6 ? String(go).slice(6) : c ? c.t : '');
   else if (act === 'places') openPlaces();
   else if (act === 'ways') openWays(arg || '');
+  else if (act === 'proof') { if (arg && arg !== 'skills') openDrill(arg); else openProof(arg || ''); }
   else if (act === 'gear') openJourney('g-' + arg, { chapter: 45 });
   else if (act === 'situation') openSituation(SIT.SECTIONS.findIndex(x => x.id === arg) + 1);
   else if (act === 'fit') openFit();
@@ -3566,6 +3625,147 @@ function openMission(key) {
       if (e.target.closest('[data-x="close"]')) return dlg.close();
       if (e.target.closest('[data-x="skip"]')) { dlg.close(); return void (await skipMission(m.key)); }
       if (e.target.closest('[data-x="go"]')) { dlg.close(); goAct(m.c.act, m.key); }
+    };
+  });
+}
+
+/** How a date in the past or ahead is said in a few words: "in date until 12 Oct 2027", "due again since 12 Oct 2026". */
+const dueWords = x => (!x.last ? 'Not run yet' : x.fresh ? `Run ${fdate(x.at)} · again by ${fdate(x.due)}` : `Run ${fdate(x.at)} · due again`);
+/**
+ * Proof at one look: the three drills, each with whether it is in date and what it found, and the classes the household holds.
+ * A drill opens its own sheet. A class is added, changed or marked as practised here.
+ */
+function openProof(at) {
+  openDlg(() => {
+    let form = null;                                       // the class being added or changed
+    const t = today(), put = async (next, said) => { if (!next) return false; S.settings.proof = next; const ok = await guard(saveSettings); if (ok) { refresh(); if (said) toast(said); } return ok; };
+    const paint = () => {
+      const passed = levelNow().passed, pf = proofNow(passed);
+      if (form) {
+        const k = form, yrs = [1, 2, 3].find(n => PROOF.yearsAfter(k.taken, n) === k.until);
+        dlg.innerHTML = `<div class="dlg prf"><div class="dlg-head"><span class="thg-h"><span class="th-ico">${svg(ICON.skill)}</span><h2>${k.old ? 'A class' : 'Add a class'}</h2></span><button class="btn small" type="button" data-x="back">Back</button></div>
+          <div class="chipwrap" role="group" aria-label="Which class">${PROOF.SKILLS.map(x => `<button class="chip" type="button" data-kind="${x.id}" aria-pressed="${k.kind === x.id}">${esc(x.name)}</button>`).join('')}</div>
+          ${k.kind === 'other' ? `<label class="f">What the class was<input id="pk-name" type="text" maxlength="60" value="${esc(k.name || '')}" autocomplete="off"></label>` : ''}
+          <label class="f"><span>Who took it <small>(optional)</small></span><input id="pk-who" type="text" maxlength="40" value="${esc(k.who || '')}" autocomplete="off"></label>
+          <label class="f">The day of the class<input id="pk-taken" type="date" max="${t}" value="${esc(k.taken || '')}"></label>
+          <div class="f-group"><span class="mono">Valid for</span><div class="chipwrap" role="group" aria-label="How long the certificate is valid">${[1, 2, 3].map(n => `<button class="chip" type="button" data-years="${n}" aria-pressed="${yrs === n}">${plural(n, 'year')}</button>`).join('')}</div></div>
+          <label class="f">Or the date on the certificate<input id="pk-until" type="date" value="${esc(k.until || '')}"></label>
+          <p class="note">The app does not guess how long a certificate lasts. It counts until the date you give.</p>
+          <div class="dlg-foot">${k.old ? '<button class="btn small" type="button" data-x="drop">Delete</button>' : ''}<button class="btn primary grow" type="button" data-x="save">Save</button></div></div>`;
+        return;
+      }
+      const card = x => { const d = x.drill, held = d.level <= passed;
+        return `<li><button class="pcard${x.fresh ? ' ok' : held ? ' ask' : ''}" type="button" data-drill="${d.id}" aria-label="${esc(d.name)}. ${esc(dueWords(x))}.${x.open.length ? ` ${x.open.length} to fix.` : ''} Open it.">
+          <span class="pc-ico">${svg(DRILL_ICON[d.id])}</span>
+          <span class="pc-t"><b>${esc(d.name)}</b><small>${esc(proofRank(d))}</small><small class="pc-when">${esc(dueWords(x))}</small>${x.open.length ? `<small class="pc-fix">${svg(ICON.fix)}${x.open.length} to fix</small>` : ''}</span>
+          <span class="wdots" aria-hidden="true"><i class="${x.fresh ? 'on' : held ? 'ask' : ''}"></i></span></button></li>`; };
+      const skill = k => `<li class="psk${k.fresh ? '' : ' out'}"><button class="psk-main" type="button" data-skill="${esc(k.id)}" aria-label="${esc(k.label)}${k.who ? `, ${esc(k.who)}` : ''}. ${k.fresh ? `Valid until ${fdate(k.until)}` : `Out of date since ${fdate(k.until)}`}. Change it.">
+            <span class="pc-ico">${svg(ICON.skill)}</span><span class="pc-t"><b>${esc(k.label)}${k.who ? `<small> · ${esc(k.who)}</small>` : ''}</b><small>${k.fresh ? `Valid until ${fdate(k.until)}` : `Out of date since ${fdate(k.until)}`}</small>
+            <span class="pmeter${k.stale ? ' stale' : ''}" role="img" aria-label="${k.since === 0 ? 'Practised today' : `${plural(k.since, 'day')} since it was practised`}${k.stale ? ', worth practising again' : ''}."><i style="width:${Math.round(Math.min(1, k.since / PROOF.PRACTISE_DAYS) * 100)}%"></i></span>
+            <small>${k.since === 0 ? 'Practised today' : `${plural(k.since, 'day')} since practice`}${k.stale ? ' · practise again' : ''}</small></span></button>
+          <button class="btn small" type="button" data-practise="${esc(k.id)}" aria-label="${esc(k.label)}: practised today">Practised</button></li>`;
+      dlg.innerHTML = `<div class="dlg prf"><div class="dlg-head"><span class="thg-h"><span class="th-ico">${svg(ICON.proof)}</span><h2>Proof</h2></span><button class="btn small" type="button" data-x="close">Close</button></div>
+        <p class="note">A drill shows what fails before it matters. Each one counts until it is due again.</p>
+        <h3 class="mono psect">Drills</h3><ul class="pcards">${pf.all.map(card).join('')}</ul>
+        <h3 class="mono psect" id="pf-skills">Classes</h3>
+        ${pf.skills.length ? `<ul class="pskills">${pf.skills.map(skill).join('')}</ul>` : '<p class="note">None logged. A first-aid class for one adult is the start.</p>'}
+        <button class="btn" type="button" data-x="add">${svg('<path d="M12 5v14M5 12h14"/>')}Add a class</button>
+        <details class="why"><summary class="mono">What this is</summary><p class="note">Your rank says what is on your shelves and in your plan. A drill says whether it works. One drill is asked for at a time, the smallest first, and only for a rank you hold: no rank waits for it. Leaving is due again after six months, the drills at home after a year. A class counts until the date on its certificate; hands-on skills fade within about three months, so the bar under a class fills as the days since practice go by.</p></details>
+        <div class="dlg-foot"><button class="btn grow" type="button" data-x="ladder">Ranks</button></div></div>`;
+      if (at === 'skills') { at = ''; const el = dlg.querySelector('#pf-skills'); if (el) el.scrollIntoView({ block: 'start' }); }
+    };
+    const keep = () => { for (const [id, key] of [['pk-name', 'name'], ['pk-who', 'who'], ['pk-taken', 'taken'], ['pk-until', 'until']]) { const el = dlg.querySelector('#' + id); if (el) form[key] = el.value; } };
+    paint();
+    dlg.onchange = e => { if (!form) return; const was = form.taken, had = [1, 2, 3].find(n => PROOF.yearsAfter(was, n) === form.until); keep();
+      if (e.target.id === 'pk-taken' && had) form.until = PROOF.yearsAfter(form.taken, had);      // a certificate valid for some years moves with the day of the class
+      if (e.target.id === 'pk-taken' || e.target.id === 'pk-until') paint(); };
+    dlg.onclick = async e => {
+      const x = (e.target.closest('[data-x]') || { dataset: {} }).dataset.x, drill = e.target.closest('[data-drill]'), sk = e.target.closest('[data-skill]'), pr = e.target.closest('[data-practise]'), kind = e.target.closest('[data-kind]'), yr = e.target.closest('[data-years]');
+      if (x === 'close') return dlg.close();
+      if (x === 'ladder') { dlg.close(); return openLevels(); }
+      if (drill) { dlg.close(); return openDrill(drill.dataset.drill); }
+      if (pr) { if (await put(PROOF.practise(S.settings.proof, pr.dataset.practise, t), 'Noted. Its 90 days start again.')) paint(); return; }
+      if (x === 'add') { form = { id: uid(), kind: 'firstaid', taken: t, until: '' }; return paint(); }
+      if (sk) { const k = ((S.settings.proof || {}).skills || []).find(s => s.id === sk.dataset.skill); if (k) { form = { ...k, old: true }; paint(); } return; }
+      if (!form) return;
+      if (x === 'back') { form = null; return paint(); }
+      if (kind) { keep(); form.kind = kind.dataset.kind; return paint(); }
+      if (yr) { keep(); if (!form.taken) return toast('Say the day of the class first.'); form.until = PROOF.yearsAfter(form.taken, Number(yr.dataset.years)); return paint(); }
+      if (x === 'drop') { if (await put(PROOF.dropSkill(S.settings.proof, form.id), 'Deleted.')) { form = null; paint(); } return; }
+      if (x === 'save') {
+        keep();
+        if (form.kind === 'other' && !String(form.name || '').trim()) return toast('Say what the class was.');
+        if (!form.taken) return toast('Say the day of the class.');
+        if (form.taken > t) return toast('The day of the class cannot be after today.');
+        if (!form.until) return toast('Say how long it is valid, or the date on the certificate.');
+        if (form.until < form.taken) return toast('The certificate cannot end before the class.');
+        const next = PROOF.saveSkill(S.settings.proof, form);
+        if (!next) return toast('That could not be saved. Check the dates.');
+        if (await put(next, 'Saved.')) { form = null; paint(); }
+      }
+    };
+  });
+}
+
+/**
+ * One drill: how to run it, what to watch, and its log. Logging takes the day, the drill's one figure if it has one, and what failed:
+ * common failures to tick, and anything else in the household's own words. What failed stays on the list until it is ticked as fixed.
+ */
+function openDrill(id) {
+  const d = PROOF.drillOf(id);
+  if (!d) return openProof('');
+  openDlg(() => {
+    let log = null;                                        // the run being logged: { at, n, found: Set, own: [] }
+    const t = today(), put = async (next, said) => { if (!next) return false; S.settings.proof = next; const ok = await guard(saveSettings); if (ok) { refresh(); if (said) toast(said); } return ok; };
+    const figure = r => { if (!d.measure || !(r.n > 0)) return ''; const ph = PROOF.perHead(d, r.n, C.peopleOf(S.settings).water);
+      return ` · ${n1(r.n)} ${d.measure.unit}${ph ? ` · ${n1(ph)} L a person a day` : ''}`; };
+    const paint = () => {
+      const x = PROOF.drillState(S.settings.proof, d.id, t), held = d.level <= levelNow().passed;
+      const head = `<div class="dlg-head"><span class="thg-h"><span class="th-ico">${svg(DRILL_ICON[d.id])}</span><h2>${esc(d.name)}</h2></span><button class="btn small" type="button" data-x="${log ? 'back' : 'close'}">${log ? 'Back' : 'Close'}</button></div>`;
+      if (log) {
+        dlg.innerHTML = `<div class="dlg prf">${head}
+          <label class="f">The day you ran it<input id="pd-at" type="date" max="${t}" value="${esc(log.at)}"></label>
+          ${d.measure ? `<label class="f"><span>${esc(d.measure.label)} <small>(optional)</small></span><input id="pd-n" type="number" inputmode="decimal" min="0" max="${d.measure.max}" step="any" value="${esc(log.n)}"></label>` : ''}
+          <div class="f-group"><span class="mono">What failed?</span><div class="chipwrap" role="group" aria-label="What failed. Tick all that apply.">${d.fails.concat(log.own).map(f => `<button class="chip" type="button" data-fail="${esc(f)}" aria-pressed="${log.found.has(f)}">${esc(f)}</button>`).join('')}</div></div>
+          <div class="f-group"><label class="mono" for="pd-own">Something else, in your own words</label><form class="prow"><input id="pd-own" type="text" maxlength="200" autocomplete="off"><button class="btn small" type="submit">Add</button></form></div>
+          <p class="note">Tick nothing if nothing failed. Each thing ticked becomes a fix to do.</p>
+          <div class="dlg-foot"><button class="btn primary grow" type="button" data-x="save">Save the drill</button></div></div>`;
+        return;
+      }
+      const run = r => `<li class="prun"><span class="mono">${esc(fdate(r.at))}${esc(figure(r))}</span>
+          ${(r.found || []).length ? `<ul class="pfound">${r.found.map((f, i) => `<li><button class="pfix${f.fixed ? ' done' : ''}" type="button" data-run="${esc(r.id)}" data-i="${i}" aria-pressed="${!!f.fixed}" aria-label="${esc(f.text)}: ${f.fixed ? 'fixed. Mark as not fixed' : 'mark as fixed'}"><i aria-hidden="true">${f.fixed ? '✓' : ''}</i><span>${esc(f.text)}</span></button></li>`).join('')}</ul>` : '<p class="note">Nothing failed.</p>'}
+          <button class="plink mono" type="button" data-drop="${esc(r.id)}" aria-label="Remove the drill of ${esc(fdate(r.at))} from the log">Remove</button></li>`;
+      dlg.innerHTML = `<div class="dlg prf">${head}
+        <div class="pstate${x.fresh ? ' ok' : held ? ' ask' : ''}"><span class="wdots" aria-hidden="true"><i class="${x.fresh ? 'on' : held ? 'ask' : ''}"></i></span><span><b>${esc(dueWords(x))}</b><small>Proves ${esc(proofRank(d))} · ${esc(d.takes.toLowerCase())}</small></span></div>
+        <ol class="psteps">${d.how.map(h => `<li>${esc(h)}</li>`).join('')}</ol>
+        <p class="psafe">${esc(d.safe)}</p>
+        ${x.runs.length ? `<h3 class="mono psect">Log</h3><ul class="pruns">${x.runs.map(run).join('')}</ul>` : ''}
+        <div class="dlg-foot"><button class="btn small" type="button" data-x="board">All proof</button><button class="btn primary grow" type="button" data-x="log">${x.runs.length ? 'Log another run' : 'Done it: log the drill'}</button></div></div>`;
+    };
+    const keep = () => { const at = dlg.querySelector('#pd-at'), n = dlg.querySelector('#pd-n'); if (at) log.at = at.value; if (n) log.n = n.value; };
+    const own = () => { const el = dlg.querySelector('#pd-own'), v = el ? el.value.trim() : ''; if (!v) return false; keep(); if (!d.fails.concat(log.own).some(f => f.toLowerCase() === v.toLowerCase())) log.own.push(v); log.found.add(d.fails.concat(log.own).find(f => f.toLowerCase() === v.toLowerCase())); return true; };
+    paint();
+    dlg.onsubmit = e => { e.preventDefault(); if (log && own()) { paint(); const el = dlg.querySelector('#pd-own'); if (el) el.focus(); } };
+    dlg.onclick = async e => {
+      const x = (e.target.closest('[data-x]') || { dataset: {} }).dataset.x, fail = e.target.closest('[data-fail]'), fix = e.target.closest('[data-run]'), drop = e.target.closest('[data-drop]');
+      if (x === 'close') return dlg.close();
+      if (x === 'board') { dlg.close(); return openProof(''); }
+      if (x === 'log') { log = { at: t, n: '', found: new Set(), own: [] }; return paint(); }
+      if (fix) { if (await put(PROOF.setFixed(S.settings.proof, fix.dataset.run, Number(fix.dataset.i), fix.getAttribute('aria-pressed') !== 'true'))) paint(); return; }
+      if (drop) { if (await put(PROOF.dropRun(S.settings.proof, drop.dataset.drop), 'Removed from the log.')) paint(); return; }
+      if (!log) return;
+      if (x === 'back') { log = null; return paint(); }
+      if (fail) { keep(); const f = fail.dataset.fail; if (log.found.has(f)) log.found.delete(f); else log.found.add(f); return paint(); }
+      if (x === 'save') {
+        own(); keep();
+        if (!log.at) return toast('Say the day you ran it.');
+        if (log.at > t) return toast('The day cannot be after today.');
+        const n = C.num(log.n);
+        if (d.measure && log.n !== '' && (n === null || n <= 0 || n > d.measure.max)) return toast('That figure does not look right. Leave it empty if you did not count.');
+        const found = d.fails.concat(log.own).filter(f => log.found.has(f)), next = PROOF.logRun(S.settings.proof, { id: uid(), drill: d.id, at: log.at, found, n: log.n === '' ? null : n });
+        if (!next) return toast('That could not be saved. Check the day.');
+        if (await put(next, found.length ? `Logged. ${plural(found.length, 'thing')} to fix.` : 'Logged. Nothing to fix.')) { log = null; paint(); }
+      }
     };
   });
 }
@@ -4347,6 +4547,7 @@ document.addEventListener('click', async e => {
     case 'thing': openThing(b.dataset.v); break;
     case 'places': openPlaces(); break;
     case 'ways': openWays(b.dataset.v || ''); break;
+    case 'proof': goAct('proof:' + (b.dataset.v || '')); break;
     case 'gloc': S.f.gloc = b.dataset.v; render(); break;
     case 'sloc': S.f.loc = b.dataset.v; render(); break;
     case 'poweruse': openPowerUse(); break;

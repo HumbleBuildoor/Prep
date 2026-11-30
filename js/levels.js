@@ -119,7 +119,25 @@ export const rankOf = passed => { const n = Math.max(0, Math.min(10, Math.round(
  * The briefing behind each check of a level: why it matters, how to do it, what proves it, and the word on its button.
  * '{step}' is replaced by the check's own next step, which carries this household's numbers.
  */
+// What a drill found, whichever drill it was: the same briefing at each of their levels.
+const FIX = { title: 'Fix what the drill found', go: 'Open the drill',
+  why: 'A drill is only worth its evening if what it found gets fixed. Each thing that failed stays on the list until you tick it.',
+  how: ['{step}', 'Fix it, then tick it in the log of the drill.'], proof: 'Everything the drill found is ticked as fixed.' };
+const DRILL_HOW = ['{step}', 'Run it on an ordinary day. Things going wrong is the point.', 'Log it, with what failed. Each thing becomes a fix to tick off.'];
 export const BRIEF = {
+  '30:drill': { title: 'Prove it: lights out', go: 'Open the drill',
+    why: 'Three days without power is on your shelves. One evening without it shows whether it works: the torch that is flat, the meal you cannot cook. Better to find out on a quiet evening.',
+    how: DRILL_HOW, proof: 'The drill is logged, and is not yet due again.' },
+  '40:drill': { title: 'Prove it: out the door', go: 'Open the drill',
+    why: 'Bags, papers and a place to go are a plan. Fifteen minutes shows whether the plan gets everyone out of the door, and how long it really takes. The Red Cross asks households to practise their way out twice a year.',
+    how: DRILL_HOW, proof: 'The drill is logged, and is not yet due again.' },
+  '50:drill': { title: 'Prove it: two days on your stores', go: 'Open the drill',
+    why: 'A week of supplies is a sum on a screen. Two days of living on them shows what the sum misses: how much water you really use, and the food nobody wants to eat.',
+    how: DRILL_HOW, proof: 'The drill is logged, and is not yet due again.' },
+  '30:fix': FIX, '40:fix': FIX, '50:fix': FIX,
+  '40:skill': { title: 'Someone trained in first aid', go: 'Log a class',
+    why: 'When services are stretched, help takes longer to arrive. A first-aid class covers that gap, and a kit is only as good as the person using it. The Red Cross asks for at least one trained person in a household.',
+    how: ['{step}', 'Log it with the date on its certificate.', 'Skills fade within months. The bar under a class shows when it is worth practising again.'], proof: 'A first-aid, CPR or bleeding-control class is logged and in date.' },
   '10:run': { title: 'Know your home', go: 'Start',
     why: 'Every plan in this app is worked out for your home: who lives in it, what stops when the water or power stops, and what you already own. Without that, the numbers would be guesses.',
     how: ['Answer one or two questions a screen. It takes about 5 minutes.', 'List the stoves, lights and power banks you own, by name.', 'Finish, and your rank is worked out.'],
