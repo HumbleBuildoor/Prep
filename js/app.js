@@ -15,7 +15,7 @@ import * as LVL from './levels.js';
 import * as GEAR from './gear.js';
 import * as NEED from './needs.js';
 
-const APP_VERSION = '1.33.0';
+const APP_VERSION = '1.33.1';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -1177,9 +1177,9 @@ function viewLog() {
 // The working figures: the built-in default of each, and the published floor where there is one.
 const FIGS = {
   's-ksurv': { def: 1600 }, 's-kstd': { def: 2100 }, 's-kact': { def: 2700 }, 's-prot': { def: 60 },
-  's-drink': { def: 3, floor: 2.5, why: 'Under 2.5 L. Sphere gives 2.5 to 3 L as the least for drinking and food.' }, 's-drinkhot': { def: 4 }, 's-drinkmove': { def: null },
+  's-drink': { def: 3, floor: 2.5, why: 'Under 2.5 L. Sphere gives 2.5 to 3 L as the least for drinking and food.' }, 's-drinkhot': { def: 4 }, 's-drinkmove': { def: null, blank: 'Blank means the same as with the power off.' },
   's-wbare': { def: 2, floor: 2, why: 'Under 2 L. Sphere gives 2 L as the least for basic hygiene.' }, 's-wbasic': { def: 5 }, 's-wcomf': { def: 12 },
-  's-petw': { def: 0.3 }, 's-reserve': { def: 1 }, 's-walert': { def: 2 }, 's-flame': { def: 30 }, 's-phonewh': { def: 18 }, 's-otherwh': { def: 10 }, 's-boil': { def: 4 }, 's-noshop': { def: 3 }, 's-gasmax': { def: 900 },
+  's-petw': { def: 0.3 }, 's-reserve': { def: 1 }, 's-walert': { def: 2 }, 's-flame': { def: 30 }, 's-phonewh': { def: 18 }, 's-otherwh': { def: 10 }, 's-boil': { def: 4 }, 's-noshop': { def: 3 }, 's-gasmax': { def: null, blank: () => `Blank means a month of your own cooking: ${plural(Math.floor(gasMonthG() / (C.num(CAN.unitSize) || 250)), 'can')}.` },
   's-oil': { def: 10 }, 's-sweet': { def: 0 }, 's-eat': { def: 90 }, 's-soon': { def: 180 }, 's-bagg': { def: 500 }, 's-bagl': { def: 1.5 }, 's-bagk': { def: 300 },
 };
 // The figures a fit can set (js/needs.js), by the box that shows each under Rations and rules.
@@ -1191,7 +1191,7 @@ function figNote(id, value) {
   if (!f) return '';
   const low = f.floor !== undefined && v !== null && v < f.floor ? `<span class="d-expired">${esc(f.why)}</span> ` : '';
   const b = figBase(id), reset = ` <button class="link" type="button" data-act="fig-reset" data-id="${id}">Reset</button>`;
-  if (b.v === null) return low + (v === null ? 'Blank means the same as with the power off.' : 'Yours.' + reset);
+  if (b.v === null) return low + (v === null ? (typeof f.blank === 'function' ? f.blank() : f.blank || '') : 'Yours.' + reset);
   if (b.fitted) return low + (v === b.v ? (f.def === null ? 'Fitted to you.' : `Fitted to you. The standard figure is ${n1(f.def)}.`) : `Yours. Fitted to you it is ${n1(b.v)}.` + reset);
   return low + (v === f.def ? 'Default' : `Yours. The default is ${n1(f.def)}.` + reset);
 }
@@ -1233,7 +1233,7 @@ function viewMore() {
       <h3>What counts</h3><div class="grid2">
         ${N('s-oil', 'Oil, at most % of kcal', Math.round(s.oilCap * 100), 1)}${N('s-sweet', 'Sweeteners, at most % (0 = no cap)', Math.round(s.sweetCap * 100), 1)}
         ${N('s-eat', 'Use first under, days', s.eatFirstDays, 1)}${N('s-soon', 'Soon under, days', s.soonDays, 1)}
-        ${N('s-noshop', 'Days with no shopping at the start of any event', s.noResupplyDays ?? 3, 1)}${N('s-gasmax', 'Most gas the app asks you to keep indoors, g', s.gasMaxG ?? 900, 50)}</div>
+        ${N('s-noshop', 'Days with no shopping at the start of any event', s.noResupplyDays ?? 3, 1)}${N('s-gasmax', 'Most gas the app asks you to keep indoors, g', gasAuto() ? null : s.gasMaxG, 50)}</div>
       <h3>Grab bags: what to suggest for them</h3><div class="grid2">
         ${N('s-bagg', 'One pack, g', s.bagMaxG ?? 500, 1)}${N('s-bagl', 'One water bottle, L', s.bagMaxL ?? 1.5)}
         ${N('s-bagk', 'Food must give at least, kcal per 100 g', s.bagMinKcal100 ?? 300, 1)}</div>
@@ -2422,8 +2422,18 @@ function yardSettings(posture) {
 }
 /** Grams of gas in the cans and cylinders among some items, for those whose size is known. */
 const gasG = its => its.reduce((x, i) => { if (i.area !== 'fuel' || !['butane', 'gas'].includes(i.type)) return x; const u = String(i.unit || '').toLowerCase(), n = C.num(i.unitSize) || 0; return x + (C.num(i.qty) || 0) * (u === 'kg' ? n * 1000 : u === 'g' ? n : 0); }, 0);
+// The most gas the app will ask this household to keep indoors. Gas that will not be burned adds risk and no days, so unless the
+// household sets a figure the app stops at a month of its own cooking, in cans. 900 g was the figure every household started on
+// before 1.33.1 (a fire-code line from the United States): a household still on it has set nothing of its own.
+const GAS_OLD = 900, GAS_DAYS = 30;
+const gasAuto = () => { const v = C.num(S.settings.gasMaxG); return v === null || v === GAS_OLD; };
+/** Grams of gas, in whole cans, for a month of this household's cooking at the flame time its rank is measured with. */
+function gasMonthG() {
+  const flame = C.num(yardSettings('basic').flameMinPerDay) || 0, canMin = C.num(CAN.cap) || 70, canG = C.num(CAN.unitSize) || 250;
+  return Math.ceil(flame * GAS_DAYS / canMin) * canG;
+}
 /** The most gas, in grams, the app will ask this household to keep indoors. */
-const gasMax = () => Math.max(0, C.num(S.settings.gasMaxG) ?? DEFAULT_SETTINGS.gasMaxG);
+const gasMax = () => (gasAuto() ? gasMonthG() : Math.max(0, C.num(S.settings.gasMaxG)));
 /** The butane can the app knows: its grams and its minutes of flame, from the item form's own template. */
 const CAN = TEMPLATES.fuel[0].set;
 
@@ -3701,7 +3711,7 @@ main.addEventListener('submit', async e => {
     Object.assign(S.settings, {
       kcalSurvival: g('s-ksurv') || 1600, kcalStandard: g('s-kstd') || 2100, kcalActive: g('s-kact') || 2700, proteinPerDay: g('s-prot') ?? 0,
       drinkL: g('s-drink') ?? 3, drinkHotL: g('s-drinkhot') ?? 4, drinkMoveL: g('s-drinkmove'), washBareL: g('s-wbare') ?? 2, washBasicL: g('s-wbasic') ?? 5, washComfortL: g('s-wcomf') ?? 12, reserveDays: g('s-reserve') ?? 1, waterAlertDays: g('s-walert') ?? 2,
-      petWaterEach: g('s-petw') ?? 0, flameMinPerDay: g('s-flame') ?? 0, phones: g('s-phones') === null ? null : Math.max(0, Math.round(g('s-phones'))), phoneWh: g('s-phonewh') ?? 18, otherWh: g('s-otherwh') ?? 10, boilMinPerL: g('s-boil') ?? 4, noResupplyDays: Math.round(g('s-noshop') ?? 3), gasMaxG: Math.max(0, Math.round(g('s-gasmax') ?? 900)),
+      petWaterEach: g('s-petw') ?? 0, flameMinPerDay: g('s-flame') ?? 0, phones: g('s-phones') === null ? null : Math.max(0, Math.round(g('s-phones'))), phoneWh: g('s-phonewh') ?? 18, otherWh: g('s-otherwh') ?? 10, boilMinPerL: g('s-boil') ?? 4, noResupplyDays: Math.round(g('s-noshop') ?? 3), gasMaxG: g('s-gasmax') === null ? null : Math.max(0, Math.round(g('s-gasmax'))),
       oilCap: Math.min(0.95, (g('s-oil') ?? 0) / 100), sweetCap: Math.min(0.95, (g('s-sweet') ?? 0) / 100),
       eatFirstDays: Math.round(g('s-eat') ?? 90), soonDays: Math.round(g('s-soon') ?? 180), bagMaxG: g('s-bagg') ?? 500, bagMaxL: g('s-bagl') ?? 1.5, bagMinKcal100: g('s-bagk') ?? 300,
       proteinLimits: $('#s-protlim').checked, countExpired: $('#s-expired').checked,
