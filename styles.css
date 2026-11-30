@@ -778,3 +778,17 @@ details.fig > summary { display: flex; align-items: center; gap: 12px; padding: 
 /* 1.35: the climate from the phone's location */
 .locbtn { gap: 8px; min-height: 48px; justify-content: center; } .locbtn svg { width: 20px; height: 20px; } .locbtn.on { border-color: var(--ok); color: var(--ok); background: var(--ok-soft); font-weight: 600; }
 .floc { margin: 0; } .floc.bad { color: var(--bad); }
+
+/* 1.36: Home is the rank, the vital signs and one mission; State is what the app knows about the household */
+.scnlink { display: flex; align-items: center; gap: 14px; min-height: 64px; padding: 10px 14px; border: 1px solid var(--line); border-left: 6px solid var(--line); border-radius: var(--r); background: var(--surface); color: var(--ink); text-decoration: none; }
+.scnlink.h-ok { border-left-color: var(--ok); } .scnlink.h-short { border-left-color: var(--warn); } .scnlink.h-bad { border-left-color: var(--bad); }
+.scn-n { flex: none; display: flex; align-items: baseline; } .scn-n b { font: 500 30px/1 var(--mono); letter-spacing: -.04em; } .scn-n small { font: 500 14px var(--mono); color: var(--muted); }
+.scn-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; font-size: 14px; line-height: 1.3; } .scn-t .mono { color: var(--muted); } .scnlink > i { flex: none; font-style: normal; color: var(--muted); font-size: 20px; }
+.st-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; } .st-head .sect { margin: 0; } .st-head .btn { gap: 6px; }
+.st-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.st-tile { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-height: 118px; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--ink); text-align: left; }
+.st-ico { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); margin-bottom: 4px; } .st-ico svg { width: 18px; height: 18px; }
+.st-tile .mono { color: var(--muted); font-size: 9.5px; } .st-tile b { font-weight: 600; font-size: 15px; line-height: 1.25; overflow-wrap: anywhere; } .st-tile small { font-size: 12px; color: var(--muted); line-height: 1.3; }
+.st-dot { position: absolute; top: 12px; right: 12px; width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--warn); } .st-tile.known .st-dot { background: var(--ok); border-color: var(--ok); }
+.st-ivs { display: flex; flex-direction: column; gap: 6px; }
+@media (min-width: 720px) { .st-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }

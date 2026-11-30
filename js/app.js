@@ -16,7 +16,7 @@ import * as GEAR from './gear.js';
 import * as NEED from './needs.js';
 import * as DEV from './devices.js';
 
-const APP_VERSION = '1.35.0';
+const APP_VERSION = '1.36.0';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -499,41 +499,98 @@ function gapAmount(g) {
   return amount(g.short, g.unit);
 }
 
-function viewReady() {
-  const s = S.settings, items = live(), t = C.totals(items);
-  const hh = whoText(s);
+/** The scenarios, each judged against what is logged: { views, covered, weak, cls }. */
+function scenarioState() {
+  const s = S.settings, items = live();
   const views = S.scenarios.map(scn => ({ scn, v: scenarioView(scn, C.evaluate(scn, items, s, today(), typeLabel)) }));
   const covered = views.filter(x => x.v.covered).length;
   let weak = null;
   for (const x of views) if (!x.v.covered && (!weak || x.v.ratio < weak.v.ratio)) weak = x;
-  const heroCls = !S.scenarios.length || covered === S.scenarios.length ? 'ok' : covered === 0 ? 'bad' : 'short';
+  return { views, covered, weak, cls: !S.scenarios.length || covered === S.scenarios.length ? 'ok' : covered === 0 ? 'bad' : 'short' };
+}
+const weakLine = weak => (weak ? `Weakest: <b>${esc(weak.scn.name)}</b>, ${weak.v.days === null ? esc(weak.v.limit.toLowerCase()) : `${fmtDays(weak.v.days)} of ${plural(weak.v.of, 'day')}`}` : 'Everything you have logged covers every scenario.');
 
-  // Live mode is one tap away on every screen, from the top bar. What is open is on the To do tab.
+// Home answers three things, in this order: is anything coming, how long do we last, what do we do next.
+// What the app knows about the household is on State; the scenarios are one tap away.
+function viewReady() {
+  const items = live(), sc = scenarioState();
   let h = levelCard();
   if (!items.length) {
     h += `<div class="card"><h2>Start here</h2><p class="note">Add your first item with a photo of the pack, or bring in a backup file.</p>
       <div class="actions start"><button class="btn primary" data-act="add">Add item</button><a class="btn" href="#more">Import a backup</a></div></div>`;
   }
-  h += `<h2 class="sect">Scenarios</h2><section class="hero h-${heroCls}"><div class="hero-ring">${ring(S.scenarios.length ? covered / S.scenarios.length : 1, 'hero', `${covered}<small>/${S.scenarios.length}</small>`)}</div>
+  h += `<a class="scnlink h-${sc.cls}" href="#scenarios" aria-label="Scenarios: ${sc.covered} of ${S.scenarios.length} covered. Open them."><span class="scn-n"><b>${sc.covered}</b><small>/${S.scenarios.length}</small></span>
+      <span class="scn-t"><span class="mono">Scenarios covered</span><span>${weakLine(sc.weak)}</span></span><i aria-hidden="true">›</i></a>`;
+  return h;
+}
+
+/** The scenarios page: what each event would do to this household, at the level it would cut back to. */
+function viewScenarios() {
+  const s = S.settings, sc = scenarioState(), views = sc.views, covered = sc.covered, hh = whoText(s);
+  let h = `<a class="backlink mono" href="#ready">‹ Home</a><h2 class="sect">Scenarios</h2><section class="hero h-${sc.cls}"><div class="hero-ring">${ring(S.scenarios.length ? covered / S.scenarios.length : 1, 'hero', `${covered}<small>/${S.scenarios.length}</small>`)}</div>
       <div class="hero-text"><div class="eyebrow">Scenarios covered</div>
-        <div class="hero-line">${weak ? `Weakest: <b>${esc(weak.scn.name)}</b>, ${weak.v.days === null ? esc(weak.v.limit.toLowerCase()) : `${fmtDays(weak.v.days)} of ${plural(weak.v.of, 'day')}`}` : 'Everything you have logged covers every scenario.'}</div>
+        <div class="hero-line">${weakLine(sc.weak)}</div>
         <div class="hero-sub">${esc(hh)}</div></div></section>`;
-  const pos = WT.postureOf(s);
-  h += `<div class="posture"><span class="mono">How far you would cut back</span><div class="seg" role="group" aria-label="How far you would cut back">${WT.POSTURES.map(p =>
-      `<button data-act="posture" data-v="${p[0]}" aria-pressed="${pos === p[0]}">${p[1]}</button>`).join('')}</div>
-      <div class="posture-line"><span class="note">A person a day: ${n0(C.kcalFor({}, s))} kcal, ${n1(s.drinkL ?? 3)} L to drink, ${n1(WT.washLitres(s))} L to wash and cook.</span>
-      <button class="chip fitchip${s.fit ? ' on' : ''}" data-act="fit">${s.fit ? 'Fitted to you' : 'Fit to you'}</button></div></div>`;
+  h += postureBlock();
   h += '<ul class="tilegrid">' + views.map(({ scn, v }) =>
     `<li><button class="scn t-${v.cls}" data-act="scn" data-id="${esc(scn.id)}"><span class="ringbox">${ring(v.ratio, v.cls, v.days === null ? '–' : v.days === Infinity ? '✓' : fmtDays(v.days))}</span>
       <span class="t-of">of ${plural(v.of, 'day')}</span><span class="t-name">${esc(scn.name)}</span><span class="t-lim">${esc(v.limit)}</span></button></li>`).join('') +
     `<li><button class="scn t-add" data-act="scn-new"><span class="t-plus" aria-hidden="true">+</span><span class="t-name">Add scenario</span></button></li></ul>`;
+  return h;
+}
+/** How far the household would cut back, and what a person then gets a day. It decides every scenario, so it is shown with them and on State. */
+function postureBlock() {
+  const s = S.settings, pos = WT.postureOf(s);
+  return `<div class="posture"><span class="mono">How far you would cut back</span><div class="seg" role="group" aria-label="How far you would cut back">${WT.POSTURES.map(p =>
+      `<button data-act="posture" data-v="${p[0]}" aria-pressed="${pos === p[0]}">${p[1]}</button>`).join('')}</div>
+      <div class="posture-line"><span class="note">A person a day: ${n0(C.kcalFor({}, s))} kcal, ${n1(s.drinkL ?? 3)} L to drink, ${n1(WT.washLitres(s))} L to wash and cook.</span>
+      <button class="chip fitchip${s.fit ? ' on' : ''}" data-act="fit">${s.fit ? 'Fitted to you' : 'Fit to you'}</button></div></div>`;
+}
 
+// ---------- view: State ----------
+const COG_ICON = '<circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/>';
+/** What is left to answer in the interviews: the first run, a screen added to it since, and each level's chapter. */
+function interviewsLeft() {
+  const js = journeyState(), added = js.finished ? js.steps.filter(st => !screenKnown(st, journeyCtx())) : [], left = js.finished ? chaptersLeft() : [];
+  return { js, added, left, n: (js.finished ? 0 : 1) + added.length + left.length };
+}
+/**
+ * State: everything the app knows about the household, at one look. Each tile is one thing it knows, says where that stands, and
+ * opens the place to change it. The interviews are here too. Settings and backup are behind the button at the top.
+ */
+function viewYou() {
+  const s = S.settings, items = live(), t = C.totals(items), f = NEED.fit(s), cl = s.climate, a = (s.situation || {}).answers || {};
+  const iv = interviewsLeft(), sit = SIT.progress(a, (s.situation || {}).other), devs = devsOf(), own = ownUse();
+  const kinds = k => locsOf(k).length, placeBits = [['bag', 'bag'], ['vehicle', 'vehicle'], ['safehouse', 'second place']].filter(([k]) => kinds(k)).map(([k, w]) => plural(kinds(k), w));
+  const tile = (act, icon, title, value, sub, known, v) => `<button class="st-tile${known ? ' known' : ''}" type="button" data-act="${act}"${v ? ` data-v="${v}"` : ''} aria-label="${esc(title)}: ${esc(value)}. ${esc(sub)}. Change it."><span class="st-ico">${svg(icon)}</span><span class="mono">${esc(title)}</span><b>${esc(value)}</b><small>${esc(sub)}</small><i class="st-dot" aria-hidden="true"></i></button>`;
+  const fitAll = f.of > 0 && f.fitted === f.of && f.petsFitted === f.petsOf;
+  const home = { highrise: 'Condo or flat', landed: 'Landed house', other: 'Other home' }[a.homeType];
+  let h = `<div class="st-head"><h2 class="sect">State</h2><a class="btn small" href="#more">${svg(COG_ICON, ' width="18" height="18"')}Settings</a></div>
+    <div class="st-grid">
+      ${tile('fit', ICON.you, 'People and pets', whoText(s), fitAll ? 'figures fitted to you' : f.fitted || f.petsFitted ? `${f.fitted} of ${plural(f.of, 'adult')} fitted` : 'standard figures', fitAll)}
+      ${tile('fit', CLIM_ICON[cl && CLIM_ICON[cl.id] ? cl.id : 'tropic'], 'Climate', cl ? `${n0(cl.hotC)}° by day, ${n0(cl.rh)}% humid` : 'Not set', cl ? (cl.id === 'auto' ? `from your location${C.num(cl.altM) !== null ? `, ${n0(cl.altM)} m up` : ''}` : (NEED.CLIMATES.find(k => k.id === cl.id) || { name: 'your own figures' }).name.toLowerCase()) : 'needed for your water figure', !!cl)}
+      ${tile('journey', ICON.home, 'Home', home || 'Not described', iv.js.finished ? 'first run answered' : `${iv.js.done} of ${plural(iv.js.steps.length, 'step')} answered`, iv.js.finished, iv.js.finished ? 'done' : '')}
+      ${tile('places', ICON.bags, 'Places', placeBits.length ? placeBits.join(', ') : 'Home only', `${plural(s.locations.length, 'location')} in all`, placeBits.length > 0)}
+      ${tile('poweruse', AREA_ICON.power, 'Power you use', `${n0(C.powerFor(s, false))} Wh a day`, devs.length ? plural(devs.length, 'device') + ' listed' : own ? 'your own figure' : 'phones and one light', devs.length > 0 || own > 0)}
+      ${tile('situation', ICON.plan || ICON.you, 'Your situation', `${sit.done} of ${sit.total} answered`, 'people, water, vehicle, money, plan', sit.done >= sit.total)}
+    </div>
+    ${postureBlock()}`;
+  // The interviews: what is left to answer, then the way back into each.
+  const dots = (done, total) => `<span class="dots">${Array.from({ length: Math.min(12, total) }, (_, i) => `<i class="${i < Math.round(done / total * Math.min(12, total)) ? 'on' : ''}"></i>`).join('')}</span>`;
+  const row = (attrs, label, title, extra) => `<button class="snap" ${attrs}><span class="snap-t"><span class="mono">${label}</span><b>${esc(title)}</b>${extra || ''}</span><i aria-hidden="true">›</i></button>`;
+  h += '<h2 class="sect">Interviews</h2><div class="st-ivs">';
+  if (!iv.js.finished) h += row(`data-act="journey" aria-label="Interview: the first run. ${iv.js.done} of ${plural(iv.js.steps.length, 'step')} done."`, 'Interview · first run', iv.js.done ? 'Continue setting up' : 'Set up your household', dots(iv.js.done, iv.js.steps.length || 1));
+  if (iv.added.length) h += row(`data-act="journey" aria-label="Interview: ${plural(iv.added.length, 'new step')}. ${esc(iv.added[0].title)}"`, 'Interview · new', iv.added[0].title);
+  for (const c of iv.left) h += row(`data-act="chapter" data-v="${c.n}" aria-label="Interview: ${esc(c.title)}. ${c.left} of ${plural(c.total, 'step')} left."`, 'Interview', c.title, dots(c.total - c.left, c.total));
+  for (const c of Object.values(JN.CHAPTERS)) if (!iv.left.some(x => x.n === c.n) && iv.js.finished) h += row(`data-act="chapter" data-v="${c.n}" aria-label="Interview: ${esc(c.title)}. Answered. Open it."`, 'Answered', c.title);
+  if (iv.js.finished) h += row('data-act="journey" data-v="done" aria-label="Your first-run answers. Open them."', 'Answered', 'Your first-run answers');
+  h += '</div>';
   if (items.length) {
     h += `<div class="card"><div class="askrow"><h2>Ask Claude</h2><span class="state">sends your list, never photos</span></div>
-      <div class="ask2"><button class="btn" data-act="advise" data-v="place">${svg('<path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.500C5 14.800 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.500"/>', ' width="20" height="20"')}Where things should go</button>
-      <button class="btn" data-act="advise" data-v="review">${svg('<path d="M9 11.500l2 2 4-4.500M5 4h14v16H5z"/>', ' width="20" height="20"')}Review my stockpile</button></div></div>`;
+      <div class="ask2"><button class="btn" data-act="advise" data-v="place">${svg(PIN_ICON, ' width="20" height="20"')}Where things should go</button>
+      <button class="btn" data-act="advise" data-v="review">${svg('<path d="M9 11.5l2 2 4-4.5M5 4h14v16H5z"/>', ' width="20" height="20"')}Review my stockpile</button></div></div>`;
   }
-  const jump = (label, n, f) => `<a href="#supplies" data-jump="${f}"><span>${label}</span><b>${n}</b></a>`;
+  const jump = (label, n, fl) => `<a href="#supplies" data-jump="${fl}"><span>${label}</span><b>${n}</b></a>`;
   h += `<details class="card fold2" data-open="stock"${OPEN.has('stock') ? ' open' : ''}><summary><h2>In stock</h2><span class="state">${plural(t.rows, 'item')}</span></summary><div class="fold-body"><div class="tiles">
       <div class="tile"><div class="n">${n1(t.water)} L</div><div class="l">drinking water${t.wash ? `, ${n1(t.wash)} L for washing` : ''}${t.treat ? `, ${n0(t.treat)} L can be treated` : ''}</div></div>
       <div class="tile"><div class="n">${n0(t.kcal)}</div><div class="l">kcal of food, ${n0(t.protein)} g protein</div></div>
@@ -1300,7 +1357,7 @@ const ACT = { ADD: 'Added', USE: 'Used', RESTOCK: 'Restocked', MOVE: 'Moved', ED
 function viewLog() {
   const f = S.f;
   const rows = S.events.filter(e => !f.act || e.type === f.act).slice(0, 400);
-  const back = isLive() ? '' : '<a class="backlink mono" href="#more">‹ More</a>';
+  const back = isLive() ? '' : '<a class="backlink mono" href="#more">‹ Settings</a>';
   if (!rows.length && !f.act) return back + '<p class="empty">No entries yet. Adding, using, restocking, editing and checking items are recorded here.</p>';
   let h = `${back}<div class="filters"><select id="f-act" data-f="act" aria-label="Action">${opt('', 'All actions', f.act)}${Object.keys(ACT).map(t => opt(t, ACT[t], f.act)).join('')}</select></div>`, day = '';
   if (!rows.length) return h + '<p class="empty">Nothing of that kind yet.</p>';
@@ -1345,7 +1402,7 @@ function viewMore() {
   const hh = whoText(s);
   const backupState = S.lastBackupAt ? esc(fdate(S.lastBackupAt.slice(0, 10))) : '<span class="d-eatfirst">None yet</span>';
   const persisted = S.persisted === null ? 'not known on this browser' : S.persisted ? 'yes' : 'not yet';
-  return `<div class="mlinks"><a class="mlink" href="#log">${svg(NAV_ICON.log)}<b>Log</b><small>${S.events.length} ${S.events.length === 1 ? 'entry' : 'entries'}</small></a>
+  return `${isLive() ? '' : '<a class="backlink mono" href="#state">‹ State</a>'}<h2 class="sect">Settings</h2><div class="mlinks"><a class="mlink" href="#log">${svg(NAV_ICON.log)}<b>Log</b><small>${S.events.length} ${S.events.length === 1 ? 'entry' : 'entries'}</small></a>
       <button class="mlink" type="button" data-act="places">${svg(ICON.place)}<b>Places</b><small>${s.locations.length}</small></button></div>` +
     fold('backup', 'Backup', backupState, `
       <p class="note">${S.sync.code ? 'Your data lives on the devices that sync with this one. A backup file is still your own copy if they are lost or a mistake spreads to all of them.' : 'Your data lives only on this phone. A backup file is your copy if the phone is lost, and how you move to another device.'}</p>
@@ -1421,7 +1478,8 @@ function viewMore() {
       <div class="actions">${S.installEvt ? '<button class="btn primary small" data-act="install">Install</button>' : ''}<button class="btn small" data-act="update">Check for update</button></div></div></div>`;
 }
 
-const VIEWS = { ready: viewReady, supplies: viewSupplies, gear: viewGear, todo: viewTodo, log: viewLog, more: viewMore, now: viewNow, state: viewState };
+// State is a tab in both modes: in Prep it is what the app knows about the household, in Live it is what is working now.
+const VIEWS = { ready: viewReady, scenarios: viewScenarios, supplies: viewSupplies, gear: viewGear, todo: viewTodo, log: viewLog, more: viewMore, now: viewNow, state: () => (isLive() ? viewState() : viewYou()) };
 const NAV_ICON = {
   ready: '<path d="M12 3 5 6v6c0 4.4 3 7.6 7 9 4-1.4 7-4.6 7-9V6z"/><path d="m9 12 2 2 4-4"/>',
   supplies: '<path d="M3.5 8 12 3.5 20.5 8v8L12 20.5 3.5 16z"/><path d="M3.5 8 12 12.5 20.5 8M12 12.5v8"/>',
@@ -1433,10 +1491,11 @@ const NAV_ICON = {
   state: '<path d="M5 6h8M17 6h2M5 12h2M11 12h8M5 18h10M19 18h0"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>',
 };
 // The tabs of each mode: five at most, which is what a phone's bar holds. Live mode has no Ready or To do: its home is Now.
-// In Prep the log is opened from More, and its tab is More's.
-const TABS = { prep: [['ready', 'Ready'], ['supplies', 'Supplies'], ['gear', 'Gear'], ['todo', 'To do'], ['more', 'More']], live: [['now', 'Now'], ['state', 'State'], ['supplies', 'Supplies'], ['gear', 'Gear'], ['log', 'Log']] };
-const tabOf = (view, mode) => (TABS[mode].some(t => t[0] === view) ? view : view === 'log' ? 'more' : view);
-const PREP_ONLY = ['ready', 'todo'], LIVE_ONLY = ['now', 'state'];
+// In Prep, settings and the log are opened from State, and their tab is State's.
+const TABS = { prep: [['ready', 'Home'], ['supplies', 'Supplies'], ['gear', 'Gear'], ['todo', 'To do'], ['state', 'State']], live: [['now', 'Now'], ['state', 'State'], ['supplies', 'Supplies'], ['gear', 'Gear'], ['log', 'Log']] };
+// Settings and the log are opened from State, and the scenarios from Home: each lights its parent's tab.
+const tabOf = (view, mode) => (TABS[mode].some(t => t[0] === view) ? view : view === 'log' || view === 'more' ? 'state' : view === 'scenarios' ? 'ready' : view);
+const PREP_ONLY = ['ready', 'todo', 'scenarios'], LIVE_ONLY = ['now'];
 
 function render() {
   // A view that belongs to the other mode gives way to this mode's home, for example when another device starts or ends Live mode.
@@ -1455,6 +1514,9 @@ function render() {
   const dueSoon = live().filter(it => { const di = dueInfo(it); return di.days !== null && di.days < (di.kind === 'check' ? CHECK_DAYS + 1 : 30) && ((C.num(it.qty) || 0) > 0 || it.area === 'kit'); }).length;
   const dn = document.querySelector('#nav a[href="#todo"]');
   if (dn) { if (dueSoon) dn.dataset.badge = dueSoon > 99 ? '99+' : String(dueSoon); else delete dn.dataset.badge; }
+  // The State tab carries what is left to answer in the interviews, now that they are no longer on Home.
+  const sn = mode === 'prep' ? document.querySelector('#nav a[href="#state"]') : null, ivn = sn ? interviewsLeft().n : 0;
+  if (sn) { if (ivn) sn.dataset.badge = String(ivn); else delete sn.dataset.badge; }
   if (id) {
     const e = document.getElementById(id);
     if (e) { e.focus(); if (pos !== null) try { e.setSelectionRange(pos, pos); } catch (x) { /* ignore */ } }
@@ -2861,13 +2923,6 @@ function levelCard() {
       <span class="lvl-rank"><span class="mono">${R.nxt ? `<b>${R.pct}%</b> to ${esc(R.nxt.name)}` : 'Top rank'}</span></span></span></button>`;
   h += `<div class="reads-top mono">If everything stopped today<span>Bare minimum</span></div><div class="reads">${stopDays().map((r, i) => { const d = r.days, cls = d === null ? 'none' : d < 1 ? 'bad' : d < 3 ? 'low' : 'ok';
       return `<button class="read r-${cls}" type="button" data-act="board" data-v="${r.id}" aria-label="${r.label}: ${d === null ? 'not logged' : `${readDays(d)} days`}. Open the ${r.label.toLowerCase()} board."><span class="mono">${areaIcon(r.id)}${r.label}</span><span class="read-n"><b>${readDays(d)}</b><small>${d === null ? 'not logged' : r.id === 'power' && ownUse() ? 'days at your use' : 'days'}</small></span><span class="bar"><i style="width:${d === null ? 0 : Math.round(Math.min(1, d / 14) * 100)}%;animation-delay:${0.4 + i * 0.15}s"></i></span></button>`; }).join('')}</div>`;
-  // The interview comes before the jobs: what is left to answer shows whatever the rank, because answering needs nothing bought.
-  // A screen added to the first run after a household finished it is asked here too: it never takes a rank away, and it is never left unasked.
-  const js = journeyState(), added = js.finished ? js.steps.filter(st => !screenKnown(st, journeyCtx())) : [], cl = js.finished && !added.length ? chaptersLeft()[0] : null;
-  if (added.length) h += `<button class="snap" data-act="journey" aria-label="Interview: ${plural(added.length, 'new step')}. ${esc(added[0].title)}"><span class="snap-t"><span class="mono">Interview · new</span>
-      <b>${esc(added[0].title)}</b></span><i aria-hidden="true">›</i></button>`;
-  if (cl) h += `<button class="snap" data-act="chapter" data-v="${cl.n}" aria-label="Interview: ${esc(cl.title)}. ${cl.left} of ${plural(cl.total, 'step')} left."><span class="snap-t"><span class="mono">Interview</span>
-      <b>${esc(cl.title)}</b><span class="dots">${Array.from({ length: cl.total }, (_, i) => `<i class="${i < cl.total - cl.left ? 'on' : ''}"></i>`).join('')}</span></span><i aria-hidden="true">›</i></button>`;
   if (m) {
     const first = v.next ? ms.filter(x => !x.c.ok).map(x => x.b.title).join(', ') : '';
     const note = m.off ? 'All skipped for now. This is still first.' : m.c.opt ? 'A side mission. Your rank does not wait for it.' : v.next && m.n > v.next.n ? `Counts toward ${LVL.rankOf(m.n).name}. First: ${first}.` : '';
