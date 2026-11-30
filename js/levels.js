@@ -64,6 +64,7 @@ export const THINGS = [
 /** What each kind of place is measured against, in a line. */
 export const KIND_WHAT = {
   bag: 'A bag you leave with. It carries its own share of 3 days away, so whoever has it can manage alone.',
+  gethome: 'A bag kept at work or in the car, for a day away from home: to wait where you are, or to walk home once it is safe. It is packed for one person.',
   vehicle: 'What you drive out in: fuel to get away, and what gets you moving again when it stops.',
   safehouse: 'Where you go: a way to get there, and water waiting when you arrive.',
 };
@@ -74,6 +75,7 @@ export const KIND_WHAT = {
  */
 export const RUNGS = {
   'bag:40': { name: 'Packed for 3 days', can: 'Carry its share of 3 days away: water, food, a light and phone power.' },
+  'gethome:40': { name: 'Packed for a day', can: 'Carry one person through a day away from home: water, food, a light and phone power.' },
   'you:40': { name: 'A plan to leave', can: 'Know when to go, where to go and where to meet, with papers and cash ready.' },
   'pets:40': { name: 'Ready to travel', can: 'Carry or hold each pet, with 3 days of their food packed.' },
   'pets:50': { name: 'Fed for a week', can: 'Feed each pet for 7 days with the shops shut.' },
@@ -123,6 +125,8 @@ export const rankOf = passed => { const n = Math.max(0, Math.min(10, Math.round(
 const FIX = { title: 'Fix what the drill found', go: 'Open the drill',
   why: 'A drill is only worth its evening if what it found gets fixed. Each thing that failed stays on the list until you tick it.',
   how: ['{step}', 'Fix it, then tick it in the log of the drill.'], proof: 'Everything the drill found is ticked as fixed.' };
+// A get-home bag's four rows share a reason: the day is spent away from home, and getting back is not rushed.
+const DAY_AWAY = 'This bag is for one person for one day away from home. The advice Tokyo gives its commuters holds anywhere: do not set off at once with everyone else. Wait where you are, and walk home once it is safe.';
 const DRILL_HOW = ['{step}', 'Run it on an ordinary day. Things going wrong is the point.', 'Log it, with what failed. Each thing becomes a fix to tick off.'];
 export const BRIEF = {
   '30:drill': { title: 'Prove it: lights out', go: 'Open the drill',
@@ -135,6 +139,16 @@ export const BRIEF = {
     why: 'A week of supplies is a sum on a screen. Two days of living on them shows what the sum misses: how much water you really use, and the food nobody wants to eat.',
     how: DRILL_HOW, proof: 'The drill is logged, and is not yet due again.' },
   '30:fix': FIX, '40:fix': FIX, '50:fix': FIX,
+  '40:gh-water': { title: 'Water for a day away', go: 'Add to this bag', why: DAY_AWAY, how: ['{step}', 'Small bottles pack easily, and one can be drunk on the way.', 'Log it with this bag as its location.'], proof: 'This bag holds a day of drinking water for one person.' },
+  '40:gh-food': { title: 'Food for a day away', go: 'Add to this bag', why: DAY_AWAY, how: ['{step}', 'Food that can be eaten as it is: bars, nuts, biscuits.', 'Log it with this bag as its location.'], proof: 'This bag holds a day of ready-to-eat food for one person.' },
+  '40:gh-light': { title: 'A light for a day away', go: 'Add to this bag', why: DAY_AWAY, how: ['{step}', 'A headlamp leaves both hands free on a walk home in the dark.', 'Log it with this bag as its location.'], proof: 'A torch or headlamp is logged in this bag.' },
+  '40:gh-power': { title: 'Phone power for a day away', go: 'Add to this bag', why: DAY_AWAY, how: ['{step}', 'Keep the cable with the power bank.', 'Check the charge when the app reminds you.'], proof: 'A power bank in this bag covers one phone for a day.' },
+  '40:edc': { title: 'Everyday carry', go: 'Tick what you carry',
+    why: 'Most days you are not at home when something starts. Tokyo’s disaster guide asks people to carry the least they would need, every day. Three things cover most of a day: a light, phone power and some cash.',
+    how: ['{step}', 'A small torch beats the phone’s light: the phone’s battery is for calling and maps.', 'Cash in small notes, for when cards and e-wallets are down.'], proof: 'Each adult carries a light, phone power and some cash, every day.' },
+  '40:needgh': { title: 'A get-home bag', go: 'Open Places',
+    why: 'A grab bag is for leaving home. A get-home bag is the other way round: kept at work or in the car, packed for one person for one day, to wait where you are or to walk home once it is safe. Tokyo asks its commuters to keep walking shoes at work for exactly that.',
+    how: ['{step}', 'Add it as a place, and pick Get-home bag.', 'Pack a day of water and food, a light and phone power. Add walking shoes.'], proof: 'A get-home bag is listed as a place.' },
   '40:skill': { title: 'Someone trained in first aid', go: 'Log a class',
     why: 'When services are stretched, help takes longer to arrive. A first-aid class covers that gap, and a kit is only as good as the person using it. The Red Cross asks for at least one trained person in a household.',
     how: ['{step}', 'Log it with the date on its certificate.', 'Skills fade within months. The bar under a class shows when it is worth practising again.'], proof: 'A first-aid, CPR or bleeding-control class is logged and in date.' },

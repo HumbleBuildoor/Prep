@@ -794,8 +794,8 @@ test('a level for each thing: the same checks as the ladder, grouped by what the
   assert.equal(by('loc:Car').level, 0); assert.equal(by('loc:Car').next.name, 'Ready to drive out'); assert.equal(by('loc:Car').opt, true); assert.equal(by('loc:Bag 1').opt, false); assert.equal(by('you').opt, false);
   // every check of the ladder belongs to exactly one thing, and a shared level has a name for each kind of thing it asks
   assert.equal(th.reduce((n, x) => n + x.rungs.reduce((m, r) => m + r.checks.length, 0), 0), Object.values(checks).flat().length);
-  for (const k of Object.keys(LVL.RUNGS)) { const [kind, n] = k.split(':'); assert.ok(['you', 'home', 'pets', 'bag', 'vehicle', 'safehouse'].includes(kind) && LVL.LEVELS.some(L => L.n === Number(n)), k); assert.ok(LVL.RUNGS[k].name && LVL.RUNGS[k].can.length > 20, k); }
-  for (const k of ['bag', 'vehicle', 'safehouse']) assert.ok(LVL.KIND_WHAT[k].length > 30 && LVL.RUNGS[k + ':40'], k);
+  for (const k of Object.keys(LVL.RUNGS)) { const [kind, n] = k.split(':'); assert.ok(['you', 'home', 'pets', 'bag', 'gethome', 'vehicle', 'safehouse'].includes(kind) && LVL.LEVELS.some(L => L.n === Number(n)), k); assert.ok(LVL.RUNGS[k].name && LVL.RUNGS[k].can.length > 20, k); }
+  for (const k of ['bag', 'gethome', 'vehicle', 'safehouse']) assert.ok(LVL.KIND_WHAT[k].length > 30 && LVL.RUNGS[k + ':40'], k);
   // with no list, the things a household has without naming a place: the people, the home, and its animals when it has any
   assert.deepEqual(LVL.things(checks).map(x => x.id), ['you', 'home']);
   const withPets = LVL.things({ ...checks, 40: checks[40].concat(c('pets', 'pets', false, 0.5)) });
@@ -842,6 +842,8 @@ test('a bag is measured for its share of the household, and stock at a safe hous
   const sit = { ...s, situation: { answers: {}, kinds: { Cabin: 'safehouse', 'Store room': 'storage' } } }, home = { id: 'h', place: 'home', days: 3, tap: false, grid: true, shops: true, ration: 'household' };
   const days = (items, scn) => C.evaluate(scn, items, sit, T).needs.find(n => n.id === 'water').lines[0].have;
   assert.equal(C.elsewhere(water('Cabin', 1), sit), true); assert.equal(C.elsewhere(water('Store room', 1), sit), false); assert.equal(C.elsewhere(water('Cabin', 1), s), false);
+  // a get-home bag lives at work or in the car: what is in it is not at hand at home either
+  assert.equal(C.elsewhere(water('Work bag', 1), { ...s, situation: { kinds: { 'Work bag': 'gethome', 'Bag 1': 'bag' } } }), true); assert.equal(C.elsewhere(water('Bag 1', 1), { ...s, situation: { kinds: { 'Work bag': 'gethome', 'Bag 1': 'bag' } } }), false);
   assert.ok(days([water('Home', 10), water('Store room', 10)], home) > days([water('Home', 10), water('Cabin', 10)], home));
   assert.equal(days([water('Home', 10), water('Cabin', 10)], home), days([water('Home', 10)], home));
   assert.ok(days([water('Cabin', 10)], { ...home, locations: ['Cabin'] }) > 0);

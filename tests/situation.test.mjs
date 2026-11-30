@@ -12,7 +12,7 @@ test('every question belongs to the household, the plan or one kind of place', (
   assert.deepEqual(ids('bag'), ['bagWhere', 'bagCarried', 'bagChecked', 'bagClothes']);
   assert.deepEqual(ids('away'), ['distance', 'reach', 'stocked', 'landWater']);
   assert.deepEqual(ids('plan'), ['hasCar', 'bagEach', 'elsewhere', 'rally', 'outContact', 'trigger', 'practised', 'whoDoes']);
-  assert.equal(ids('stay').length, 29); assert.equal(ids('house').length, 19);
+  assert.equal(ids('stay').length, 29); assert.equal(ids('house').length, 20);        // what each adult carries every day is asked of the people
   assert.equal(S.scopeOf('nope'), '');
   // a question that depends on another is asked of the same place as the one it depends on
   for (const q of all.filter(x => x.when)) assert.equal(S.scopeOf(q.id), 'stay');
@@ -69,6 +69,17 @@ test('an older answer about the bags is carried to every bag; a place to stay is
   const c2 = S.placeAnswers(sit, 'Cabin', 'safehouse', 1);
   assert.equal(c2.eff.homeType, 'landed'); assert.deepEqual(c2.other, { cooking: 'Wood' }); assert.deepEqual(c2.notes, { home: 'No mains water' });
   assert.equal('_other' in c2.eff, false);
+});
+
+test('a get-home bag is asked what a bag is asked, and never takes on what was said about the grab bags', () => {
+  const sit = { answers: { bagWhere: ['door'], bagChecked: 'never' }, at: { 'Car bag': { bagChecked: 'recent' } } };
+  assert.deepEqual(S.sectionsFor(S.KIND_SCOPES.gethome).map(s => s.qs.map(q => q.id)), [['bagWhere', 'bagCarried', 'bagChecked', 'bagClothes']]);
+  const p = S.placeAnswers(sit, 'Car bag', 'gethome', 1);
+  assert.deepEqual(p.eff, { bagChecked: 'recent' }); assert.deepEqual(p.carried, []);
+  assert.deepEqual(S.placeAnswers(sit, 'Bag 1', 'bag', 1).eff, { bagWhere: ['door'], bagChecked: 'never' });
+  // and it does not speak for the grab bags either: one grab bag that has not said, one get-home bag that has
+  assert.equal(S.houseView(sit, [{ loc: 'Bag 1', kind: 'bag' }, { loc: 'Car bag', kind: 'gethome' }]).bagChecked, 'never');
+  assert.equal(S.KINDS.some(k => k[0] === 'gethome' && k[1] === 'Get-home bag'), true);
 });
 
 test('progress is counted over the questions of a scope, and follow-up questions only once they apply', () => {

@@ -5,7 +5,7 @@
 // A question with q1 has other words for when it is asked of one place that is not the home: one bag, one safe house.
 
 const DK = ['dk', 'Not sure'];
-export const KINDS = [['home', 'Home'], ['bag', 'Grab bag'], ['vehicle', 'Vehicle'], ['safehouse', 'Safe house'], ['storage', 'Storage'], ['other', 'Other']];
+export const KINDS = [['home', 'Home'], ['bag', 'Grab bag'], ['gethome', 'Get-home bag'], ['vehicle', 'Vehicle'], ['safehouse', 'Safe house'], ['storage', 'Storage'], ['other', 'Other']];
 
 export const SECTIONS = [
   { id: 'people', title: 'Your people', intro: 'Who you are planning for, beyond the head count. Children are counted by age in the first run.', qs: [
@@ -13,6 +13,7 @@ export const SECTIONS = [
     { id: 'dependence', q: 'Does anyone depend on daily medication or powered equipment?', opts: [['no', 'No'], ['meds', 'Daily medication', 'Someone depends on daily medication. Keep a spare supply at home and in a bag, and watch its dates. The app does not track medicine yet.'], ['power', 'Powered equipment', 'Someone depends on powered equipment. Backup power for it comes before everything else.']], multi: true },
     { id: 'firstaid', q: 'Has anyone had first-aid training?', opts: [['recent', 'Yes, recently'], ['old', 'Yes, long ago'], ['no', 'No', 'Nobody has first-aid training. A basic course is the cheapest preparation there is.']] },
     { id: 'drivers', q: 'How many of you can drive?', opts: [['all', 'All adults'], ['one', 'One', 'Only one of you drives. If that person is hurt or away, the car is not an option.'], ['none', 'None']] },
+    { id: 'edc', q: 'What does each adult carry every day?', opts: [['light', 'A light'], ['power', 'Phone power'], ['cash', 'Some cash'], ['none', 'None of these', 'Nothing is carried every day. A small light, phone power and some cash cover most of a day away from home.']], multi: true },
     { id: 'swim', q: 'Can everyone swim?', opts: [['yes', 'Yes'], ['some', 'Some'], ['no', 'No']] },
   ] },
   { id: 'home', title: 'Your home', intro: 'What the building gives you, and what it takes away, when services stop.', qs: [
@@ -130,7 +131,9 @@ const Q_SCOPE = { hasCar: 'plan', bagEach: 'plan', elsewhere: 'plan' };
 const SCOPE = Object.fromEntries(SECTIONS.flatMap(s => s.qs.map(q => [q.id, Q_SCOPE[q.id] || SECTION_SCOPE[s.id]])));
 export const scopeOf = qid => SCOPE[qid] || '';
 /** What each kind of place is asked. A location that is none of these is part of the home. */
-export const KIND_SCOPES = { home: ['stay'], safehouse: ['stay', 'away'], vehicle: ['vehicle'], bag: ['bag'] };
+export const KIND_SCOPES = { home: ['stay'], safehouse: ['stay', 'away'], vehicle: ['vehicle'], bag: ['bag'], gethome: ['bag'] };
+/** The kinds an older household answer is never carried to: what was said about "the bags" was said about the bags the household leaves home with. */
+const OWN_ONLY = ['gethome'];
 /**
  * What happens to an answer the household gave before each place had its own: it is carried over, and shown as the place's answer
  * until the place is given one. 'one': to the only place of that kind, since the answer was about "your vehicle". 'all': to every
@@ -162,7 +165,7 @@ export function placeAnswers(sit, loc, kind, peers) {
     if (!KIND_SCOPES[kind].includes(sc)) continue;
     const v = own[q.id];
     if (v !== undefined) { if (!isBlank(q, v)) eff[q.id] = v; continue; }
-    if (CARRY[sc] && (CARRY[sc] === 'all' || peers === 1) && a[q.id] !== undefined) { eff[q.id] = a[q.id]; carried.push(q.id); }
+    if (CARRY[sc] && !OWN_ONLY.includes(kind) && (CARRY[sc] === 'all' || peers === 1) && a[q.id] !== undefined) { eff[q.id] = a[q.id]; carried.push(q.id); }
   }
   return { home: false, own, eff, carried, other: own._other || {}, notes: own._notes || {} };
 }
@@ -181,7 +184,7 @@ export function progressIn(scopes, answers, other) {
 export function houseView(sit, places) {
   const a = { ...((sit && sit.answers) || {}) }, at = (sit && sit.at) || {};
   for (const [scope, rule] of Object.entries(CARRY)) {
-    const mine = (places || []).filter(p => (KIND_SCOPES[p.kind] || []).includes(scope));
+    const mine = (places || []).filter(p => (KIND_SCOPES[p.kind] || []).includes(scope) && !OWN_ONLY.includes(p.kind));
     if (!mine.length || (rule === 'one' && mine.length !== 1)) continue;
     for (const q of ALL) {
       if (scopeOf(q.id) !== scope) continue;

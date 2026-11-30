@@ -187,10 +187,13 @@ export function kcalFor(scn, s) {
   return (W.postureOf(s) === 'bare' ? num(s.kcalSurvival) : num(s.kcalStandard)) || 0;
 }
 
-/** Whether an item is kept away from home, at a place the household has marked as a safe house. It is not at hand at home. */
+/**
+ * Whether an item is kept away from home: at a safe house, or in a get-home bag, which lives at work or in the car.
+ * It is not at hand at home, so only a scenario that names its place counts it.
+ */
 export function elsewhere(item, s) {
   const k = s && s.situation && s.situation.kinds;
-  return !!(k && item && item.location && k[item.location] === 'safehouse');
+  return !!(k && item && item.location && (k[item.location] === 'safehouse' || k[item.location] === 'gethome'));
 }
 
 function usable(item, scn, s, today) {

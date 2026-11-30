@@ -22,7 +22,7 @@ import * as CC from './monitor.js';
 import * as WAYS from './ways.js';
 import * as PROOF from './proof.js';
 
-const APP_VERSION = '1.46.0';
+const APP_VERSION = '1.47.0';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -386,6 +386,9 @@ ICON.fit = ICON.you; ICON.more = ICON.second; ICON.bag = ICON.bags; ICON.vehicle
 // Fallbacks: one line in that becomes three ways out, and a picture for each job.
 ICON.ways = '<path d="M3 12h5M8 12c3 0 3-6 7-6h5M8 12c3 0 3 6 7 6h5M8 12h12"/><path d="M18 4l2 2-2 2M18 10l2 2-2 2M18 16l2 2-2 2"/>';
 // Proof: a stopwatch for a drill, a first-aid case for a class, a spanner for what a drill found, and a picture for each drill.
+ICON.gethome = '<path d="M4 10.5 12 4l8 6.500"/><rect x="7.500" y="11.500" width="9" height="8" rx="2"/><path d="M10 11.500V10a2 2 0 0 1 4 0v1.500"/>';
+ICON.needgh = ICON.gethome;
+ICON.edc = '<rect x="8" y="3.500" width="8" height="17" rx="2"/><path d="M11 17.500h2M4.500 9v6M19.500 9v6"/>';
 ICON.drill = '<circle cx="12" cy="13.5" r="7"/><path d="M12 13.5V9.5M9.5 3.5h5M12 3.5v3M17.6 7.4l1.4-1.4"/>';
 ICON.skill = '<rect x="4" y="7" width="16" height="12.5" rx="2.5"/><path d="M9 7V4.5h6V7M12 10.5v5.500M9.250 13.250h5.500"/>';
 ICON.fix = '<path d="M15 5.5a4 4 0 0 0-4.7 5.3l-5.800 5.800 2.900 2.900 5.800-5.800A4 4 0 0 0 18.500 9l-2.300 2.300-2.200-.6-.6-2.200z"/>';
@@ -2932,15 +2935,15 @@ const atHomeLocs = () => S.settings.locations.filter(l => !PLACE_KINDS.includes(
 /** The locations that are grab bags. */
 const bagLocs = () => locsOf('bag');
 /** The kinds of place that have a level of their own, in the order they are shown. */
-const PLACE_KINDS = ['bag', 'vehicle', 'safehouse'];
-const KIND_NAME = { home: 'Home', bag: 'Grab bag', vehicle: 'Vehicle', safehouse: 'Safe house', storage: 'Storage', other: 'Other' };
+const PLACE_KINDS = ['bag', 'vehicle', 'safehouse', 'gethome'];
+const KIND_NAME = { home: 'Home', bag: 'Grab bag', gethome: 'Get-home bag', vehicle: 'Vehicle', safehouse: 'Safe house', storage: 'Storage', other: 'Other' };
 /** What a place has been told about itself: how full the tank is kept, how the household would get there. */
 const placeFacts = loc => (((S.settings.situation || {}).at || {})[loc]) || {};
 /**
  * The household's places, each with what it is: the home, then its safe houses, its vehicles and its bags, as listed.
  * The home is one place however many cupboards and store rooms it is logged under.
  */
-const placeList = () => [{ id: 'home', loc: homeLoc(), kind: 'home', name: homeName() }, ...['safehouse', 'vehicle', 'bag'].flatMap(k => locsOf(k).map(loc => ({ id: 'loc:' + loc, loc, kind: k, name: loc })))];
+const placeList = () => [{ id: 'home', loc: homeLoc(), kind: 'home', name: homeName() }, ...['safehouse', 'vehicle', 'bag', 'gethome'].flatMap(k => locsOf(k).map(loc => ({ id: 'loc:' + loc, loc, kind: k, name: loc })))];
 /** One place's answers (js/situation.js): its own, and what is carried over from the household's older answers where it has none. */
 const placeAns = p => SIT.placeAnswers(S.settings.situation, p.loc, p.kind, p.kind === 'home' ? 1 : locsOf(p.kind).length);
 /** The household's answers as the flags and the find-outs read them: a place's own answer stands in for the household's older one. */
@@ -3128,6 +3131,28 @@ function levelChecks() {
     add(d.level, { id: 'fix-' + d.id, topic: 'fix', short: 'Fixes', t: d.t, loc: home, opt: true, have: x.fixed, of: x.found, unit: 'fixed', label: `Fix what the drill found: ${d.name.toLowerCase()}`, ok: false, share: x.found ? x.fixed / x.found : 0, act: 'proof:' + d.id,
       add: f.text, hint: x.open.length > 1 ? `and ${x.open.length - 1} more` : `from ${fdate(f.at)}`, step: `From the drill on ${fdate(f.at)}: ${f.text}.${x.open.length > 1 ? ` And ${x.open.length - 1} more.` : ''}` });
   }
+  // Away from home. A get-home bag is measured for one adult for one day, from what is logged in it: nobody else's share, no pets.
+  const s = S.settings, a = (s.situation || {}).answers || {}, items = live(), solo = { ...yardSettings('bare'), adults: 1, kids: {}, dogs: 0, cats: 0 };
+  for (const loc of locsOf('gethome')) {
+    const r = C.evaluate({ id: 'gethome', name: '', place: 'away', days: 1, ration: 'household', tap: false, grid: false, shops: false, petsAlong: false, locations: [loc] }, items, solo, today(), typeLabel);
+    const need = id => r.needs.find(n => n.id === id), day = n => (!n ? 1 : !n.logged ? 0 : Math.min(1, C.cover(n, 1))), line = (n, key) => (n ? n.lines.find(l => l.key === key) : null);
+    const lack = l => (l && Number.isFinite(l.have) ? Math.max(0, l.perDay - l.have) : 0), w = need('water'), f = need('food'), p = need('power');
+    const wL = Math.max(0, C.num((line(w, 'water') || {}).short) || 0) || lack(line(w, 'water')), kK = lack(line(f, 'kcal')), pWh = lack(line(p, 'power'));
+    const lit = items.some(i => i.area === 'power' && i.type === 'light' && i.location === loc), t = 'loc:' + loc, k = '@' + loc, row = o => add(40, { t, loc, opt: true, of: 1, ...o });
+    row({ id: 'water' + k, topic: 'water', brief: 'gh-water', short: 'Water', have: day(w), unit: 'day', add: `+ ${n1(wL)} L`, hint: `${Math.ceil(wL / 1.5)} × 1.5 L bottles`, label: `${loc}: a day of water for one person`, ok: day(w) >= 1, share: day(w), act: 'bag:water',
+      step: `Put ${n1(wL)} L of drinking water in ${loc}: a day for one person.` });
+    row({ id: 'food' + k, topic: 'food', brief: 'gh-food', short: 'Food', have: day(f), unit: 'day', add: kK > 0 ? `+ ${n0(kK)} kcal` : '+ protein', hint: 'ready to eat', label: `${loc}: a day of food for one person`, ok: day(f) >= 1, share: day(f), act: 'bag:food',
+      step: kK > 0 ? `Put ${n0(kK)} kcal of food that can be eaten as it is in ${loc}: a day for one person.` : `${loc} holds enough calories, but not enough protein. Add nuts, or canned fish or beans.` });
+    row({ id: 'light' + k, topic: 'light', brief: 'gh-light', short: 'A light', have: lit ? 1 : 0, add: '+ a torch or headlamp', label: `${loc}: a light`, ok: lit, share: 0, act: 'bag:light', step: `Put a torch or headlamp in ${loc}.` });
+    row({ id: 'power' + k, topic: 'power', brief: 'gh-power', short: 'Phone power', have: day(p), unit: 'day', add: `+ ${n0(pWh)} Wh`, hint: 'one small power bank', label: `${loc}: phone power for a day`, ok: day(p) >= 1, share: day(p), act: 'bag:power',
+      step: `Put a power bank in ${loc}: ${n0(pWh)} Wh covers one phone for a day.` });
+  }
+  // What leads there: what each adult carries every day, then a get-home bag. One is asked for at a time, from Holder.
+  const edc = [].concat(a.edc || []).filter(x => FACT_OPTS.edc.opts.some(o => o[0] === x));
+  if (passed >= 30) add(40, { id: 'edc', topic: 'edc', short: 'Everyday carry', t: 'you', opt: true, have: edc.length, of: 3, unit: 'carried', label: 'A light, phone power and cash, carried every day', ok: edc.length >= 3, share: edc.length / 3, act: 'thing',
+    ask: 'edc', value: edc, add: FACT_OPTS.edc.opts.filter(o => !edc.includes(o[0])).map(o => o[1].toLowerCase()).join(', '), step: edc.length ? `Still to carry every day: ${FACT_OPTS.edc.opts.filter(o => !edc.includes(o[0])).map(o => o[1].toLowerCase()).join(', ')}.` : 'Say what each adult carries every day: a light, phone power, some cash.' });
+  if (passed >= 40 && edc.length >= 3) add(40, { id: 'needgh', topic: 'needgh', short: 'A get-home bag', t: 'you', opt: true, have: locsOf('gethome').length ? 1 : 0, of: 1, label: 'A get-home bag, at work or in the car', ok: locsOf('gethome').length > 0, share: 0, act: 'places',
+    add: 'One bag, one person, one day', hint: 'kept at work or in the car', step: 'Add a bag you keep at work or in the car as a place, and say it is a get-home bag.' });
   if (passed >= 40) add(40, { id: 'skill', topic: 'skill', short: 'First aid', t: 'you', opt: true, have: pr.trained ? 1 : 0, of: 1, label: 'Someone trained in first aid', ok: pr.trained, share: 0, act: 'proof:skills',
     add: 'A first-aid class', hint: 'one adult is the start', step: pr.skills.some(k => k.aid) ? 'Your first-aid class is out of date. Take it again, and log the new one.' : 'Take a first-aid class, and log it with the date on its certificate. One adult is the start.' });
   return all;
@@ -3885,10 +3910,12 @@ function openWays(at) {
 }
 
 /** What a place can be asked about itself. The words are the questionnaire's own. */
-const FACT_OPTS = { tank: { multi: false, opts: [['half', 'Above half'], ['varies', 'It varies'], ['low', 'Often low']] }, reach: { multi: true, opts: [['car', 'Car'], ['foot', 'On foot'], ['public', 'Public transport']] } };
+const FACT_OPTS = { tank: { multi: false, opts: [['half', 'Above half'], ['varies', 'It varies'], ['low', 'Often low']] }, reach: { multi: true, opts: [['car', 'Car'], ['foot', 'On foot'], ['public', 'Public transport']] },
+  edc: { multi: true, opts: [['light', 'A light'], ['power', 'Phone power'], ['cash', 'Some cash']] } };
 async function setFact(loc, key, v, shown) {
   const s = S.settings, sit = s.situation = Object.assign({ answers: {}, notes: {}, kinds: {}, other: {} }, s.situation || {});
-  const at = sit.at = Object.assign({}, sit.at), mine = at[loc] = Object.assign({}, at[loc]), f = FACT_OPTS[key];
+  // A fact of a place is kept under the place's name. A fact asked on the people's own sheet is the household's own answer.
+  const at = sit.at = Object.assign({}, sit.at), mine = loc ? (at[loc] = Object.assign({}, at[loc])) : sit.answers, f = FACT_OPTS[key];
   if (!f || !f.opts.some(o => o[0] === v)) return false;
   // shown: what the sheet showed as chosen. It may be the household's one answer carried over to its only vehicle or safe house.
   const cur = (shown || []).filter(x => f.opts.some(o => o[0] === x));
@@ -3973,7 +4000,7 @@ function openThing(id) {
 }
 
 /** The kinds a place can be given here. Storage away from home is a safe house; a cupboard or a store room is part of the home. */
-const PLACE_TILES = [['home', 'At home'], ['bag', 'Grab bag'], ['vehicle', 'Vehicle'], ['safehouse', 'Safe house']];
+const PLACE_TILES = [['home', 'At home'], ['bag', 'Grab bag'], ['gethome', 'Get-home bag'], ['vehicle', 'Vehicle'], ['safehouse', 'Safe house']];
 const tileKind = loc => { const k = kindOf(loc); return PLACE_TILES.some(t => t[0] === k) ? k : 'home'; };
 /** Your places: what each location is, and a way to add one. What a place is decides what it is measured against. */
 function openPlaces() {
