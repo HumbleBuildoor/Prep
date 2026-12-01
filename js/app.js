@@ -23,7 +23,7 @@ import * as WAYS from './ways.js';
 import * as PROOF from './proof.js';
 import * as LO from './loadout.js';
 
-const APP_VERSION = '1.52.0';
+const APP_VERSION = '1.53.0';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -67,7 +67,7 @@ function amount(v, unit) {
 const S = {
   items: [], events: [], settings: { ...DEFAULT_SETTINGS }, scenarios: DEFAULT_SCENARIOS.map(x => ({ ...x })), live: null,
   view: 'ready', f: { q: '', area: '', loc: '', st: '', sort: 'due', act: '' },
-  op: { i: null, slot: '' },      // the Operator page: which adult is shown, and which slot of the loadout is open
+  op: { i: null, slot: '', flash: '' },      // the Operator page: which adult is shown, which slot of the loadout is open, and the slot a piece has just gone into
   sync: { code: '', since: 0, pushed: new Set(), status: '', error: '', lastAt: '', settingsAt: '', scenariosAt: '', liveAt: '', show: false },
   apiKey: '', deviceId: '', lastBackupAt: '', persisted: null, installEvt: null, swReg: null, updateReady: false, updateRequested: false, error: '',
 };
@@ -481,7 +481,7 @@ function rowHTML(it) {
     it.area === 'food' && C.num(it.kcal) !== null && !['LABEL', 'ONLINE', 'GENERIC'].includes(it.source) ? '<span class="pill p-estimate">Estimate</span>' : '',
   ].join('');
   // A piece of gear known exactly is called by its brand and model, with what kind of thing it is underneath.
-  const meta = [exact && it.name ? esc(it.name) : '', di.text ? `<span class="d-${di.cls}">${esc(di.text)}</span>` : '', it.location ? esc(it.location) : ''].filter(Boolean).join(' · ');
+  const meta = [exact && it.name ? esc(it.name) : '', di.text ? `<span class="d-${di.cls}">${esc(di.text)}</span>` : '', it.location ? esc(it.location) : '', isCarried(it) ? `carried by ${esc(opName(it.op))}` : ''].filter(Boolean).join(' · ');
   return `<li class="row s-${di.cls || 'plain'}"><button class="row-main" data-act="edit" data-id="${esc(it.id)}">${thumb}
     <span class="row-text"><span class="nm">${esc(gear ? GEAR.title(it) : it.name)}</span>${meta ? `<span class="mt">${meta}</span>` : ''}${flags ? `<span class="chips">${flags}</span>` : ''}</span></button>
     ${reusable(it) ? `<button class="qty" data-act="edit" data-id="${esc(it.id)}" aria-label="${esc(n1(q))} owned. Open it"><b>${esc(n1(q))}</b><small>owned</small></button>`
@@ -3131,9 +3131,32 @@ const opName = i => String((S.settings.opNames || [])[i] || '').trim() || `Opera
  * said it carries every day. A tourniquet counts once a bleeding-control class is in date.
  */
 function loadoutNow() {
-  const s = S.settings, trained = PROOF.read(s.proof, 0, today()).skills.some(k => k.kind === 'bleed' && k.fresh);
-  return { ...LO.household(s.loadout, s.adults, [].concat(((s.situation || {}).answers || {}).edc || []), trained), trained };
+  const s = S.settings, n = adultsN(), trained = PROOF.read(s.proof, 0, today()).skills.some(k => k.kind === 'bleed' && k.fresh);
+  const gear = Array.from({ length: n }, () => ({}));      // for each adult: { thing: [the pieces carried for it] }
+  for (const it of live()) if (isCarried(it)) (gear[it.op][it.lo] = gear[it.op][it.lo] || []).push(it);
+  return { ...LO.household(s.loadout, s.adults, [].concat(((s.situation || {}).answers || {}).edc || []), trained, gear.map(g => Object.keys(g))), trained, gear };
 }
+const adultsN = () => Math.max(1, Math.round(C.num(S.settings.adults) || 1));
+/**
+ * Whether an item is a piece of someone's loadout: it names the adult who carries it (op) and the thing of the loadout it fills (lo).
+ * It is still kept with the household's gear at home, and counts there like everything else at hand. An item in a grab bag, a
+ * vehicle or a safe house belongs to that place and is not carried, whatever it says.
+ */
+const isCarried = it => !!it && Number.isInteger(it.op) && it.op >= 0 && it.op < adultsN() && LO.ITEMS.some(x => x.id === it.lo) && !LO.isTick(it.lo) && (C.num(it.qty) || 0) > 0 && !PLACE_KINDS.includes(kindOf(it.location));
+// What fills each thing of a loadout: tiles of the gear catalogue (js/gear.js), in the order they are offered for a new piece.
+// A power bank and a small bottle of water are items of their own areas, so they are matched by what they are.
+const LO_TILES = { light: [['light', 'torch'], ['light', 'headlamp'], ['light', 'lantern'], ['light', 'solarlight']], water: [['water', 'bottle']], mask: [['aid', 'masks']], whistle: [['comms', 'whistle']],
+  gloves: [['tools', 'workgloves']], eyes: [['tools', 'eyewear']], shoes: [['carry', 'shoes']], outfit: [['shelter', 'outfit'], ['shelter', 'poncho']], tool: [['tools', 'multitool']], lighter: [['cook', 'lighter']],
+  hat: [['shelter', 'hat']], watch: [['tools', 'watch']], radio: [['comms', 'radio']], pen: [['comms', 'pen']], tq: [['aid', 'tourniquet']] };
+const loTiles = thing => (LO_TILES[thing] || []).map(([cap, key]) => GEAR.CATALOG[cap].find(t => t.key === key)).filter(Boolean);
+/** Whether a logged item can fill a thing of the loadout. */
+const loFits = (thing, it) => (thing === 'power' ? it.area === 'power' && it.type === 'powerbank' : thing === 'light' ? it.area === 'power' && it.type === 'light'      // any light: an older one has no kind
+  : loTiles(thing).some(t => GEAR.ofTile(it, t)) || (thing === 'water' && it.area === 'water' && ['drinking', 'filled', ''].includes(it.type || '') && (C.num(it.cap) || 0) > 0 && C.num(it.cap) <= 2));
+/** The pieces offered when a new one is added for a thing: { label, icon, set }. Two at most, the ones most often carried. */
+const loNew = thing => (thing === 'power' ? TEMPLATES.power.map(t => ({ label: t.label, icon: AREA_ICON.power, set: { area: 'power', ...t.set } })) : loTiles(thing).slice(0, 2).map(t => ({ label: t.label, icon: t.icon, set: t.set })));
+const loHint = thing => (thing === 'power' ? 'A power bank' : loTiles(thing).slice(0, 2).map((t, k) => (k ? t.label.charAt(0).toLowerCase() + t.label.slice(1) : t.label)).join(' or '));
+const pieceTitle = it => (GEAR.isGear(it) ? GEAR.title(it) : String(it.name || '').trim() || 'Unnamed');
+const pieceIcon = it => (it.area === 'kit' || GEAR.isGear(it) ? gearIcon(it) : areaIcon(it.area));
 // Where each slot sits on the figure (in its 96 by 364 box), and which side its pane is on, top to bottom.
 const LO_LEFT = ['head', 'eyes', 'face', 'body', 'hands', 'feet'], LO_RIGHT = ['carry', 'medical', 'tool', 'pockets', 'wrist'];
 const LO_AT = { head: [48, 31], eyes: [48, 45], face: [48, 57], body: [43, 126], hands: [13, 197], feet: [35, 347], carry: [65, 90], medical: [57, 114], tool: [61, 177], pockets: [58, 197], wrist: [82, 184] };
@@ -3810,6 +3833,98 @@ function closePillars(back) {
   if (btn) { btn.setAttribute('aria-expanded', 'false'); if (back) btn.focus(); }
 }
 
+// ---------- pieces of a loadout ----------
+/** An adult's own ticks, as a list for every adult: one who leaned on the household's older answer gets a list of their own. */
+const tickLists = () => { const st = S.settings, legacy = [].concat(((st.situation || {}).answers || {}).edc || []); return Array.from({ length: adultsN() }, (_, k) => (Array.isArray((st.loadout || [])[k]) ? st.loadout[k] : legacy.slice())); };
+/**
+ * Puts a logged item into an adult's loadout, for one thing. One of several is split off, so the rest stay where they were. The
+ * tick the piece takes the place of is dropped: the piece is now what counts. Returns the id of the item that is carried.
+ */
+async function equip(id, i, thing) {
+  const it = live().find(x => x.id === id), q = it ? C.num(it.qty) || 0 : 0;
+  if (!it || q <= 0) return '';
+  let got = it.id;
+  if (q > 1) { got = uid(); await commit({ ...it, qty: round3(q - 1) }, 'MOVE', -1); await commit({ ...it, id: got, qty: 1, op: i, lo: thing, createdAt: nowISO() }, 'MOVE', 1); }
+  else await commit({ ...it, op: i, lo: thing }, 'EDIT', 0);
+  const all = tickLists();
+  if (all[i].includes(thing)) { all[i] = all[i].filter(x => x !== thing); S.settings.loadout = all; await saveSettings(); }
+  return got;
+}
+/** Picks the piece for one thing of an adult's loadout: one already logged and kept at home, or a new one added on the spot. */
+function openEquip(thing, i) {
+  const x = LO.ITEMS.find(z => z.id === thing);
+  if (!x || LO.isTick(thing)) return;
+  openDlg(() => {
+    let busy = false;
+    const slot = LO.SLOTS.find(z => z.id === x.slot), news = loNew(thing);
+    const cands = () => live().filter(it => loFits(thing, it) && !isCarried(it) && (C.num(it.qty) || 0) > 0 && !PLACE_KINDS.includes(kindOf(it.location))).sort((p, q) => String(p.createdAt || '').localeCompare(String(q.createdAt || '')) || String(p.name || '').localeCompare(String(q.name || '')));
+    const rest = () => { const got = new Set(cands().map(z => z.id)); return live().filter(it => GEAR.isGear(it) && !got.has(it.id) && !isCarried(it) && (C.num(it.qty) || 0) > 0 && !PLACE_KINDS.includes(kindOf(it.location))).sort((p, q) => pieceTitle(p).localeCompare(pieceTitle(q))); };
+    const line = it => `<li class="row"><button class="row-main" type="button" data-pick="${esc(it.id)}" aria-label="${esc(pieceTitle(it))}, kept at ${esc(it.location || 'home')}. Carry it.">${it.thumb ? `<img class="thumb" alt="" src="${esc(it.thumb)}">` : `<span class="thumb a-${esc(it.area)}">${pieceIcon(it)}</span>`}
+          <span class="row-text"><span class="nm">${esc(pieceTitle(it))}</span><span class="mt">${esc([GEAR.isGear(it) && GEAR.identified(it) ? it.name : '', it.location, (C.num(it.qty) || 0) > 1 ? `1 of ${n1(it.qty)}` : ''].filter(Boolean).join(' · '))}</span></span></button></li>`;
+    const paint = () => {
+      const list = cands(), other = rest(), ticked = tickLists()[i].includes(thing);
+      dlg.innerHTML = `<div class="dlg eqd"><div class="dlg-head"><span class="thg-h"><span class="th-ico">${svg(LO_ICON[x.slot])}</span><h2>${esc(x.name)}</h2></span><button class="btn small" type="button" data-x="close">Close</button></div>
+        <p class="note eqd-for">${esc(opName(i))} · ${esc(slot.name)} · ${esc(LO.STEPS[x.tier])}${x.tier === 1 ? ', an essential' : ', past the essentials'}</p>
+        ${list.length ? `<span class="mono">From your gear at home</span><ul class="rows eqd-list">${list.map(line).join('')}</ul>` : ''}
+        <span class="mono">${list.length ? 'Or a new piece' : 'Add the piece'}</span>
+        <div class="jtiles eqd-new" role="group" aria-label="A new piece">${news.map((t, k) => `<button class="jtile" type="button" data-new="${k}" aria-label="${esc(t.label)}: add it and carry it">${svg(t.icon)}<span>${esc(t.label)}</span></button>`).join('')}</div>
+        <p class="note">A new piece joins your gear at home, carried by ${esc(opName(i))}. Its brand, model and photo go on its card.${list.length ? '' : ' What is in a grab bag stays in the bag: this is the one on you every day.'}</p>
+        ${other.length ? `<details class="why eqd-rest"><summary class="mono">Something else from your gear · ${other.length}</summary><ul class="rows eqd-list">${other.map(line).join('')}</ul></details>` : ''}
+        ${ticked ? '<div class="dlg-foot"><button class="btn small" type="button" data-x="untick">Remove the tick</button></div>' : ''}</div>`;
+    };
+    paint();
+    dlg.onclick = async e => {
+      const xx = (e.target.closest('[data-x]') || { dataset: {} }).dataset.x, pick = e.target.closest('[data-pick]'), nw = e.target.closest('[data-new]');
+      if (xx === 'close') return dlg.close();
+      if (busy) return;
+      if (xx === 'untick') { const all = tickLists(); all[i] = LO.toggle(all[i], thing); S.settings.loadout = all; busy = true; const ok = await guard(saveSettings); busy = false; if (ok) { dlg.close(); refresh(); toast('Tick removed.'); } return; }
+      if (pick) {
+        busy = true; let got = ''; const ok = await guard(async () => { got = await equip(pick.dataset.pick, i, thing); }); busy = false;
+        if (ok && got) { S.op.i = i; S.op.slot = x.slot; S.op.flash = x.slot; dlg.close(); refresh(); toast(`${x.name}: carried.`); }
+        return;
+      }
+      if (nw) {
+        const t = news[Number(nw.dataset.new)]; if (!t) return;
+        const item = blankItem(Object.assign({ model: '', tested: null, location: homeLoc(), op: i, lo: thing }, t.set));
+        busy = true; const ok = await guard(async () => { await commit(item, 'ADD', 1); const all = tickLists(); if (all[i].includes(thing)) { all[i] = all[i].filter(z => z !== thing); S.settings.loadout = all; await saveSettings(); } }); busy = false;
+        if (ok) { S.op.i = i; S.op.slot = x.slot; S.op.flash = x.slot; refresh(); openPiece(item.id); }
+      }
+    };
+  });
+}
+/**
+ * A piece's own card: its picture, what it is called, what is known about it, and who carries it. From here it is taken off,
+ * given a brand, a model and a photo, or joined by a second piece for the same thing.
+ */
+function openPiece(id) {
+  openDlg(() => {
+    let url = '', busy = false;
+    dlgCleanup = () => { if (url) URL.revokeObjectURL(url); };
+    const paint = () => {
+      const it = live().find(z => z.id === id);
+      if (!it || !isCarried(it)) return dlg.close();
+      const x = LO.ITEMS.find(z => z.id === it.lo), slot = LO.SLOTS.find(z => z.id === x.slot), gear = GEAR.isGear(it), exact = gear && GEAR.identified(it), src = url || it.thumb;
+      dlg.innerHTML = `<div class="dlg eqc"><div class="dlg-head"><span class="mono">${esc(slot.name)} · ${esc(x.name)}</span><button class="btn small" type="button" data-x="close">Close</button></div>
+        <div class="eqc-pic">${src ? `<img alt="" src="${esc(src)}">` : pieceIcon(it)}</div>
+        <h2 class="eqc-name">${esc(pieceTitle(it))}</h2>
+        <p class="eqc-kind mono">${esc(exact || !gear ? it.name : 'No brand or model yet')}</p>
+        <div class="eqc-stats" role="group" aria-label="What is known about it">${gear ? `<span class="${exact ? 'on' : ''}">${exact ? 'Known exactly' : 'Not known exactly'}</span><span class="${it.tested === true ? 'on' : ''}">${it.tested === true ? 'Tried' : 'Not tried yet'}</span>` : ''}<span class="on">${esc(LO.STEPS[x.tier])}</span></div>
+        <p class="note">Carried by ${esc(opName(it.op))}. It is kept with your gear at ${esc(it.location || 'home')}, and counts there too.</p>
+        <div class="dlg-foot"><button class="btn small" type="button" data-x="off">Take off</button><button class="btn small" type="button" data-x="more">Add another</button><button class="btn primary grow" type="button" data-x="edit" aria-label="${exact || !gear ? 'Details' : 'Add its brand, model and a photo'}">${exact || !gear ? 'Details' : 'Add details'}</button></div></div>`;
+    };
+    paint();
+    DB.byIndex('photos', 'itemId', id).then(recs => { const r = (recs || [])[0]; if (r && r.blob && dlg.open && $('.eqc', dlg)) { url = URL.createObjectURL(r.blob); paint(); } }).catch(() => {});
+    dlg.onclick = async e => {
+      const xx = (e.target.closest('[data-x]') || { dataset: {} }).dataset.x, it = live().find(z => z.id === id);
+      if (xx === 'close') return dlg.close();
+      if (!it || busy) return;
+      if (xx === 'edit') { dlg.close(); return openItem(id); }
+      if (xx === 'more') return openEquip(it.lo, it.op);
+      if (xx === 'off') { busy = true; const ok = await guard(() => commit({ ...it, op: null, lo: null }, 'EDIT', 0)); busy = false; if (ok) { dlg.close(); refresh(); toast('Taken off. It stays with your gear.'); } }
+    };
+  });
+}
+
 // ---------- the operator ----------
 /**
  * An operator's own page, one for each adult of the household. Who they are and what is personal to them: what they carry (the
@@ -3826,9 +3941,22 @@ function viewOperator() {
   const of = id => me.slots.find(x => x.id === id), cur = of(o.slot);
   const yL = k => k * (ROW + GAP) + ROW / 2, yR = k => k * (ROW + (H - LO_RIGHT.length * ROW) / (LO_RIGHT.length - 1)) + ROW / 2;
   const pane = id => { const sl = of(id);
-    return `<button class="lo-pane s-${st(sl)}" type="button" data-act="op-slot" data-v="${id}" aria-pressed="${o.slot === id}" aria-label="${esc(sl.name)}: ${sl.have} of ${sl.of} carried. ${o.slot === id ? 'Shown below.' : 'Show what goes here.'}">${svg(LO_ICON[id])}<span><b>${esc(sl.name)}</b><span class="wdots" aria-hidden="true">${sl.items.map(x => `<i class="${me.has(x.id) ? 'on' : ''}"></i>`).join('')}</span></span></button>`; };
+    return `<button class="lo-pane s-${st(sl)}${flash === id ? ' flash' : ''}" type="button" data-act="op-slot" data-v="${id}" aria-pressed="${o.slot === id}" aria-label="${esc(sl.name)}: ${sl.have} of ${sl.of} carried. ${o.slot === id ? 'Shown below.' : 'Show what goes here.'}">${(z => (z ? `<img class="lo-thumb" alt="" src="${esc(z.thumb)}">` : svg(LO_ICON[id])))(sl.items.flatMap(x => gear[x.id] || []).find(z => z.thumb))}<span><b>${esc(sl.name)}</b><span class="wdots" aria-hidden="true">${sl.items.map(x => `<i class="${me.has(x.id) ? 'on' : ''}"></i>`).join('')}</span></span></button>`; };
   const link = (id, x, y) => { const [ax, ay] = LO_AT[id]; return `<line class="s-${st(of(id))}" x1="${x}" y1="${y.toFixed(1)}" x2="${ax}" y2="${ay}"/><circle class="s-${st(of(id))}" cx="${ax}" cy="${ay}" r="3"/>`; };
-  const mine = Array.isArray((s.loadout || [])[i]) ? s.loadout[i] : [].concat(((s.situation || {}).answers || {}).edc || []);
+  const mine = Array.isArray((s.loadout || [])[i]) ? s.loadout[i] : [].concat(((s.situation || {}).answers || {}).edc || []), gear = lo.gear[i] || {};
+  // A card for each thing the open slot holds. A real piece shows its own picture and name, and opens its card. An empty one asks for
+  // a piece. Cash, documents and medicine are ticks. A tick from before pieces could be picked still counts, and asks for the piece.
+  const tag = x => `<span class="mono eq-k">${esc(x.name)} · ${esc(LO.STEPS[x.tier])}</span>`;
+  const card = x => {
+    const its = gear[x.id] || [], ticked = mine.includes(x.id);
+    if (LO.isTick(x.id)) return `<button class="eq s-tick${ticked ? ' on' : ''}" type="button" data-act="op-item" data-v="${x.id}" aria-pressed="${ticked}" aria-label="${esc(x.name)}: ${ticked ? 'carried' : 'not carried yet'}. A tick is enough here.">
+      <span class="eq-pic"><i class="eq-box">${ticked ? '✓' : ''}</i></span><span class="eq-t">${tag(x)}<b>${ticked ? 'Carried' : 'Not yet'}</b><small>A tick is enough here</small></span></button>`;
+    if (its.length) return its.map(it => `<button class="eq s-on" type="button" data-act="op-card" data-id="${esc(it.id)}" aria-label="${esc(x.name)}: ${esc(pieceTitle(it))}. Open its card.">
+      <span class="eq-pic">${it.thumb ? `<img alt="" src="${esc(it.thumb)}">` : pieceIcon(it)}</span><span class="eq-t">${tag(x)}<b>${esc(pieceTitle(it))}</b><small>${esc(GEAR.isGear(it) ? (GEAR.identified(it) ? it.name : 'No brand or model yet') + (it.tested === true ? ' · tried' : '') : it.name)}</small></span><i aria-hidden="true">›</i></button>`).join('');
+    return `<button class="eq ${ticked ? 's-claim' : 's-empty'}" type="button" data-act="op-equip" data-v="${x.id}" aria-label="${esc(x.name)}: ${ticked ? 'ticked, with no piece logged yet. Pick the real one.' : 'empty. Pick a piece, or add one.'}">
+      <span class="eq-pic"><i class="eq-plus">${ticked ? '✓' : '+'}</i></span><span class="eq-t">${tag(x)}<b>${ticked ? 'Ticked, not logged' : 'Empty'}</b><small>${ticked ? 'Pick the real one' : esc(loHint(x.id))}</small></span></button>`;
+  };
+  const flash = o.flash; o.flash = '';
   // What is personal beside the loadout. The body's figures are the ones Fit to you uses. A class belongs to the operator whose name is
   // on it; in a household of one, every class is theirs. A grab bag is theirs once they say so, and until then by the order of the list.
   const p = (s.people || [])[i] || {}, body = [p.sex === 'f' ? 'Female' : p.sex === 'm' ? 'Male' : '', C.num(p.age) !== null ? `${n0(p.age)} y` : '', C.num(p.kg) !== null ? `${n0(p.kg)} kg` : ''].filter(Boolean).join(' · ');
@@ -3850,7 +3978,7 @@ function viewOperator() {
           ${LO_LEFT.map((id, k) => link(id, 0, yL(k))).join('')}${LO_RIGHT.map((id, k) => link(id, 96, yR(k))).join('')}</svg>
         <div class="lo-col">${LO_RIGHT.map(pane).join('')}</div></div>
       <div class="lo-items"><span class="mono">${esc(cur.name)} · ${cur.have} of ${cur.of}</span>
-        <div class="chipwrap" role="group" aria-label="${esc(cur.name)}: what goes here">${cur.items.map(x => `<button class="chip" type="button" data-act="op-item" data-v="${x.id}" aria-pressed="${mine.includes(x.id)}">${esc(x.name)}<small class="mono">${esc(LO.STEPS[x.tier])}</small></button>`).join('')}</div>
+        <div class="eq-list" role="group" aria-label="${esc(cur.name)}: what goes here">${cur.items.map(card).join('')}</div>
         ${cur.items.some(x => x.needs === 'class') && !lo.trained ? '<p class="note">A tourniquet counts once a bleeding-control class is in date. <button class="link" type="button" data-act="proof" data-v="skills">Log a class</button></p>' : ''}</div>
       <p class="note lo-next">${me.step >= 4 ? 'Fully decked out. Every slot is full.' : `${me.step ? 'Next' : 'First'}: ${esc(LO.STEPS[me.step + 1])}. ${plural(me.next.length, 'thing')} to go.${me.step >= 1 ? ' Past Core this is extra: it shows how far a loadout can go.' : ''}`}</p>
     </section>
@@ -4824,7 +4952,10 @@ document.addEventListener('click', async e => {
     case 'op-pick': S.op.i = Number(b.dataset.v) || 0; S.op.slot = ''; render(); break;
     case 'op-slot': S.op.slot = b.dataset.v; render(); break;
     case 'op-me': S.me = S.me === S.op.i ? null : S.op.i; await guard(() => (S.me === null ? DB.del('meta', 'me') : DB.put('meta', S.me, 'me'))); render(); break;
+    case 'op-equip': openEquip(b.dataset.v, S.op.i ?? 0); break;
+    case 'op-card': openPiece(id); break;
     case 'op-item': {
+      if (!LO.isTick(b.dataset.v)) break;      // only cash, documents and medicine are ticks: everything else is a piece
       // An adult who leaned on the household's older answer gets a list of their own the first time anything is ticked.
       const st = S.settings, n = Math.max(1, Math.round(C.num(st.adults) || 1)), legacy = [].concat(((st.situation || {}).answers || {}).edc || []);
       const all = Array.from({ length: n }, (_, k) => (Array.isArray((st.loadout || [])[k]) ? st.loadout[k] : legacy.slice())), at = Math.max(0, Math.min(n - 1, S.op.i ?? 0));

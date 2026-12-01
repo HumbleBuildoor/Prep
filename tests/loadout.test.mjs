@@ -48,3 +48,26 @@ test('ticking and unticking', () => {
   assert.deepEqual(L.toggle(['light', 'power'], 'light'), ['power']);
   assert.deepEqual(L.toggle(['light', 'nonsense'], 'bogus'), ['light']);
 });
+
+test('a thing is filled by a real piece or by a tick, and only cash, documents and medicine are ticks', async () => {
+  assert.deepEqual(L.TICKS, ['cash', 'papers', 'meds']); assert.equal(L.isTick('cash'), true); assert.equal(L.isTick('light'), false);
+  assert.ok(L.TICKS.every(id => L.ITEMS.some(x => x.id === id)));
+  // real pieces for the light and the power bank, a tick for cash: Core
+  const a = L.read(['cash'], false, ['light', 'power']);
+  assert.equal(a.step, 1); assert.equal(a.via('light'), 'item'); assert.equal(a.via('cash'), 'tick'); assert.equal(a.via('whistle'), ''); assert.equal(a.has('light'), true);
+  // a tick made before pieces could be picked still counts, and a piece is what counts when both are there
+  assert.equal(L.read(['light', 'power', 'cash'], false).step, 1); assert.equal(L.read(['light', 'power', 'cash'], false, ['light']).via('light'), 'item');
+  // without the piece and without the tick, the step is not reached
+  assert.equal(L.read(['cash'], false, ['light']).step, 0);
+  // a tourniquet that is really carried still waits for its class
+  const all = L.ITEMS.filter(x => !L.isTick(x.id)).map(x => x.id);
+  assert.equal(L.read(L.TICKS, false, all).step, 3); assert.equal(L.read(L.TICKS, true, all).step, 4); assert.equal(L.read(L.TICKS, true, all).filled, 11);
+  // the household: each adult's own pieces
+  const h = L.household([['cash'], ['cash']], 2, [], false, [['light', 'power'], ['light']]);
+  assert.deepEqual(h.each.map(x => x.step), [1, 0]); assert.equal(h.step, 0); assert.deepEqual(h.worst.next.map(x => x.id), ['power']);
+  // every thing that is not a tick has a tile in the gear catalogue to be added from, or is a power bank
+  const G = await import('../js/gear.js');
+  for (const [cap, key] of [['comms', 'pen'], ['aid', 'tourniquet'], ['shelter', 'outfit'], ['shelter', 'hat'], ['tools', 'eyewear'], ['tools', 'watch'], ['comms', 'whistle'], ['aid', 'masks'], ['tools', 'workgloves'], ['carry', 'shoes'], ['tools', 'multitool'], ['cook', 'lighter'], ['comms', 'radio'], ['water', 'bottle'], ['light', 'torch'], ['light', 'headlamp']]) {
+    const t = G.CATALOG[cap].find(x => x.key === key); assert.ok(t && t.label && t.icon && t.set.kind === key, cap + ':' + key);
+  }
+});
