@@ -464,8 +464,11 @@ const KIND_WORDS = [
   ['vehicle', /\b(cars?|vehicles?|trucks?|boot|trunk|glove ?box|4x4|vans?)\b/],
   ['home', /\b(home|house|flat|apartment|condo|kitchen|bedroom|room|cupboard|cabinet|shelf|shelves|drawer|desk|wardrobe|garage|pantry|closet|office|balcony)\b/],
 ];
+// Words for what is on a person every day, and so in no place of the home.
+const CARRY_WORDS = /\b(edc|every ?day carry|on (?:me|my person|person|body)|carried (?:daily|every ?day)|pockets?|key ?(?:chain|ring)s?|on (?:my )?(?:belt|wrist))\b/;
 /**
  * Where a row is kept, as one of the household's own places. ctx: { places: [{ name, kind }], home, unsureTo }.
+ * Words for everyday carry come back as { carry: true }, kept at home: the app then asks who carries it.
  * A place the list names outright is taken. A word for a kind of place (a pack, the car) is taken when the household has
  * exactly one of that kind. Anything else goes to unsureTo and is marked to confirm.
  */
@@ -481,6 +484,7 @@ export function placeFor(text, ctx) {
     if (at >= 0 && (!hit || at < hit.at || (at === hit.at && w.length > hit.w.length))) hit = { at, w, name: p.name };
   }
   if (hit) return { loc: hit.name, sure: !flagged };
+  if (CARRY_WORDS.test(t)) return { loc: c.home || to, sure: !flagged, carry: true };
   let kind = '', at = Infinity;
   for (const [k, re] of KIND_WORDS) { const m = re.exec(t); if (m && m.index < at) { at = m.index; kind = k; } }
   const of = k => places.filter(p => p.kind === k), list = kind === 'home' ? (c.home ? [{ name: c.home }] : of('home')) : kind === 'bag' && !of('bag').length ? of('gethome') : of(kind);
@@ -542,6 +546,7 @@ export function plan(table, ctx) {
     e.item = { name: clip(clean(name), 80), brand: clip(clean(brand), 60), model: short, notes: clip([rest, clean(details)].filter(Boolean).join('. '), 600),
       qty: q.n === null ? 1 : q.n, location: p.loc, bestBefore: /^\d{4}-\d{2}-\d{2}$/.test(str(g('best'))) ? str(g('best')) : '' };
     if (q.n === 0) { e.on = false; e.why = 'The list says there are none.'; }
+    if (p.carry) e.carry = true;
     return retarget(e, cls.value);
   });
   // What is already logged: the same piece is not added twice, and a piece logged without its name is filled in, not doubled.

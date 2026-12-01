@@ -26,7 +26,7 @@ import * as FIG from './figure.js';
 import { GLYPH } from './glyphs.js';
 import * as IN from './intake.js';
 
-const APP_VERSION = '1.60.1';
+const APP_VERSION = '1.61.0';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -3225,6 +3225,11 @@ const loTiles = thing => (LO_TILES[thing] || []).map(([cap, key]) => GEAR.CATALO
 /** Whether a logged item can fill a thing of the loadout. */
 const loFits = (thing, it) => (thing === 'power' ? it.area === 'power' && it.type === 'powerbank' : thing === 'light' ? it.area === 'power' && it.type === 'light'      // any light: an older one has no kind
   : loTiles(thing).some(t => GEAR.ofTile(it, t)) || (thing === 'water' && it.area === 'water' && ['drinking', 'filled', ''].includes(it.type || '') && (C.num(it.cap) || 0) > 0 && C.num(it.cap) <= 2));
+/** The thing of a loadout a piece fills when it is carried every day, or '' when it has no slot there. */
+const carryThing = it => { const L = LO.LADDERS.find(l => !LO.isTick(l.id) && loFits(l.id, it)); return L ? L.id : ''; };
+/** Who can carry a piece, as [value, label] for each adult. The one this phone belongs to, or the only one, reads "On me". */
+const carryOpts = () => Array.from({ length: adultsN() }, (_, i) => ['op:' + i, adultsN() === 1 || S.me === i ? 'On me' : `On ${opName(i)}`]);
+const carryOp = v => (/^op:\d+$/.test(String(v)) && Number(String(v).slice(3)) < adultsN() ? Number(String(v).slice(3)) : null);
 /** The pieces offered when a new one is added for a thing: { label, icon, set }. Two at most, the ones most often carried. */
 const loNew = thing => (thing === 'power' ? TEMPLATES.power.map(t => ({ label: t.label, icon: AREA_ICON.power, set: { area: 'power', ...t.set } })) : loTiles(thing).slice(0, 2).map(t => ({ label: t.label, icon: t.icon, set: t.set })));
 const pieceTitle = it => (GEAR.isGear(it) ? GEAR.title(it) : String(it.name || '').trim() || 'Unnamed');
@@ -5086,7 +5091,18 @@ function openIntake(file) {
       if (x.litres !== undefined && e.ask.includes('litres')) { e.item.holdsL = x.litres; e.fig = `${n1(x.litres)} L each`; e.ask = e.ask.filter(a => a !== 'litres'); }
       if (x.on !== undefined) e.on = x.on;
     }
+    // Everyday carry: the list's own words, or the person's choice here, put a piece on someone and in its slot of the loadout.
+    for (const e of entries) {
+      delete e.op; delete e.lo;
+      if (e.do !== 'add') continue;
+      const x = edits[e.i] || {}, thing = carryThing(e.item);
+      if (!thing || (x.loc !== undefined && carryOp(x.loc) === null)) continue;
+      const op = x.loc !== undefined ? carryOp(x.loc) : !e.carry ? null : adultsN() === 1 ? 0 : S.me !== null && S.me < adultsN() ? S.me : null;
+      if (op !== null) { e.op = op; e.lo = thing; e.item.location = homeLoc(); e.ask = e.ask.filter(a => a !== 'place'); }
+      else if (e.carry && !e.ask.includes('place')) e.ask.push('place');      // carried, and the list does not say by whom
+    }
   };
+  const whereOf = e => (e.op !== undefined ? carryOpts()[e.op][1] : e.item.location);
   const take = r => {
     const at = IN.best(r.tables);
     if (at < 0) { err = 'No list was found in that. Each thing needs a name.'; stage = 'pick'; return paint(); }
@@ -5110,7 +5126,7 @@ function openIntake(file) {
   const titleOf = e => [e.item.brand, e.item.model].filter(Boolean).join(' ') || e.item.name || 'No name';
   const editor = e => `<li class="in-edit">${e.do === 'update' ? `<p class="note">Its name and figures go onto the one you logged before, so it is not counted twice.</p><div class="actions start"><button class="btn small" data-x="asnew" data-i="${e.i}">Add as a new item instead</button></div>`
     : `<label class="f">What it is<select data-e="what" data-i="${e.i}">${whatOpts(e.value)}</select></label>
-      <div class="grid2"><label class="f">Where it is kept<select data-e="where" data-i="${e.i}">${s.locations.map(l => opt(l, l, e.item.location)).join('')}</select></label>
+      <div class="grid2"><label class="f">Where it is kept<select data-e="where" data-i="${e.i}">${s.locations.map(l => opt(l, l, e.op !== undefined ? '' : e.item.location)).join('')}${carryThing(e.item) ? carryOpts().map(([v, l]) => opt(v, l, e.op !== undefined ? 'op:' + e.op : '')).join('') : ''}</select></label>
         <label class="f">How many<input data-e="qty" data-i="${e.i}" type="number" inputmode="decimal" min="0" step="1" value="${esc(e.item.qty)}"></label></div>
       ${GEAR.holdsWater(e.item) ? `<label class="f">Litres each<input data-e="litres" data-i="${e.i}" type="number" inputmode="decimal" min="0" step="any" value="${esc(val(e.item.holdsL))}"></label>` : ''}
       ${e.src.where ? `<p class="note">The list says: ${esc(e.src.where)}</p>` : ''}${e.item.notes ? `<p class="note in-notes">${esc(e.item.notes)}</p>` : ''}`}</li>`;
@@ -5118,7 +5134,7 @@ function openIntake(file) {
     const out = e.do === 'out', title = titleOf(e), exact = !out && title !== e.item.name;
     // What it is, in the app's words, unless the row's own name already says the same.
     const kind = IN.words(e.label) === IN.words(e.item.name) || IN.words(e.label) === IN.words(title) ? '' : e.label;
-    const sub = out ? e.why : [exact ? e.item.name : '', kind, e.fig, e.do === 'update' ? '' : e.item.location].filter(Boolean).join(' · ');
+    const sub = out ? e.why : [exact ? e.item.name : '', kind, e.fig, e.do === 'update' ? '' : whereOf(e)].filter(Boolean).join(' · ');
     const pills = (e.do === 'update' ? '<span class="pill p-ref">Fills in yours</span>' : '') + (e.ask.includes('qty') ? '<span class="pill p-estimate">How many?</span>' : '') + (e.ask.includes('place') ? '<span class="pill p-estimate">Where?</span>' : '') + (e.ask.includes('litres') ? '<span class="pill p-estimate">Litres?</span>' : '');
     return `<li class="row in-row${e.on && !out ? '' : ' off'}">${out ? '' : `<label class="in-tick"><input type="checkbox" data-i="${e.i}"${e.on ? ' checked' : ''} aria-label="Import ${esc(title)}"></label>`}
       <button class="row-main" data-x="open" data-i="${e.i}"${out ? ' disabled' : ` aria-expanded="${open === e.i}"`}><span class="row-text"><span class="nm">${esc(title)}</span><span class="mt">${esc(sub)}</span>${!out && !e.on && e.why ? `<span class="mt in-why">${esc(e.why)}</span>` : ''}${e.on && pills ? `<span class="chips">${pills}</span>` : ''}</span></button>
@@ -5154,7 +5170,7 @@ function openIntake(file) {
     const todo = entries.filter(e => e.on && e.do !== 'out');
     if (!todo.length || busy) return;
     busy = true; paint();
-    let added = 0, filled = 0, asks = 0;
+    let added = 0, filled = 0, asks = 0, carried = 0;
     const ok = await guard(async () => {
       const tdy = today();
       for (const e of todo) {
@@ -5170,12 +5186,17 @@ function openIntake(file) {
         if (C.num(it.checkEveryMonths)) it.lastChecked = tdy;
         if (e.ask.length) { it.ask = e.ask.slice(); asks++; }
         await commit(it, 'IMPORT', it.qty); added++;
+        if (e.op !== undefined) {      // one is carried, in its slot; any others stay with the gear at home
+          const got = await equip(it.id, e.op, e.lo), mine = got && got !== it.id ? live().find(z => z.id === got) : null;
+          if (mine && (mine.ask || !mine.confirmed)) { const n = { ...mine, confirmed: true, countedAt: tdy }; delete n.ask; await commit(n, 'EDIT', 0); }
+          if (got) carried++;
+        }
       }
     });
     busy = false;
     if (!ok) return paint();
     dlg.close(); refresh();
-    toast(`Imported ${plural(added + filled, 'item')}.`);
+    toast(`Imported ${plural(added + filled, 'item')}.${carried ? ` ${carried} carried.` : ''}`);
     if (asks && await ask(`${plural(asks, 'item')} came with a count or a place the list was not sure of. Check them now? They also wait under To do.`, 'Check them', false)) openConfirm();
     else if (location.hash !== '#gear') location.hash = '#gear';
   };
@@ -5246,7 +5267,7 @@ function openConfirm() {
         return `<li class="cf${x.later ? ' off' : ''}" data-id="${esc(it.id)}"><div class="cf-h"><span class="thumb sm a-${esc(it.area)}">${it.area === 'kit' || GEAR.isGear(it) ? gearIcon(it) : areaIcon(it.area)}</span>
           <span class="row-text"><span class="nm">${esc(GEAR.isGear(it) ? GEAR.title(it) : it.name)}</span>${GEAR.isGear(it) && GEAR.identified(it) && it.name ? `<span class="mt">${esc(it.name)}</span>` : ''}</span>
           <button class="chip" data-x="later" aria-pressed="${x.later}">Later</button></div>
-          ${a.includes('place') ? `<div class="chiprow" role="group" aria-label="Where it is kept">${locs.map(l => `<button class="chip" data-x="loc" data-v="${esc(l)}" aria-pressed="${!x.split && x.loc === l}">${esc(l)}</button>`).join('')}${per ? `<button class="chip" data-x="split" aria-pressed="${x.split}">${esc(n1(per))} in each bag</button>` : ''}</div>` : ''}
+          ${a.includes('place') ? `<div class="chiprow" role="group" aria-label="Where it is kept">${locs.map(l => `<button class="chip" data-x="loc" data-v="${esc(l)}" aria-pressed="${!x.split && x.loc === l}">${esc(l)}</button>`).join('')}${carryThing(it) && !isCarried(it) ? carryOpts().filter((_, k) => S.me === null || S.me >= adultsN() || S.me === k).map(([cv, cl]) => `<button class="chip" data-x="loc" data-v="${cv}" aria-pressed="${!x.split && x.loc === cv}">${esc(cl)}</button>`).join('') : ''}${per ? `<button class="chip" data-x="split" aria-pressed="${x.split}">${esc(n1(per))} in each bag</button>` : ''}</div>` : ''}
           ${a.includes('qty') ? `<div class="cf-q"><span class="mono">How many</span><div class="jstepper"><button class="btn" type="button" data-x="less" aria-label="One fewer">−</button><b>${esc(n1(x.qty))}</b><button class="btn" type="button" data-x="more" aria-label="One more">+</button></div></div>` : ''}
           ${a.includes('litres') ? `<label class="cf-q"><span class="mono">Litres each</span><input class="cf-l" type="number" inputmode="decimal" min="0" step="any" value="${esc(val(x.litres))}" placeholder="?" aria-label="Litres one of them holds"></label>` : ''}</li>`; }).join('')}</ul>
       <div class="actions in-go"><button class="btn primary" data-x="confirm"${n && !busy ? '' : ' disabled'}>Confirm ${plural(n, 'item')}</button></div></div>`;
@@ -5276,9 +5297,10 @@ function openConfirm() {
             if (a.includes('litres') && c.litres !== null && c.litres > 0) next.holdsL = round3(c.litres);
             if (a.includes('litres') && !(C.num(next.holdsL) > 0)) next.ask = ['litres']; else delete next.ask;
             if (a.includes('qty')) { next.qty = round3(c.qty); next.confirmed = true; next.countedAt = tdy; }
-            const split = a.includes('place') && c.split && each({ qty: C.num(next.qty) || 0 });
-            if (a.includes('place')) next.location = split ? bags[0] : c.loc;
+            const split = a.includes('place') && c.split && each({ qty: C.num(next.qty) || 0 }), op = a.includes('place') && !split ? carryOp(c.loc) : null;
+            if (a.includes('place')) next.location = split ? bags[0] : op !== null ? homeLoc() : c.loc;
             await commit(next, 'EDIT', (C.num(next.qty) || 0) - had);
+            if (op !== null && carryThing(next)) await equip(next.id, op, carryThing(next));
             if (split) await applyMoves(bags.slice(1).map(to => ({ id: next.id, qty: split, to })));
             if (next.ask) left++; else done++;
           }

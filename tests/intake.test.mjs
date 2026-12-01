@@ -198,7 +198,8 @@ test('where it is kept: a place named outright, a kind of place there is one of,
   assert.deepEqual(at('In the boot'), ['Car', true]);
   assert.deepEqual(at('Packs'), ['Home', false]);      // two bags: which one is not known
   assert.deepEqual(at('Packs', { places: PLACES.slice(0, 2) }), ['Bag 1', true]);      // one bag: it is that one
-  assert.deepEqual(at('Everyday carry'), ['Home', false]);
+  assert.deepEqual(at('Everyday carry'), ['Home', true]);      // on a person: kept with the gear at home, and the app asks who carries it
+  assert.equal(IN.placeFor('EDC, left pocket', CTX).carry, true); assert.equal(IN.placeFor('Bag 1 pocket', CTX).carry, undefined); assert.equal(IN.placeFor('Home', CTX).carry, undefined);
   assert.deepEqual(at(''), ['Home', false]);
   assert.deepEqual(at('Packs', { unsureTo: 'Bag 2' }), ['Bag 2', false]);
   assert.deepEqual(at('Grab bag', { places: [{ name: 'Home', kind: 'home' }, { name: 'Work bag', kind: 'gethome' }] }), ['Work bag', true]);
@@ -218,7 +219,7 @@ test('the plan: what each row would do, with what the list was unsure of marked 
   const { entries } = IN.plan(table, CTX);
   assert.deepEqual(entries.map(e => [e.do, e.on, e.group, e.ask.join('+')]), [
     ['add', true, 'power', ''], ['add', true, 'power', 'place'], ['add', true, 'water', ''], ['add', true, 'light', 'qty'],
-    ['out', false, 'out', ''], ['add', true, 'tools', 'place'], ['out', false, 'out', ''], ['add', false, 'tools', '']]);
+    ['out', false, 'out', ''], ['add', true, 'tools', ''], ['out', false, 'out', ''], ['add', false, 'tools', '']]);
   const [station, bank, filter, cells, car, knife, blank, hatchet] = entries;
   assert.deepEqual(station.item, { name: 'Power station', brand: '', model: 'Voltrek 1000', notes: '1,152 Wh; 13 kg.', qty: 1, location: 'Home', bestBefore: '', area: 'power', type: 'station', cap: 1152, basis: 'Watt-hours as given in your list.' });
   assert.equal(station.fig, '1,152 Wh');
@@ -226,10 +227,10 @@ test('the plan: what each row would do, with what the list was unsure of marked 
   assert.equal(filter.item.cap, 5000); assert.equal(filter.item.kind, 'filter'); assert.equal(filter.label, 'Water filter');
   assert.equal(cells.item.qty, 1); assert.equal(cells.item.location, 'Home');
   assert.match(car.why, /place, not gear/);
-  assert.equal(knife.item.model, 'Ironwood F3');
+  assert.equal(knife.item.model, 'Ironwood F3'); assert.equal(knife.carry, true); assert.equal(knife.item.location, 'Home'); assert.equal(station.carry, undefined);
   assert.equal(blank.why, 'No name');
   assert.match(hatchet.why, /none/);
-  assert.deepEqual(IN.tally(entries), { add: 5, update: 0, out: 3, ask: 3 });
+  assert.deepEqual(IN.tally(entries), { add: 5, update: 0, out: 3, ask: 2 });
   assert.deepEqual(IN.grouped(entries).map(g => [g.id, g.entries.length]), [['water', 1], ['light', 1], ['power', 2], ['tools', 2], ['out', 2]]);
   // With the private numbers kept, the row is as the list has it.
   const raw = IN.plan(table, { ...CTX, privacy: false }).entries;
