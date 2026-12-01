@@ -275,6 +275,10 @@ const SETS = {
 const GROUPS = CAPS.map(c => c.id).concat('other');
 // What holds water: its litres are asked for when the list does not give them.
 const HOLDS = ['k:water:jerry', 'k:water:bucket', 'k:water:bottle'];
+// "Purifier" is a word any maker can print. A row is taken as one only when it also names the proof: the NSF P231 test, or viruses.
+// Anything else called a purifier comes in as a filter, which counts once tablets follow it, and its card can say otherwise.
+// A row that says it does not stop viruses is not one.
+const PROVEN = t => /\bpurif\w*\b/.test(t) && (/\bp ?231\b/.test(t) || (/\bvirus(es)?\b/.test(t) && !/\b(no|not|without|doesn t|does not|cannot|can t|isn t|except|excluding)\b(\s+\w+){0,4}\s+virus/.test(t)));
 
 /** Everything a row can be, for the review's picker: [{ value, label, group }]. */
 export function targets() {
@@ -314,7 +318,9 @@ const RULES = [
   [/\b(cables?|multi cable|usb c? ?(cable|lead)s?|charging leads?)\b/, 'k:power:cables'],
   [/\b(chargers?|power (adapter|adaptor|brick)|wall plug)\b/, 'k:power:charger'],
   [/\b(generator|inverter)\b/, 'k:power:'],
-  [/\b(purifiers?|purifying|micro ?filters?|water filters?|filter (bottles?|straws?|pumps?)|uv (pen|purifier))\b/, 'k:water:filter', /\b(tablets?|drops)\b/],
+  // A UV pen for water says so: a UV torch or a marking pen is neither.
+  [/\b(uv|ultra ?violet)\b.*\b(purifiers?|steril\w*|water)\b|\b(purifiers?|steril\w*|water)\b.*\b(uv|ultra ?violet)\b/, 'k:water:uv', /\b(tablets?|drops|torch|flashlight|bottles? only)\b/],
+  [/\b(purifiers?|purifying|micro ?filters?|water filters?|filter (bottles?|straws?|pumps?))\b/, 'k:water:filter', /\b(tablets?|drops)\b/],
   [/\b(tablets?|drops)\b.*\b(water|purif\w*|chlorine|iodine)\b|\b(water|purif\w*|chlorine|iodine)\b.*\b(tablets?|drops)\b/, 'k:water:tablets'],
   [/\b(mineral|drinking|bottled|sealed|spring|distilled) water\b/, 's:sealed'],
   [/\bjerry ?cans?\b|\bwater (containers?|tanks?|carriers?|jugs?|bricks?|drums?|barrels?|storage)\b|\bcarboys?\b|\bcollapsible (water )?containers?\b/, 'k:water:jerry'],
@@ -420,7 +426,7 @@ export function figures(value, text) {
     else if (mah !== null && mah > 0) { out.cap = Math.round(mah * 3.7 * 0.85 / 1000); out.basis = `${n0(mah)} mAh × 3.7 V × 0.85 = ${out.cap} Wh (estimate; use the Wh printed on the label if there is one).`; }
     if (value === 's:powerbank') out.checkEveryMonths = 3;
     if (out.cap) out.fig = `${n0(out.cap)} Wh`;
-  } else if (value === 'k:water:filter' || value === 'k:water:tablets') {
+  } else if (['k:water:filter', 'k:water:tablets', 'k:water:purifier', 'k:water:uv'].includes(value)) {
     const l = first(/(?:cartridges?|filters?|elements?|treats?|purif\w+|life|lifespan|lasts?|capacity|up to|good for|rated)\D{0,30}?(\d[\d,]{2,})\+?\s*(?:l|litres?|liters?)\b(?!\s*\/|\s*per\b|\s*a\b)/i);
     if (l !== null && l > 0) { out.cap = l; out.basis = 'Litres it treats, as given in your list. That is the maker’s figure.'; out.fig = `treats ${n0(l)} L`; }
   } else if (HOLDS.includes(value)) {
@@ -547,7 +553,7 @@ export function plan(table, ctx) {
       qty: q.n === null ? 1 : q.n, location: p.loc, bestBefore: /^\d{4}-\d{2}-\d{2}$/.test(str(g('best'))) ? str(g('best')) : '' };
     if (q.n === 0) { e.on = false; e.why = 'The list says there are none.'; }
     if (p.carry) e.carry = true;
-    return retarget(e, cls.value);
+    return retarget(e, cls.value === 'k:water:filter' && PROVEN(words(e.text)) ? 'k:water:purifier' : cls.value);
   });
   // What is already logged: the same piece is not added twice, and a piece logged without its name is filled in, not doubled.
   for (const e of entries) {

@@ -26,7 +26,7 @@ import * as FIG from './figure.js';
 import { GLYPH } from './glyphs.js';
 import * as IN from './intake.js';
 
-const APP_VERSION = '1.61.0';
+const APP_VERSION = '1.62.0';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -432,8 +432,18 @@ const fold = (key, title, state, body, tag = 'div', attrs = '') =>
 const CHECK_DAYS = TD.CHECK_DAYS;
 
 // ---------- item display ----------
-/** Gear that is owned and used again: no amount to use up and no date to run out on. A filter is; tablets are used up and do expire. */
-const reusable = it => C.isGear(it) || it.area === 'kit' || (it.area === 'water' && it.type === 'treatment' && it.kind === 'filter');
+/** Gear that is owned and used again: no amount to use up and no date to run out on. A filter, a purifier and a UV pen are; tablets are used up and do expire. */
+const reusable = it => C.isGear(it) || it.area === 'kit' || (it.area === 'water' && it.type === 'treatment' && ['filter', 'purifier', 'uv'].includes(it.kind));
+/**
+ * What to do so that water which is not known to be safe counts as drinkable, for what is already there. gap is water.js's own
+ * word for what is missing. loc is the bag it is about ("Bag 1", "the bags"), or '' for the home.
+ */
+const treatStep = (gap, loc) => (gap === 'virus' ? `${loc ? `The water filter in ${loc}` : 'Your water filter'} misses viruses, so it is not counted on its own. Add water tablets to use after it. If it is a purifier tested for viruses too, say so on its card.`
+  : gap === 'parasite' ? `Water tablets alone miss a tough parasite, so they are not counted on their own. Add a water filter${loc ? ` in ${loc}` : ''}, to use before them.`
+  : gap === 'unknown' ? `Say what ${loc ? `the water treatment in ${loc}` : 'your water treatment'} is: a filter, tablets, a purifier or a UV pen. Until then it is not counted.`
+  : gap === 'litres' ? `Add the litres ${loc ? `the water treatment in ${loc}` : 'your water treatment'} can treat, from its label, so that it counts.`
+  : loc ? `Put a way to make water safe in ${loc}: a purifier, or a filter with tablets.` : 'Get a way to make water safe: a purifier, or a filter with tablets.');
+const treatAdd = gap => ({ virus: '+ water tablets', parasite: '+ a water filter', unknown: 'say what it is', litres: '+ its litres' }[gap] || '+ a purifier, or filter and tablets');
 function dueInfo(it) {
   const due = C.nextDue(it);
   if (!due.date) {
@@ -455,7 +465,7 @@ function capText(it) {
   const c = C.num(it.cap);
   switch (it.area) {
     case 'food': return C.num(it.kcal) !== null ? `${n0(it.kcal)} kcal a pack` : '';
-    case 'water': return c === null ? '' : it.type === 'treatment' ? `treats ${n0(c)} L each` : `${n1(c)} L each`;
+    case 'water': return c === null ? '' : it.type === 'treatment' ? ({ filter: `filters ${n0(c)} L each`, tablets: `disinfects ${n0(c)} L each`, purifier: `makes ${n0(c)} L safe each`, uv: `makes ${n0(c)} L safe each` }[it.kind] || `treats ${n0(c)} L each`) : `${n1(c)} L each`;
     case 'fuel': return c !== null ? `${n0(c)} min each` : '';
     case 'power': return c !== null ? `${n0(c)} Wh each` : '';
     case 'medical': return c !== null ? `${n0(c)} doses${C.num(it.perDay) ? `, ${n1(it.perDay)} a day` : ''}` : '';
@@ -487,7 +497,7 @@ function rowHTML(it) {
     it.area === 'food' && C.num(it.kcal) !== null && !['LABEL', 'ONLINE', 'GENERIC'].includes(it.source) ? '<span class="pill p-estimate">Estimate</span>' : '',
   ].join('');
   // A piece of gear known exactly is called by its brand and model, with what kind of thing it is underneath.
-  const meta = [exact && it.name ? esc(it.name) : '', C.num(it.holdsL) > 0 ? `${esc(n1(it.holdsL))} L each` : '', di.text ? `<span class="d-${di.cls}">${esc(di.text)}</span>` : '', it.location ? esc(it.location) : '', isCarried(it) ? `carried by ${esc(opName(it.op))}` : ''].filter(Boolean).join(' · ');
+  const meta = [exact && it.name ? esc(it.name) : '', C.num(it.holdsL) > 0 ? `${esc(n1(it.holdsL))} L each` : '', it.area === 'water' && it.type === 'treatment' ? esc(capText(it)) : '', di.text ? `<span class="d-${di.cls}">${esc(di.text)}</span>` : '', it.location ? esc(it.location) : '', isCarried(it) ? `carried by ${esc(opName(it.op))}` : ''].filter(Boolean).join(' · ');
   return `<li class="row s-${di.cls || 'plain'}"><button class="row-main" data-act="edit" data-id="${esc(it.id)}">${thumb}
     <span class="row-text"><span class="nm">${esc(gear ? GEAR.title(it) : it.name)}</span>${meta ? `<span class="mt">${meta}</span>` : ''}${flags ? `<span class="chips">${flags}</span>` : ''}</span></button>
     ${reusable(it) ? `<button class="qty" data-act="edit" data-id="${esc(it.id)}" aria-label="${esc(n1(q))} owned. Open it"><b>${esc(n1(q))}</b><small>owned</small></button>`
@@ -787,7 +797,7 @@ function viewYou() {
   }
   const jump = (label, n, fl) => `<a href="#supplies" data-jump="${fl}"><span>${label}</span><b>${n}</b></a>`;
   h += `<details class="card fold2" data-open="stock"${OPEN.has('stock') ? ' open' : ''}><summary><h2>In stock</h2><span class="state">${plural(t.rows, 'item')}</span></summary><div class="fold-body"><div class="tiles">
-      <div class="tile"><div class="n">${n1(t.water)} L</div><div class="l">drinking water${t.wash ? `, ${n1(t.wash)} L for washing` : ''}${t.treat ? `, ${n0(t.treat)} L can be treated` : ''}</div></div>
+      <div class="tile"><div class="n">${n1(t.water)} L</div><div class="l">drinking water${t.wash ? `, ${n1(t.wash)} L for washing` : ''}${t.treat ? `, ${n0(t.treat)} L can be made safe` : ''}</div></div>
       <div class="tile"><div class="n">${n0(t.kcal)}</div><div class="l">kcal of food, ${n0(t.protein)} g protein</div></div>
       <div class="tile"><div class="n">${n0(t.fuel)} min</div><div class="l">cooking flame</div></div>
       <div class="tile"><div class="n">${n0(t.power)} Wh</div><div class="l">stored power</div></div></div>
@@ -1168,7 +1178,7 @@ function supplyBoard(area) {
   const by = s.locations.map(l => ({ l, n: all.filter(it => it.location === l).length, a: amt(all.filter(it => it.location === l)) })).filter(x => x.n);
   const d = (stopDays().find(x => x.id === area) || {}).days, days = readDays(d);
   const lights = mine.filter(it => it.area === 'power' && it.type === 'light').length;
-  const side = area === 'water' ? [['Washing', n1(t.wash), 'L'], ['Can treat', n0(t.treat), 'L']] : area === 'food' ? [['Protein', n0(t.protein), 'g'], ['Packs', String(mine.length), '']] : [['Burn time', n0(t.fuel), 'min'], ['Lights', String(lights), '']];
+  const side = area === 'water' ? [['Washing', n1(t.wash), 'L'], ['Can make safe', n0(t.treat), 'L']] : area === 'food' ? [['Protein', n0(t.protein), 'g'], ['Packs', String(mine.length), '']] : [['Burn time', n0(t.fuel), 'min'], ['Lights', String(lights), '']];
   const sum = by.reduce((x, y) => x + y.a, 0);
   return `<div class="ghero sboard" role="img" aria-label="${fmt(n)} ${said}${loc ? ` in ${esc(loc)}` : `. Lasts ${days === '–' ? 'an unknown number of' : days} days at home if everything stopped, at the Bare minimum`}. ${side.map(x => `${x[0]}: ${x[1]} ${x[2]}`.trim()).join('. ')}.">
       <div class="gh-n"><b>${fmt(n)}</b><span class="mono">${unit}${loc ? ` · ${esc(loc)}` : ''}</span></div>
@@ -1369,26 +1379,29 @@ function openHold() {
  */
 function waterRoutes(gaps, items, s, a) {
   const room = Math.max(0, storeLimit() - C.totals(items).water), out = [], step = SIT.SECTIONS.findIndex(x => x.id === 'water') + 1;
-  let beyond = 0;
+  let beyond = 0, washish = 0;
   for (const g of gaps) {
     if (g.need === 'water' && g.where === 'away') {
-      // The bags: the rest of the first day's water, then a filter or tablets for the days after it.
+      // The bags: the rest of the first day's water, then a way to make found water safe for the days after it.
       const loc = g.locations.find(l => s.locations.includes(l));
       if (g.short > 0.05) out.push({ kind: 'gap', key: 'gap:' + g.key, g });
-      if (g.treatShort > 0.05) out.push({ kind: 'find', key: 'find:bag-treat', f: { key: 'find:bag-treat', text: 'Put a water filter or tablets in the bags. They make water found on the way safe for the days after the first.', section: 'Bags', route: true, bag: true, item: Object.assign({ area: 'water', type: 'treatment' }, loc ? { location: loc } : {}) } });
+      if (g.treatShort > 0.05) out.push({ kind: 'find', key: 'find:bag-treat', f: { key: 'find:bag-treat', text: treatStep(g.treatGap, 'the bags') + ' It makes water found on the way safe for the days after the first.', section: 'Bags', route: true, bag: true, item: Object.assign({ area: 'water', type: 'treatment' }, loc ? { location: loc } : {}) } });
       continue;
     }
     if (g.need !== 'water') { out.push({ kind: 'gap', key: 'gap:' + g.key, g }); continue; }
     if (g.key === 'water:water' && room >= 1) out.push({ kind: 'gap', key: 'gap:' + g.key, g: g.short > room ? { ...g, short: room, capped: true } : g });
-    beyond = Math.max(beyond, g.key === 'water:water' ? g.short - room : g.short);
+    // Washing and flushing draw on the same tubs and buckets, so what each is short of adds up.
+    if (g.key === 'water:water') beyond = Math.max(beyond, g.short - room); else washish += g.short;
   }
+  beyond = Math.max(beyond, washish);
   if (!(beyond > 0.05)) return out;
   const find = (key, text, extra) => ({ kind: 'find', key: 'find:' + key, f: Object.assign({ key: 'find:' + key, text, section: 'Water', route: true, step }, extra) });
   const cont = C.num(a.containersL) || 0, src = [].concat(a.source || []).filter(x => x !== 'none' && x !== 'dk');
-  const canTreat = items.some(i => i.area === 'water' && i.type === 'treatment') || C.heatFor({ place: 'home', grid: false }, a, items.filter(C.isGear)).stove;
+  const safe = WT.safeOf(items.filter(i => i.area === 'water' && (C.num(i.qty) || 0) > 0 && C.atHome(i, s)));
+  const canTreat = safe.litres > 0 || C.heatFor({ place: 'home', grid: false }, a, items.filter(C.isGear)).stove;
   if (!cont) out.push(find('route-containers', `Get containers you can fill when a cut is announced. Folding ones store flat. About ${n0(beyond)} L would cover what storing cannot.`, { qid: 'containersL' }));
   else if (a.warning !== 'usually') out.push(find('route-keepfull', a.warning ? 'You may get no warning of a water cut, so keep some of your containers filled at all times.' : 'Say whether water cuts usually come with warning. If they do, your empty containers count.', { qid: 'warning' }));
-  if (!canTreat) out.push(find('route-treat', 'Get a filter or water tablets, so that water from outside can be made safe to drink.', { item: { area: 'water', type: 'treatment' }, step: undefined }));
+  if (!canTreat) out.push(find('route-treat', treatStep(safe.gap, '') + ' Then water from outside can be made safe to drink.', { item: { area: 'water', type: 'treatment' }, step: undefined }));
   if (!src.length) out.push(find('route-source', 'Find the nearest water you could carry home if the taps stay off: a pool, rain, a river.', { qid: 'source' }));
   return out;
 }
@@ -1409,8 +1422,11 @@ function todoModel() {
     // What came from a list that was not sure how many there are, or where they are kept.
     ...(toConfirm().length ? [{ kind: 'find', key: 'find:imported', f: { text: `Confirm ${plural(toConfirm().length, 'imported item')}: how many, where each is kept, and what it holds.`, section: 'Gear', act: 'confirm' } }] : []),
     // A filter or tablets named in the answers only count once they are logged with the litres they treat.
-    ...([].concat((sit.answers || {}).treat || []).some(x => x === 'filter' || x === 'tablets') && !items.some(i => i.area === 'water' && i.type === 'treatment')
-      ? [{ kind: 'find', key: 'find:logTreatment', f: { text: 'Log your water filter or tablets under Water, with the litres they treat, so they count.', section: 'Water', item: { area: 'water', type: 'treatment' } } }] : []),
+    ...([].concat((sit.answers || {}).treat || []).some(x => x === 'filter' || x === 'tablets' || x === 'purifier') && !items.some(i => i.area === 'water' && i.type === 'treatment')
+      ? [{ kind: 'find', key: 'find:logTreatment', f: { text: 'Log your water filter, tablets or purifier, with the litres they treat, so they count.', section: 'Water', item: { area: 'water', type: 'treatment' } } }] : []),
+    // A bucket flush is counted from the household's own figures, so it is asked for them once.
+    ...((h => h.toiletPlan === 'flush' && h.flushL !== 'dk' && h.flushes !== 'dk' && !(C.num(h.flushL) > 0 && C.num(h.flushes) > 0))(houseAnswers())
+      ? [{ kind: 'find', key: 'find:flush', f: { text: 'Say how much water your toilet takes: the litres of one bucket flush, and the flushes a day.', section: 'Toilet and hygiene', step: SIT.SECTIONS.findIndex(x => x.id === 'toilet') + 1 } }] : []),
     ...((C.num((s.kids || {}).baby) || 0) + (C.num((s.kids || {}).k1) || 0) > 0 ? [{ kind: 'flag', key: SIT.BABY_FLAG.key, f: SIT.BABY_FLAG }] : []),
     // What a chapter's question flags (no bags, no copies, no place to go) is a mission of that chapter's level, so it is not listed a second time.
     ...SIT.flags(houseAnswers()).filter(f => !(f.key.startsWith('flag:stove:') && ((s.journey || {}).seen || {}).cook) && !JN.chapterOf(f.key.split(':')[1])).map(f => ({ kind: 'flag', key: f.key, f })),
@@ -1470,8 +1486,8 @@ function todoRow(x, back) {
     // The amount stays on one line: "124.6 L" must not break between the number and its unit.
     const amt = gapAmount(g), cut = amt.indexOf(', ') < 0 ? amt.length : amt.indexOf(', '), bag = g.where === 'away';
     nm = `${esc(g.line === 'food:kcal' ? 'Food' : ['food', 'pets', 'water'].includes(g.need) ? g.label : g.needName)}${bag ? ' in the bags' : ''}: add <span class="nb">${esc(amt.slice(0, cut))}</span>${esc(amt.slice(cut))}`;
-    mt = (g.key === 'water:wash' ? 'Fill clean containers from the tap' : `${g.soonestIn} lasts ${fmtDays(g.soonest)} of ${plural(g.soonestTarget, 'day')}`) +
-      (bag ? (g.line === 'water:water' ? ' · the bags carry the first day, a filter or tablets cover the rest' : '') + (g.locations.length ? ` · only ${g.locations.join(' and ')} ${g.locations.length === 1 ? 'counts' : 'count'}` : '') : g.capped ? ' · up to what your home can hold' : g.scenarios.length > 1 ? ` · short in ${g.scenarios.length} scenarios` : '');
+    mt = (g.key === 'water:wash' ? 'Fill clean containers from the tap' : g.key === 'water:flush' ? 'Any water flushes: keep buckets or a tub filled' : `${g.soonestIn} lasts ${fmtDays(g.soonest)} of ${plural(g.soonestTarget, 'day')}`) +
+      (bag ? (g.line === 'water:water' ? ' · the bags carry the first day, a way to make water safe covers the rest' : '') + (g.locations.length ? ` · only ${g.locations.join(' and ')} ${g.locations.length === 1 ? 'counts' : 'count'}` : '') : g.capped ? ' · up to what your home can hold' : g.scenarios.length > 1 ? ` · short in ${g.scenarios.length} scenarios` : '');
   } else {
     icon = `<span class="thumb sm t-${x.kind}">${svg(x.kind === 'find' ? HELP : FLAG)}</span>`;
     cls = 'plain'; nm = esc(x.f.text); mt = x.f.section;
@@ -1509,7 +1525,7 @@ function viewTodo() {
     list('Stock up', m.gaps, `What to add so every scenario is covered for ${plural(m.horizon, 'day')}, the length your rank calls for. What a mission above already asks for is not repeated here.`) +
     list('Find out', m.finds, 'Until these are known, the app cannot count them.') +
     list('Worth fixing', m.flags, 'From your answers about your household and situation.') +
-    list('Pack the bags', m.bags, 'What your grab bags still need for the days away. Only what is kept in the bags counts. Water is heavy, so the bags carry one day of it and a filter or tablets for the rest.') +
+    list('Pack the bags', m.bags, 'What your grab bags still need for the days away. Only what is kept in the bags counts. Water is heavy, so the bags carry one day of it, and a way to make more safe for the rest.') +
     sect('Next 30 days', d.d30.map(dateRow)) + sect(`Within ${s.eatFirstDays} days`, d.first.map(dateRow)) + sect(`Within ${s.soonDays} days`, d.soon.map(dateRow)) +
     (d.later.length ? `<details class="fold"><summary>Later (${d.later.length})</summary><ul class="rows">${d.later.map(dateRow).join('')}</ul></details>` : '') +
     (m.off.length ? `<details class="fold"><summary>Put off or hidden (${m.off.length})</summary><ul class="rows">${m.off.map(x => todoRow(x, true)).join('')}</ul></details>` : '') +
@@ -2167,7 +2183,7 @@ function openItem(id, preset, startArea, opts) {
     water: 'A 1.5 L bottle is 1.5. A 500 ml bottle is 0.5.',
     'water:filled': 'The litres one container holds. Fill it from the tap while the tap is safe, in a clean container made for food or drink, and replace the water every 6 months.',
     'water:washing': 'The litres one bucket or tub holds. Any clean water will do. It counts for washing only, or for drinking once it is treated.',
-    'water:treatment': 'The litres printed on the filter or on the pack of tablets. Count only what works with no mains pressure and no power.',
+    'water:treatment': 'The litres printed on the filter, the purifier or the pack of tablets. That is the maker’s figure. Count only what works with no mains pressure and no power.',
     fuel: 'Use the burn time for your own stove. Makers quote about 65 to 75 minutes for a 250 g can at full flame.',
     power: 'Use the Wh printed on the label if there is one.',
     medical: 'Regular medication counts toward a scenario only when you enter the doses taken a day.',
@@ -2259,7 +2275,11 @@ function openItem(id, preset, startArea, opts) {
         <label class="c"><input id="i-tested" type="checkbox"${v.tested ? ' checked' : ''}><span>${v.type === 'stove' ? 'I have used it' : 'It works and I have tried it'}</span></label>
         <p class="note">Gear is not counted by amount. It decides what else counts: fuel only counts when there is a stove to burn it in.</p></fieldset>`;
     } else if (a.capLabel) {
-      special = `<fieldset><legend>${esc(a.name)}: what one unit gives</legend><div class="grid2">${N('i-cap', v.area === 'water' && v.type === 'treatment' ? 'Litres one unit makes safe' : esc(a.capLabel), v.cap)}
+      // What makes water safe says which it is: each kind covers different germs, and only some count on their own (water.js).
+      const tk = v.area === 'water' && v.type === 'treatment', kd = tk ? WT.TREAT_KINDS.find(k => k[0] === v.kind) : null;
+      special = `<fieldset><legend>${esc(a.name)}: what one unit gives</legend>
+        ${tk ? `${SEL('i-kind', 'What it is', [{ id: '', label: 'Choose one' }, ...WT.TREAT_KINDS.map(k => ({ id: k[0], label: k[1] }))], v.kind || '')}<p class="note" id="i-kindnote">${esc(kd ? kd[2] + ' ' + kd[3] : 'A filter, tablets, a purifier and a UV pen stop different germs, so the app needs to know which this is.')}</p>` : ''}
+        <div class="grid2">${N('i-cap', tk ? 'Litres one unit treats' : esc(a.capLabel), v.cap)}
         ${v.area === 'medical' ? N('i-perday', 'Doses taken a day (leave blank if not taken daily)', v.perDay) : ''}</div>
         ${v.area === 'power' ? `<details><summary>Work out Wh from mAh</summary><div class="grid2 gap-top">${N('c-mah', 'Capacity in mAh', '')}</div><div class="actions start gap-top"><button class="btn small" type="button" data-x="mah">Fill in Wh</button></div></details>` : ''}
         <p class="note">${esc(HINT[v.area + ':' + v.type] || HINT[v.area] || '')}</p><p class="note" id="i-basis">${esc(v.basis)}</p></fieldset>`;
@@ -2479,6 +2499,9 @@ function openItem(id, preset, startArea, opts) {
     });
     if (C.isGear(item)) Object.assign(item, { cap: null, tested: v.tested === undefined || v.tested === null ? null : !!v.tested }, item.type === 'stove' ? { kind: v.kind || 'cassette' } : {});
     else if (item.area === 'kit') item.tested = v.tested === undefined || v.tested === null ? null : !!v.tested;
+    // What makes water safe says which kind it is. A thing that stops being that drops the word.
+    if (item.area === 'water' && item.type === 'treatment') { if (WT.treatKind({ kind: v.kind })) item.kind = v.kind; else delete item.kind; }
+    else if (orig && orig.area === 'water' && orig.type === 'treatment') delete item.kind;
     if (item.confirmed && !(orig && orig.confirmed)) item.countedAt = tdy;
     // An imported item whose count or place was to confirm: counting it here, or moving it, settles that part.
     if (GEAR.holdsWater(item)) { const l = C.num(v.holdsL); if (l !== null && l > 0) item.holdsL = round3(l); else delete item.holdsL; } else delete item.holdsL;
@@ -2512,6 +2535,7 @@ function openItem(id, preset, startArea, opts) {
       if (t.id === 'i-area') { collect(); v.area = t.value; areaTouched = true; v.basis = ''; fixType(); draw(); }
       else if (t.id === 'i-cam' || t.id === 'i-gal') { const files = t.files; addFiles(files).then(() => { t.value = ''; }); }
       else if (t.id === 'i-loc') { locTouched = true; hints(); }
+      else if (t.id === 'i-kind' && v.area === 'water') { collect(); draw(); }      // each kind of treatment has its own words
       else if (t.id === 'i-type') {
         const before = v.area, gearBefore = C.isGear({ area: v.area, type: v.type });
         collect();
@@ -2574,12 +2598,18 @@ function openItem(id, preset, startArea, opts) {
 // What the water rules found, in sentences. p is the plan from water.js.
 function waterNotes(p, scn, r) {
   const s = S.settings, out = [], st = p.stock, t = p.tap, L = v => n1(v) + ' L';
-  const held = [st.sealed ? `${L(st.sealed)} sealed` : '', st.filled ? `${L(st.filled)} you filled` : '', st.heater ? `${L(st.heater)} in the water heater` : '', st.wash ? `${L(st.wash)} for washing` : '', st.treat ? `a way to treat ${L(st.treat)}` : ''].filter(Boolean);
+  const held = [st.sealed ? `${L(st.sealed)} sealed` : '', st.filled ? `${L(st.filled)} you filled` : '', st.heater ? `${L(st.heater)} in the water heater` : '', st.wash ? `${L(st.wash)} for washing` : '', st.treat ? `a way to make ${L(st.treat)} safe` : ''].filter(Boolean);
   out.push((held.length ? 'In reach: ' + held.join(', ') + '.' : 'No water is logged in reach.') + (st.reserve > 0 ? ` ${L(st.reserve)} of the sealed water is held in reserve and not counted.` : ''));
   if (t.byPower) out.push(t.assumed ? 'This assumes your taps stop when the power goes, because you have not said. Answer it in Settings, in Your household and situation.'
     : t.stopsAfter > 0 ? `Your taps run for about ${plural(t.stopsAfter, 'day')} after the power goes, then stop.` : 'Your taps stop when the power goes, so this is a water cut too.');
-  if (t.state === 'unsafe') out.push('The tap still washes. Water to drink must be bottled, filled earlier, or treated.' + (p.drinkDays === Infinity ? ' Boiling it on your hob covers drinking.' : ''));
-  if (scn.place === 'away') out.push(`On the move only drinking water is counted, at ${L(s.drinkMoveL ?? s.drinkHotL ?? 4)} a person a day. The bags carry the first day: ${L(p.D)}. For the days after, a filter or tablets in the bags count, with water found on the way.`);
+  if (t.state === 'unsafe') out.push('The tap still washes. Water to drink must be bottled, filled earlier, boiled or made safe.' + (p.drinkDays === Infinity ? ' Boiling it on your hob covers drinking.' : '') + ' If the notice is about chemicals or fuel, nothing at home takes them out: drink stored water only.');
+  if (scn.place === 'away') out.push(`On the move only drinking water is counted, at ${L(s.drinkMoveL ?? s.drinkHotL ?? 4)} a person a day. The bags carry the first day: ${L(p.D)}. For the days after, water found on the way counts once the bags hold a way to make it safe: a purifier, or a filter with tablets.`);
+  // What is owned and not counted is said, with the reason.
+  const gap = p.safe ? p.safe.gap : '';
+  if (gap === 'virus') out.push('Your water filter is not counted on its own: a filter misses viruses. With tablets used after it, it counts. Boiling counts on its own.');
+  else if (gap === 'parasite') out.push('Your water tablets are not counted on their own: they miss a tough parasite. With a filter used before them, they count. Boiling counts on its own.');
+  else if (gap === 'unknown') out.push('Your water treatment is not counted yet: say on its card whether it is a filter, tablets, a purifier or a UV pen.');
+  else if (gap === 'litres') out.push('Your water treatment is not counted yet: add the litres it can treat, from its label.');
   if (p.hot && scn.place !== 'away') out.push(`Drinking is counted at ${L(s.drinkHotL ?? 4)} a person, the figure for heat, because there is no cooling with the power off.`);
   const f = p.fill;
   if (f) {
@@ -2589,7 +2619,11 @@ function waterNotes(p, scn, r) {
     else out.push(`First move: fill ${what} ${f.way === 'running' ? 'while the taps still run' : f.way === 'warning' ? 'when the cut is announced' : 'if there is time before the taps stop'}.${adds ? ` That adds ${adds}.` : ''} ${f.counted ? 'It is counted above, because there is time to fill.' : 'It is not counted above.'}`);
   }
   if (p.washCounted && p.posture === 'bare' && r.target > 7) out.push('Bare minimum is 5 L a person a day in all. The Sphere standard sets 7.5 L as the least, so treat Bare minimum as a few days only.');
-  if (p.washCounted) out.push('Flushing the toilet is not included.');
+  const tl = p.toilet;
+  if (tl && (p.washCounted || p.flushCounted)) out.push(tl.plan === 'dry' ? 'Your toilet plan is a lined bucket and bags, so flushing takes no water.'
+    : p.T > 0 ? `Flushing is counted at ${L(p.T)} a day, from your own bucket test. It takes what washing and cooking leave, and never drinking water.`
+    : tl.plan === 'flush' ? 'Flushing is not counted yet. Say how many litres one bucket flush takes, and how many flushes a day, under Toilet and hygiene.'
+    : 'Flushing the toilet is not counted. Say your toilet plan under Toilet and hygiene.');
   return out;
 }
 
@@ -3127,7 +3161,6 @@ function waysCtx() {
   const heat = C.heatFor({ place: 'home', grid: false }, a, hand.filter(i => i.area === 'fuel' && i.type === 'stove'));
   const how = loc => { const mine = placeFacts(loc).reach; return [].concat(mine !== undefined ? mine : (seconds.length === 1 && a.reach) || []); };
   return { answers: a, other: sit.other || {}, has: (area, type, kind) => hand.some(i => i.area === area && i.type === type && i.kind === kind),
-    treatOther: hand.some(i => i.area === 'water' && i.type === 'treatment' && i.kind !== 'filter' && i.kind !== 'tablets'),
     dayL: pp.water * (C.num(bare.drinkHotL) ?? 4) + pets * (C.num(bare.petWaterEach) || 0), dayKcal: pp.food * C.kcalFor({ ration: 'household' }, bare), dayWh: C.powerFloor(bare),
     waterL: t.water, readyKcal: hand.filter(i => i.area === 'food' && !i.needsCooking).reduce((x, i) => x + (C.num(i.qty) || 0) * (C.num(i.kcal) || 0), 0), storedWh: t.power, fuelMin: t.fuel,
     lights: hand.filter(i => i.area === 'power' && i.type === 'light' && i.kind !== 'solarlight').length, stove: heat.stove, stoveOwned: heat.owns, vehicles: locsOf('vehicle').length,
@@ -3330,7 +3363,7 @@ function baseChecks() {
   const wl = line(water, 'water'), wL = short(wl), kl = line(food, 'kcal'), kK = short(kl), pw = line(power, 'power'), pWh = short(pw);
   const taps = water && water.info ? water.info.tap : null;
   // Level 40: 3 days away from home. Each bag is measured on its own, against its share of the household, so whoever carries it can
-  // manage alone if the household is split up. A bag carries a day of water; a filter or tablets cover the rest.
+  // manage alone if the household is split up. A bag carries a day of water; a way to make found water safe covers the rest.
   const bags = bagLocs(), part = bags.length ? 1 / bags.length : 1;
   const whose = bags.length < 2 ? 'everyone' : bags.length === 2 ? 'half of the household' : bags.length === 3 ? 'a third of the household' : `1 of ${bags.length} shares of the household`;
   const away = { id: 'level-40', name: '', place: 'away', days: 3, ration: 'household', tap: false, grid: false, shops: false, petsAlong: true };
@@ -3341,10 +3374,10 @@ function baseChecks() {
     const carryL = Math.max(0, C.num((line(w4, 'water') || {}).short) || 0), kl4 = line(f4, 'kcal'), kK4 = short(kl4), pWh4 = short(line(p4, 'power'));
     const light4 = items.some(i => i.area === 'power' && i.type === 'light' && i.location === loc), t = 'loc:' + loc, k = '@' + loc;
     return [
-      { id: 'water' + k, topic: 'water', short: 'Water', t, loc, have: days(w4), of: 3, unit: 'days', add: carryL > 0.05 ? `+ ${n1(carryL)} L` : '+ a filter or tablets', hint: carryL > 0.05 ? `${Math.ceil(carryL / 1.5)} × 1.5 L bottles` : '',
-        label: `${loc}: one day of water, and a filter or tablets`, ok: days(w4) >= 3, share: days(w4) / 3, act: carryL > 0.05 ? 'bag:water' : 'bag:treatment',
+      { id: 'water' + k, topic: 'water', short: 'Water', t, loc, have: days(w4), of: 3, unit: 'days', add: carryL > 0.05 ? `+ ${n1(carryL)} L` : treatAdd((line(w4, 'water') || {}).treatGap), hint: carryL > 0.05 ? `${Math.ceil(carryL / 1.5)} × 1.5 L bottles` : '',
+        label: `${loc}: one day of water, and a way to make more safe`, ok: days(w4) >= 3, share: days(w4) / 3, act: carryL > 0.05 ? 'bag:water' : 'bag:treatment',
         step: carryL > 0.05 ? `Put ${n1(carryL)} L of drinking water in ${loc}, one day for ${whose}${pets ? ', pets included' : ''}: about ${Math.ceil(carryL / 1.5)} bottles of 1.5 L.`
-          : `Put a water filter or water tablets in ${loc}. They make water found on the way safe for the days after the first.` },
+          : `${treatStep((line(w4, 'water') || {}).treatGap, loc)} It makes water found on the way safe for the days after the first.` },
       { id: 'food' + k, topic: 'food', short: 'Food', t, loc, have: days(f4), of: 3, unit: 'days', add: kl4 && kl4.days < 3 ? `+ ${n0(kK4)} kcal` : '+ protein', hint: kl4 && kl4.days < 3 ? 'ready to eat, light to carry' : 'canned fish, meat or beans',
         label: `${loc}: food for 3 days`, ok: days(f4) >= 3, share: days(f4) / 3, act: 'bag:food',
         step: kl4 && kl4.days < 3 ? `Food in ${loc} covers ${d(f4)} for ${whose}. Add ${n0(kK4)} kcal, ${fmtDays(kK4 / kl4.perDay)} more ${fmtDays(kK4 / kl4.perDay) === '1' ? 'day' : 'days'}, of food that can be eaten as it is and is light to carry.` : `${loc} holds enough calories, but not enough protein. Add canned fish, meat or beans.` },
@@ -5404,7 +5437,7 @@ document.addEventListener('click', async e => {
       if (x.kind === 'gap') {
         // Something for the bags starts out in a bag, with the photo-first form unchanged.
         if (x.g.where === 'away' && x.g.locations.length && S.settings.locations.includes(x.g.locations[0])) S.lastLoc = x.g.locations[0];
-        if (x.g.key === 'water:wash') openItem(null, { area: 'water', type: 'washing' }); else openItem(null, null, x.g.need);
+        if (x.g.key === 'water:wash' || x.g.key === 'water:flush') openItem(null, { area: 'water', type: 'washing' }); else openItem(null, null, x.g.need);
       }
       else if (x.f.act === 'confirm') openConfirm();
       else if (x.f.item) openItem(null, x.f.item);

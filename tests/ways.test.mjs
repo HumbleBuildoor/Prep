@@ -6,7 +6,7 @@ import * as W from '../js/ways.js';
 const has = (...pieces) => (area, type, kind) => pieces.some(p => p === `${area}/${type}/${kind}`);
 const FLAT = {
   answers: { homeType: 'highrise', tapInCut: 'no', cooking: ['electric'], elsewhere: ['family'], reach: ['car'], hasCar: 'yes' },
-  other: {}, has: has(), treatOther: true, dayL: 9, dayKcal: 3000, dayWh: 28, waterL: 30, readyKcal: 9000, storedWh: 126, fuelMin: 0, lights: 1,
+  other: {}, has: has('water/treatment/purifier'), dayL: 9, dayKcal: 3000, dayWh: 28, waterL: 30, readyKcal: 9000, storedWh: 126, fuelMin: 0, lights: 1,
   stove: false, stoveOwned: false, vehicles: 1, seconds: [],
 };
 const job = (r, id) => r.jobs.find(j => j.id === id);
@@ -86,22 +86,25 @@ test('a stove counts only when it is owned, has somewhere ventilated to stand, a
   assert.equal(job(r, 'eat').n, 1);
   r = W.read({ ...base, stoveOwned: true, stove: true, fuelMin: 140 }, 2);
   assert.equal(job(r, 'eat').n, 2);
-  assert.equal(job(r, 'treat').n, 3);                                 // the stove boils water too: hob, stove, tablets
+  assert.equal(job(r, 'treat').n, 3);                                 // the stove boils water too: hob, stove, purifier
 });
 
 test('a household that drinks bottled water only does not count boiling', () => {
   const r = W.read({ ...FLAT, answers: { ...FLAT.answers, boilOk: 'no' }, stoveOwned: true, stove: true, fuelMin: 140 }, 2);
   assert.equal(job(r, 'treat').n, 1);
   assert.equal(way(r, 'treat', 'hob-electric').note, 'you said bottled water only');
-  assert.equal(job(r, 'treat').next.tip, 'a water filter');
+  assert.equal(job(r, 'treat').next.tip, 'a water filter and tablets, used one after the other');
 });
 
 test('water nearby counts once there is a way to make it safe; a pool never does; a safe house needs a way there and a day of water', () => {
-  const dry = { ...FLAT, treatOther: false, answers: { ...FLAT.answers, cooking: ['portable'], source: ['river'] } };
+  const dry = { ...FLAT, has: has(), answers: { ...FLAT.answers, cooking: ['portable'], source: ['river'] } };
   let r = W.read(dry, 2);
   assert.equal(way(r, 'drink', 'source').have, false);
   assert.equal(way(r, 'drink', 'source').note, 'needs a way to make it safe');
   r = W.read({ ...dry, has: has('water/treatment/filter') }, 2);
+  assert.equal(way(r, 'drink', 'source').have, false);            // a filter alone misses viruses: the river is not drinking water yet
+  assert.equal(way(r, 'treat', 'pair').note, 'a filter alone misses viruses'); assert.equal(way(r, 'treat', 'pair').tip, 'water tablets, to use after your filter');
+  r = W.read({ ...dry, has: has('water/treatment/filter', 'water/treatment/tablets') }, 2);
   assert.equal(way(r, 'drink', 'source').have, true);
   assert.equal(job(r, 'drink').n, 3);
   r = W.read({ ...FLAT, answers: { ...FLAT.answers, source: ['pool'] } }, 2);
@@ -169,8 +172,24 @@ test('a way opened by an answer is marked, so the app says Answer and not Add', 
   const r = W.read(FLAT, 2);
   assert.equal(way(r, 'leave', 'foot').ask, true);
   assert.equal(way(r, 'leave', 'own').ask, true);
-  assert.equal(way(r, 'treat', 'filter').ask, undefined);
+  assert.equal(way(r, 'treat', 'pair').ask, undefined);
   assert.equal(way(r, 'charge', 'solar').ask, undefined);
   assert.equal(way(r, 'drink', 'source').ask, true);             // nothing said yet about water nearby
-  assert.equal(way(W.read({ ...FLAT, answers: { ...FLAT.answers, source: ['river'] }, treatOther: false, has: has() }, 2), 'drink', 'source').ask, undefined);   // a river, and nothing to make it safe: that is a thing to get
+  assert.equal(way(W.read({ ...FLAT, answers: { ...FLAT.answers, source: ['river'] }, has: has() }, 2), 'drink', 'source').ask, undefined);   // a river, and nothing to make it safe: that is a thing to get
+});
+
+test('making water safe: a filter and tablets are one way together, a purifier and a UV pen are each a way, and neither half is a way alone', () => {
+  const bare = { ...FLAT, has: has(), answers: { ...FLAT.answers, boilOk: 'no' } };          // no boiling, so only gear counts
+  const n = (...p) => job(W.read({ ...bare, has: has(...p) }, 2), 'treat').n;
+  assert.equal(n(), 0); assert.equal(n('water/treatment/filter'), 0); assert.equal(n('water/treatment/tablets'), 0);
+  assert.equal(n('water/treatment/filter', 'water/treatment/tablets'), 1);
+  assert.equal(n('water/treatment/purifier'), 1); assert.equal(n('water/treatment/uv'), 1);
+  assert.equal(n('water/treatment/purifier', 'water/treatment/uv', 'water/treatment/filter', 'water/treatment/tablets'), 3);      // three that fail differently
+  let r = W.read({ ...bare, has: has('water/treatment/tablets') }, 2);
+  assert.equal(way(r, 'treat', 'pair').note, 'tablets alone miss a tough parasite'); assert.equal(job(r, 'treat').next.tip, 'a water filter, to use before your tablets');
+  assert.equal(way(r, 'treat', 'uv'), undefined);                                             // a UV pen is counted when owned, never asked for
+  // What the household said in its answers counts as before, by the same rule.
+  r = W.read({ ...bare, answers: { ...bare.answers, treat: ['filter'] } }, 2); assert.equal(job(r, 'treat').n, 0);
+  r = W.read({ ...bare, answers: { ...bare.answers, treat: ['filter', 'tablets'] } }, 2); assert.equal(job(r, 'treat').n, 1);
+  assert.equal(W.failsText(['purifier']), 'its cartridge clogs'); assert.equal(W.failsText(['filter', 'tabs']), 'the filter clogs, or the tablets run out');
 });

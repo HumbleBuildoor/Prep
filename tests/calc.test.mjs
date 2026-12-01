@@ -426,7 +426,7 @@ test('situation: "not sure" becomes a job, and key questions wait for an answer'
 
 import * as WT from '../js/water.js';
 const WS = { adults: 2, drinkL: 3, drinkHotL: 4, washBareL: 2, washBasicL: 5, washComfortL: 12, reserveDays: 1, petWaterEach: 0.3 };
-const wi = (type, qty, cap) => ({ area: 'water', type, qty, cap });
+const wi = (type, qty, cap, kind) => ({ area: 'water', type, qty, cap, ...(kind ? { kind } : {}) });
 const WCUT = { place: 'home', tap: false, grid: true, shops: true }, PCUT = { place: 'home', tap: true, grid: false, shops: true };
 const wplan = (scn, items, a, target, s) => WT.plan(scn, items, s || WS, a || {}, { pets: 3, target: target || 7 });
 
@@ -470,17 +470,79 @@ test('water: an unsafe tap washes; drinking comes from stock, then boiling or tr
   assert.equal(boil.drinkDays, Infinity); assert.equal(boil.washDays, Infinity); assert.equal(boil.washCounted, false);
   const bottled = wplan(UNSAFE, [wi('drinking', 40, 1.5)], { boilOk: 'no' });
   near(bottled.drinkDays, 54 / 6.9);
-  near(wplan(UNSAFE, [wi('drinking', 40, 1.5), wi('treatment', 1, 50)], { boilOk: 'no' }).drinkDays, 104 / 6.9);
+  near(wplan(UNSAFE, [wi('drinking', 40, 1.5), wi('treatment', 1, 50, 'purifier')], { boilOk: 'no' }).drinkDays, 104 / 6.9);
   // with the power off there is no hob to boil on, so only stock and treatment count
-  const dark = wplan({ ...UNSAFE, grid: false }, [wi('treatment', 2, 10)], { tapInCut: 'yes' });
+  const dark = wplan({ ...UNSAFE, grid: false }, [wi('treatment', 2, 10, 'uv')], { tapInCut: 'yes' });
   near(dark.drinkDays, 20 / 8.9);
 });
 
 test('water: washing stock can be treated for drinking, and drinking takes it first', () => {
   const OFF = { place: 'home', tap: false, grid: false, shops: false };
-  const p = wplan(OFF, [wi('washing', 5, 20), wi('treatment', 1, 30)], {}, 14);
+  const p = wplan(OFF, [wi('washing', 5, 20), wi('treatment', 1, 30, 'purifier')], {}, 14);
   near(p.drinkDays, 30 / 8.9); near(p.washDays, 70 / 4);
   assert.equal(wplan(OFF, [wi('washing', 5, 20)], {}, 14).drinkDays, 0);          // untreated washing water is not drunk
+});
+
+test('making water safe: only what covers bacteria, viruses and parasites counts', () => {
+  const t = (kind, cap, qty) => ({ area: 'water', type: 'treatment', qty: qty === undefined ? 1 : qty, cap, ...(kind ? { kind } : {}) });
+  const of = (...items) => { const s = WT.safeOf(items); return [s.litres, s.gap]; };
+  assert.deepEqual(of(), [0, 'none']);
+  assert.deepEqual(of(t('filter', 1000)), [0, 'virus']);                    // a filter misses viruses
+  assert.deepEqual(of(t('tablets', 25)), [0, 'parasite']);                  // tablets miss Cryptosporidium
+  assert.deepEqual(of(t('filter', 1000), t('tablets', 25)), [25, '']);      // together they count, for as long as both last
+  assert.deepEqual(of(t('filter', 10), t('tablets', 25, 4)), [10, '']);
+  assert.deepEqual(of(t('purifier', 10000)), [10000, '']);                  // tested for all three: counts on its own
+  assert.deepEqual(of(t('uv', 50)), [50, '']);
+  assert.deepEqual(of(t('uv', 50), t('filter', 1000), t('tablets', 25), t('purifier', 100)), [175, '']);
+  assert.deepEqual(of(t('', 100)), [0, 'unknown']);                         // a piece that has not said what it is counts for nothing
+  assert.deepEqual(of(t('boiler', 100)), [0, 'unknown']);
+  assert.deepEqual(of(t('purifier', null)), [0, 'litres']); assert.deepEqual(of(t('filter', null), t('tablets', 25)), [0, 'litres']);
+  assert.deepEqual(of(t('purifier', 100, 0), { ...t('purifier', 100), deleted: true }, { ...t('purifier', 100), area: 'kit' }), [0, 'none']);
+  assert.equal(WT.treatKind(t('uv', 1)), 'uv'); assert.equal(WT.treatKind(t('', 1)), ''); assert.equal(WT.treatKind(null), '');
+  assert.deepEqual(WT.TREAT_KINDS.map(k => k[0]), ['filter', 'tablets', 'purifier', 'uv']);
+  // In a plan: with the tap unsafe and no boiling, a filter alone adds no drinking water, and a filter with tablets adds what both can do.
+  const UNSAFE = { place: 'home', tap: false, tapState: 'unsafe', grid: true, shops: true }, sealed = wi('drinking', 40, 1.5);
+  const alone = wplan(UNSAFE, [sealed, wi('treatment', 1, 1000, 'filter')], { boilOk: 'no' });
+  near(alone.drinkDays, 54 / 6.9); assert.equal(alone.stock.treat, 0); assert.equal(alone.safe.gap, 'virus');
+  const both = wplan(UNSAFE, [sealed, wi('treatment', 1, 1000, 'filter'), wi('treatment', 2, 25, 'tablets')], { boilOk: 'no' });
+  near(both.drinkDays, 104 / 6.9); assert.equal(both.stock.treat, 50); assert.equal(both.safe.gap, '');
+  // Washing water is not drunk through a filter alone either. Boiling still counts on its own.
+  const OFF = { place: 'home', tap: false, grid: false, shops: false };
+  assert.equal(wplan(OFF, [wi('washing', 5, 20), wi('treatment', 1, 1000, 'filter')], {}, 14).drinkDays, 0);
+  near(WT.plan(OFF, [wi('washing', 5, 20), wi('treatment', 1, 1000, 'filter')], WS, {}, { pets: 3, target: 14, boil: 30 }).drinkDays, 30 / 8.9);
+});
+
+test('the toilet: counted from the household\'s own bucket test, after washing, and never from drinking water', () => {
+  const flush = { toiletPlan: 'flush', flushL: 4, flushes: 2 }, sealed = wi('drinking', 40, 1.5), tubs = wi('washing', 2, 20);
+  const p = wplan(WCUT, [sealed, tubs], flush);
+  assert.equal(p.T, 8); assert.deepEqual(p.toilet, { plan: 'flush', L: 8, open: false }); assert.equal(p.flushCounted, true);
+  near(p.drinkDays, 54 / 6.9);                                              // drinking is untouched
+  assert.ok(p.washDays >= 7 - 1e-9);                                        // washing and cooking keep what the 7 days need
+  near(p.flushDays, 1.5);                                                   // 40 L, less 28 L kept for washing: 12 L of flushing
+  assert.ok(wplan(WCUT, [sealed, tubs], {}).washDays > p.washDays);         // with no flushing counted, the tubs wash for longer
+  // With only sealed water, nothing flushes: drinking water is never spent on it.
+  const dry = wplan(WCUT, [sealed], flush);
+  near(dry.drinkDays, 7); near(dry.flushDays, 0); near(dry.washDays, 5.7 / 4);
+  // More washing water flushes for longer: 100 L at 12 L a day, washing first, is 8 full days of both.
+  near(wplan(WCUT, [sealed, wi('washing', 5, 20)], { ...flush, boilOk: 'no' }).flushDays, 8);
+  // A pool flushes for as long as it can be reached. A tap that is only unsafe still flushes.
+  assert.equal(wplan(WCUT, [sealed], { ...flush, source: ['pool'] }).flushDays, Infinity);
+  const unsafe = wplan({ place: 'home', tap: false, tapState: 'unsafe', grid: true, shops: true }, [sealed], flush);
+  assert.equal(unsafe.flushCounted, false); assert.equal(unsafe.flushDays, Infinity);
+  // The household's own choice: a dry toilet takes none, and nothing is counted until the plan and both figures are given.
+  assert.deepEqual(wplan(WCUT, [sealed], { toiletPlan: 'bags' }).toilet, { plan: 'dry', L: 0, open: false });
+  assert.deepEqual(wplan(WCUT, [sealed], { toiletPlan: 'flush', flushL: 4 }).toilet, { plan: 'flush', L: 0, open: true });
+  assert.deepEqual(wplan(WCUT, [sealed], { toiletPlan: 'flush', flushL: 'dk', flushes: 3 }).toilet, { plan: 'flush', L: 0, open: true });
+  assert.deepEqual(wplan(WCUT, [sealed], {}).toilet, { plan: '', L: 0, open: true });
+  assert.deepEqual(wplan(WCUT, [sealed], { toiletPlan: 'none' }).toilet, { plan: '', L: 0, open: true });
+  const away = wplan({ place: 'away', tap: false, grid: false, shops: false }, [sealed], flush);
+  assert.equal(away.T, 0); assert.equal(away.toilet, null);
+  // In a scenario it is a line of its own, which never sets the days, and its shortfall is a gap of its own.
+  const items = [{ area: 'water', type: 'drinking', name: 'Water', qty: 40, cap: 1.5, location: 'Home', confirmed: true }], sa = { ...S, situation: { answers: flush } };
+  const need = C.evaluate(scn('water-cut'), items, sa, TODAY).needs.find(n => n.id === 'water'), fl = need.lines.find(l => l.key === 'flush');
+  assert.equal(fl.soft, true); assert.equal(fl.perDay, 8); assert.equal(fl.label, 'Toilet flushing'); near(need.days, 7);
+  assert.ok(C.gaps([scn('water-cut')], items, sa, TODAY).some(g => g.key === 'water:flush'));
+  assert.ok(!C.evaluate(scn('water-cut'), items, S, TODAY).needs.find(n => n.id === 'water').lines.some(l => l.key === 'flush'));
 });
 
 test('water: a pool washes only, a river can be treated, and stairs cap what is carried', () => {
@@ -519,9 +581,10 @@ test('water in a scenario: the answers reach the calculation, and each level cha
   near(bare.lines[1].perDay, 4); near(comfort.lines[1].perDay, 24);
   near(bare.days, 7); near(comfort.days, 7);                                      // drinking is the same at every level
   assert.ok(comfort.lines[1].days < bare.lines[1].days);
-  const t = C.totals([{ area: 'water', type: 'drinking', qty: 2, cap: 5 }, { area: 'water', type: 'filled', qty: 1, cap: 20 }, { area: 'water', type: 'washing', qty: 3, cap: 10 }, { area: 'water', type: 'treatment', qty: 1, cap: 100 }]);
-  assert.equal(t.water, 30); assert.equal(t.wash, 30); assert.equal(t.treat, 100);
-  assert.deepEqual(C.missing({ area: 'water', type: 'treatment', name: 'Tablets' }), ['litres it treats']);
+  const t = C.totals([{ area: 'water', type: 'drinking', qty: 2, cap: 5 }, { area: 'water', type: 'filled', qty: 1, cap: 20 }, { area: 'water', type: 'washing', qty: 3, cap: 10 }, { area: 'water', type: 'treatment', kind: 'purifier', qty: 1, cap: 100 }, { area: 'water', type: 'treatment', kind: 'filter', qty: 1, cap: 5000 }]);
+  assert.equal(t.water, 30); assert.equal(t.wash, 30); assert.equal(t.treat, 100);      // the filter alone makes nothing safe
+  assert.deepEqual(C.missing({ area: 'water', type: 'treatment', name: 'Tablets' }), ['litres it treats', 'what it is']);
+  assert.deepEqual(C.missing({ area: 'water', type: 'treatment', kind: 'tablets', name: 'Tablets', cap: 25 }), []);
 });
 
 import * as LV from '../js/live.js';
@@ -749,13 +812,20 @@ test('audit: stove advice fits what burns, and Ask Claude is told the coach\'s p
 test('bags: one day of water carried and a filter or tablets for the rest counts as covered', () => {
   const bags = scn('bags'), inBag = o => Object.assign({ area: 'water', location: 'Bag 1' }, o);
   const days = items => C.evaluate(bags, items, S, TODAY).needs.find(n => n.id === 'water').days;
-  const bottles = inBag({ type: 'drinking', qty: 6, cap: 1.5 }), filter = inBag({ type: 'treatment', qty: 1, cap: 1000 });     // 9 L against 8.9 L a day
+  const bottles = inBag({ type: 'drinking', qty: 6, cap: 1.5 }), filter = inBag({ type: 'treatment', kind: 'purifier', qty: 1, cap: 1000 });     // 9 L against 8.9 L a day; a purifier counts on its own
   near(days([bottles]), 9 / 8.9);                          // water alone lasts as long as it lasts
   assert.ok(days([bottles, filter]) >= 3);                 // a full first day and a filter: the 3 days are covered
   near(days([filter]), 0);                                 // a filter with no water carried covers nothing yet
   near(days([inBag({ type: 'drinking', qty: 3, cap: 1.5 }), filter]), 4.5 / 8.9);      // under one day carried: the filter does not count yet
   const g = C.gaps([bags], [bottles], S, TODAY).find(q => q.key === 'water:water@away');
-  near(g.short, 0); near(g.treatShort, 2 * 8.9);           // nothing more to carry, only the way to treat water is missing
+  near(g.short, 0); near(g.treatShort, 2 * 8.9); assert.equal(g.treatGap, 'none');           // nothing more to carry, only the way to make water safe is missing
+  // A filter alone misses viruses and tablets alone miss a parasite, so neither covers the days after the first. Together they do.
+  const only = inBag({ type: 'treatment', kind: 'filter', qty: 1, cap: 1000 }), tabs = inBag({ type: 'treatment', kind: 'tablets', qty: 1, cap: 25 }), old = inBag({ type: 'treatment', qty: 1, cap: 1000 });
+  near(days([bottles, only]), 9 / 8.9); near(days([bottles, tabs]), 9 / 8.9); near(days([bottles, old]), 9 / 8.9);
+  assert.ok(days([bottles, only, tabs]) >= 3);
+  const gapOf = items => C.gaps([bags], items, S, TODAY).find(q => q.key === 'water:water@away').treatGap;
+  assert.equal(gapOf([bottles, only]), 'virus'); assert.equal(gapOf([bottles, tabs]), 'parasite'); assert.equal(gapOf([bottles, old]), 'unknown');
+  assert.equal(gapOf([bottles, inBag({ type: 'treatment', kind: 'purifier', qty: 1 })]), 'litres');
   assert.ok(!C.gaps([bags], [bottles, filter], S, TODAY).some(q => q.need === 'water'));
   // water kept at home does not count for the bags, filter or not
   near(days([{ area: 'water', type: 'drinking', qty: 40, cap: 1.5, location: 'Home' }, filter]), 0);

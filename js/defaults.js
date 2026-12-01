@@ -4,7 +4,7 @@
 export const AREAS = [
   { id: 'water', name: 'Water', short: 'Water', capLabel: 'Litres in one unit', capUnit: 'L',
     types: [{ id: 'drinking', label: 'Sealed drinking water' }, { id: 'filled', label: 'Drinking water you filled' },
-      { id: 'washing', label: 'Washing water' }, { id: 'treatment', label: 'Filter, tablets or drops' }] },
+      { id: 'washing', label: 'Washing water' }, { id: 'treatment', label: 'Filter, tablets or purifier' }] },
   { id: 'food', name: 'Food', short: 'Food', types: null },
   { id: 'fuel', name: 'Cooking fuel', short: 'Fuel', capLabel: 'Burn time of one unit (minutes)', capUnit: 'min',
     types: [{ id: 'butane', label: 'Butane can' }, { id: 'gas', label: 'Gas cylinder' }, { id: 'other', label: 'Other fuel' }, { id: 'stove', label: 'Stove' }] },

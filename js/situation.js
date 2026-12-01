@@ -41,7 +41,7 @@ export const SECTIONS = [
       zero: 'No containers to fill. They are cheap, and filling them when a cut is announced is the best single step.', find: 'Add up the litres of the empty containers you could fill.' },
     { id: 'tubL', q: 'A bathtub or large tub you could fill: about how many litres?', num: 'L', hint: 'Enter 0 if you have none.', opts: [[DK[0], DK[1]]], find: 'Find out how many litres your bath or tub holds.' },
     { id: 'heaterL', q: 'A storage water heater: how many litres does it hold?', num: 'L', hint: 'Enter 0 if yours heats water as it flows. Turn a storage heater off before draining it.', opts: [[DK[0], DK[1]]], find: 'Read the litres on your water heater.' },
-    { id: 'treat', q: 'How could you make water safe to drink?', opts: [['boil', 'Boil it'], ['filter', 'A filter'], ['tablets', 'Tablets or drops'], ['none', 'No way yet', 'No way to treat water. Stored bottles are then your only drinking water.']], multi: true },
+    { id: 'treat', q: 'How could you make water safe to drink?', opts: [['boil', 'Boil it'], ['filter', 'A filter'], ['tablets', 'Tablets or drops'], ['purifier', 'A purifier tested for viruses'], ['none', 'No way yet', 'No way to treat water. Stored bottles are then your only drinking water.']], multi: true },
     { id: 'boilOk', q: 'Would you drink tap water after boiling it?', opts: [['yes', 'Yes'], ['no', 'Bottled only']] },
     { id: 'source', q: 'Any water nearby if the taps stay off?', opts: [['pool', 'A pool'], ['river', 'River or lake'], ['rain', 'Rain I could collect'], ['none', 'Nothing', 'No other water source nearby, so long cuts depend entirely on what you store.'], [DK[0], DK[1]]], multi: true, find: 'Look for water near home you could use if the taps stay off: a pool, a river, somewhere to catch rain.' },
     { id: 'carryL', q: 'With the lifts out, how many litres could you carry up in a day?', num: 'L', opts: [[DK[0], DK[1]]],
@@ -49,6 +49,11 @@ export const SECTIONS = [
   ] },
   { id: 'toilet', title: 'Toilet and hygiene', intro: 'Flushing needs far more water than drinking.', qs: [
     { id: 'toiletPlan', q: 'With no tap water, what is the toilet plan?', opts: [['flush', 'Flush with a bucket'], ['bags', 'Lined bucket and bags'], ['none', 'No plan yet', 'No toilet plan for a water cut. Strong bags and a bucket solve it for very little.']] },
+    // The toilet's water is the household's own: what its own flush takes, and how often it would spend stored water on one.
+    { id: 'flushL', q: 'One flush with a bucket: how many litres?', num: 'L', hint: 'Try it once. Pour from a bucket into the bowl until it clears, and note what it took.', opts: [[DK[0], DK[1]]],
+      when: a => a.toiletPlan === 'flush', find: 'Flush your toilet once with a bucket, and note the litres it takes.' },
+    { id: 'flushes', q: 'Flushes a day with stored water, for the whole home?', num: 'a day', hint: 'Used washing water can flush too. Count only the flushes that would take stored water.', opts: [[DK[0], DK[1]]],
+      when: a => a.toiletPlan === 'flush', find: 'Decide how many flushes a day you would spend stored water on.' },
     { id: 'waste', q: 'If rubbish is not collected, where does it go?', opts: [['room', 'A place away from living space'], ['none', 'Nowhere yet']] },
   ] },
   { id: 'comms', title: 'Power, news and contact', intro: 'How you find out what is happening and reach each other.', qs: [

@@ -323,6 +323,22 @@ test('a piece already logged under other wording is not added twice', () => {
   assert.equal(one({ item: 'Power bank', model: 'Kestrel Mini', quantity: 1, location: 'Home' }, { items: have }).on, true);
 });
 
+test('what makes water safe is sorted by what it stops, and a purifier only on its proof', () => {
+  const kind = row => { const e = one({ quantity: 1, location: 'Home', ...row }); return [e.item.type, e.item.kind]; };
+  assert.deepEqual(kind({ item: 'Squeeze water filter' }), ['treatment', 'filter']);
+  assert.deepEqual(kind({ item: 'Water purifier pump', model: 'Guardfall' }), ['treatment', 'filter']);                  // "purifier" alone is a word on a box
+  assert.deepEqual(kind({ item: 'Water purifier pump', model: 'Guardfall', specs: 'NSF P231; cartridge 10,000 L' }), ['treatment', 'purifier']);
+  assert.deepEqual(kind({ item: 'Purifier bottle', specs: 'removes viruses, bacteria and cysts' }), ['treatment', 'purifier']);
+  assert.deepEqual(kind({ item: 'Purifier bottle', specs: 'does not remove viruses' }), ['treatment', 'filter']);
+  assert.deepEqual(kind({ item: 'Purifier bottle', specs: 'bacteria and cysts, not rated for viruses' }), ['treatment', 'filter']);
+  assert.deepEqual(kind({ item: 'UV water steriliser pen' }), ['treatment', 'uv']);
+  assert.deepEqual(kind({ item: 'Chlorine tablets for water' }), ['treatment', 'tablets']);
+  assert.notDeepEqual(kind({ item: 'UV torch' }), ['treatment', 'uv']); assert.notDeepEqual(kind({ item: 'UV marker pen' }), ['treatment', 'uv']);
+  const p = one({ item: 'Water purifier pump', specs: 'NSF P231; cartridge 10,000 L', quantity: 1, location: 'Home' });
+  assert.equal(p.item.cap, 10000); assert.equal(p.label, 'Purifier (viruses too)'); assert.equal(p.fig, 'treats 10,000 L');
+  assert.ok(IN.targets().some(t => t.value === 'k:water:purifier') && IN.targets().some(t => t.value === 'k:water:uv'));
+});
+
 test('a plain note becomes a plan too', () => {
   const t = IN.readText('2 x head torch\nhand radio\nwater filter x2\ntarp (1)\nrice 10 kg').tables[0];
   const { entries } = IN.plan(t, CTX);

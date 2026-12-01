@@ -79,7 +79,10 @@ export function missing(item) {
       if (num(item.kcal) === null) m.push('kcal');
       else if (!item.source) m.push('nutrition source');
       break;
-    case 'water': if (cap === null) m.push(item.type === 'treatment' ? 'litres it treats' : 'litres'); break;
+    case 'water':
+      if (cap === null) m.push(item.type === 'treatment' ? 'litres it treats' : 'litres');
+      if (item.type === 'treatment' && !W.treatKind(item)) m.push('what it is');      // a filter, tablets, a purifier, a UV pen: each covers different germs
+      break;
     case 'fuel': if (cap === null && !isGear(item)) m.push('burn time'); break;
     case 'power': if (cap === null && !isGear(item)) m.push('watt-hours'); break;
     case 'hygiene': if ((item.type === 'toiletpaper' || item.type === 'soap') && cap === null) m.push('how long it lasts'); break;
@@ -305,9 +308,11 @@ export function evaluate(scn, items, s, today, labelOf) {
   if (wp.needed) {
     const wl = (key, label, days, perDay, extra) => Object.assign({ key, label, have: Number.isFinite(days) ? days * perDay : Infinity, unit: 'L', perDay, days }, extra || {});
     // In the bags, what is short is the rest of the first day's water (short) and a way to treat water for the days after (treatShort).
-    const cr = wp.carry, bag = cr ? { short: Math.max(0, cr.day - cr.have), treatShort: wp.drinkDays >= target ? 0 : Math.max(0, cr.treatNeed - cr.treat) } : null;
+    // treatGap says why what is in the bag does not count: a filter alone, tablets alone, a piece that has not said what it is.
+    const cr = wp.carry, bag = cr ? { short: Math.max(0, cr.day - cr.have), treatShort: wp.drinkDays >= target ? 0 : Math.max(0, cr.treatNeed - cr.treat), treatGap: wp.safe.gap } : null;
     const lines = [wl('water', 'Drinking water', wp.drinkDays, wp.D, bag)];
     if (wp.washCounted) lines.push(wl('wash', 'Washing water', wp.washDays, wp.W, { soft: true }));
+    if (wp.flushCounted) lines.push(wl('flush', 'Toilet flushing', wp.flushDays, wp.T, { soft: true }));
     needs.push(need('water', 'Water', lines, target, { logged: w.length > 0 || wp.drinkDays > 0, info: wp }));
   }
   const boilMin = wp.needed ? wp.boiledL * minPerL : 0;          // flame spent making water safe, within the scenario
@@ -432,7 +437,7 @@ export function gaps(scenarios, items, s, today, labelOf) {
         g.scenarios.push(scn.name);
         if (away) for (const loc of Array.isArray(scn.locations) ? scn.locations : []) if (!g.locations.includes(loc)) g.locations.push(loc);
         if (short > g.short) { g.short = short; g.worst = scn.name; g.perDay = l.perDay; }
-        if (l.treatShort > (g.treatShort || 0)) g.treatShort = l.treatShort;
+        if (l.treatShort > (g.treatShort || 0)) { g.treatShort = l.treatShort; g.treatGap = l.treatGap || ''; }
         if (l.days < g.soonest) { g.soonest = l.days; g.soonestIn = scn.name; g.soonestTarget = n.target; }
         out.set(key, g);
       }
@@ -459,10 +464,12 @@ export function totals(items) {
       t.kcal += q * (num(it.kcal) || 0);
       t.protein += q * (num(it.protein) || 0);
       if (num(it.kcal) !== null && !['LABEL', 'ONLINE', 'GENERIC'].includes(it.source)) t.estimates++;
-    } else if (it.area === 'water') t[it.type === 'washing' ? 'wash' : it.type === 'treatment' ? 'treat' : 'water'] += q * cap;
+    } else if (it.area === 'water') { if (it.type !== 'treatment') t[it.type === 'washing' ? 'wash' : 'water'] += q * cap; }
     else if (it.area === 'fuel') t.fuel += q * cap;
     else if (it.area === 'power') t.power += q * cap;
   }
+  // Treatment is counted by what it can make safe, not by the litres on each label: a filter alone makes none (water.js).
+  t.treat = W.safeOf(items.filter(it => it.area === 'water')).litres;
   return t;
 }
 

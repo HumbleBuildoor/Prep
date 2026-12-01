@@ -30,7 +30,7 @@ export const FAILS = {
   water: 'the stored water runs out', food: 'that food runs out', charge: 'the stored charge runs out', batt: 'its batteries run flat',
   wax: 'they burn down', sun: 'there is no sun', car: 'the car has no fuel or the roads are shut', feet: 'someone cannot walk it',
   service: 'the service stops running', source: 'the source is out of reach', place: 'you cannot get there', filter: 'the filter clogs',
-  tabs: 'the tablets run out', gen: 'its fuel runs out', own: 'that way fails',
+  tabs: 'the tablets run out', purifier: 'its cartridge clogs', uv: 'its batteries run flat', gen: 'its fuel runs out', own: 'that way fails',
 };
 export const failsText = deps => (deps || []).map(d => FAILS[d]).filter(Boolean).join(', or ');
 
@@ -86,10 +86,16 @@ function treat(c) {
   const a = c.answers, said = list(a.treat), bottled = a.boilOk === 'no';
   // Boiling: on the hob and on a stove, unless the household has said it drinks bottled water only.
   const boils = [...hobs(a, true), stove(c, true)].map(w => (bottled ? { id: w.id, label: w.label, have: false, deps: w.deps, note: 'you said bottled water only', suggest: false } : w));
-  const fil = c.has('water', 'treatment', 'filter') || said.includes('filter'), tab = c.has('water', 'treatment', 'tablets') || said.includes('tablets') || !!c.treatOther;
+  // A filter misses viruses and tablets miss a tough parasite, so the two are one way together and neither is a way alone (water.js).
+  // A purifier tested for all three, and a UV pen, are each a way of their own. A UV pen is counted when owned, and never asked for.
+  const fil = c.has('water', 'treatment', 'filter') || said.includes('filter'), tab = c.has('water', 'treatment', 'tablets') || said.includes('tablets');
+  const pur = c.has('water', 'treatment', 'purifier') || said.includes('purifier'), uv = c.has('water', 'treatment', 'uv');
   return [...boils,
-    { id: 'filter', label: 'A water filter', have: fil, deps: ['filter'], go: 'gear:water', tip: 'a water filter' },
-    { id: 'tablets', label: 'Tablets or drops', have: tab, deps: ['tabs'], go: 'gear:water', tip: 'water tablets' }];
+    { id: 'pair', label: 'A filter, then tablets', have: fil && tab, deps: ['filter', 'tabs'], go: 'gear:water',
+      note: fil && !tab ? 'a filter alone misses viruses' : tab && !fil ? 'tablets alone miss a tough parasite' : '',
+      tip: fil && !tab ? 'water tablets, to use after your filter' : tab && !fil ? 'a water filter, to use before your tablets' : 'a water filter and tablets, used one after the other' },
+    { id: 'purifier', label: 'A purifier', have: pur, deps: ['purifier'], go: 'gear:water', tip: 'a purifier tested for bacteria, viruses and parasites' },
+    ...(uv ? [{ id: 'uv', label: 'A UV pen', have: true, deps: ['uv'], note: 'clear water only', suggest: false }] : [])];
 }
 
 function drink(c, treatWays) {
@@ -166,7 +172,6 @@ function leave(c) {
  * Reads the fallbacks. c: {
  *   answers, other      the questionnaire's answers, and those given in the household's own words
  *   has(area, type, kind)   whether such a piece is at hand
- *   treatOther          a filter or tablets logged without saying which
  *   dayL, dayKcal, dayWh    a day of drinking water, food and phone power for this household, at the Bare minimum
  *   waterL, readyKcal, storedWh, fuelMin, lights   what is at hand: drinking water, food that needs no cooking, stored power, flame, lights
  *   stove, stoveOwned   a stove that can be carried is usable (owned, with somewhere ventilated to stand it); is owned

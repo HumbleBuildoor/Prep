@@ -12,14 +12,14 @@ test('every question belongs to the household, the plan or one kind of place', (
   assert.deepEqual(ids('bag'), ['bagWhere', 'bagCarried', 'bagChecked', 'bagClothes']);
   assert.deepEqual(ids('away'), ['distance', 'reach', 'stocked', 'landWater']);
   assert.deepEqual(ids('plan'), ['hasCar', 'bagEach', 'elsewhere', 'rally', 'outContact', 'trigger', 'practised', 'whoDoes']);
-  assert.equal(ids('stay').length, 29); assert.equal(ids('house').length, 19);
+  assert.equal(ids('stay').length, 31); assert.equal(ids('house').length, 19);
   assert.equal(S.scopeOf('nope'), '');
   // a question that depends on another is asked of the same place as the one it depends on
   for (const q of all.filter(x => x.when)) assert.equal(S.scopeOf(q.id), 'stay');
 });
 
 test('a place is asked what fits what it is, in the questionnaire\'s own order', () => {
-  assert.deepEqual(S.sectionsFor(S.KIND_SCOPES.home).map(s => [s.id, s.qs.length]), [['home', 15], ['water', 8], ['toilet', 2], ['area', 4]]);
+  assert.deepEqual(S.sectionsFor(S.KIND_SCOPES.home).map(s => [s.id, s.qs.length]), [['home', 15], ['water', 8], ['toilet', 4], ['area', 4]]);
   assert.deepEqual(S.sectionsFor(S.KIND_SCOPES.safehouse).map(s => s.id), ['home', 'water', 'toilet', 'places', 'area']);
   assert.deepEqual(S.sectionsFor(S.KIND_SCOPES.vehicle).map(s => [s.id, s.qs.map(q => q.id)]), [['vehicle', ['fuelType', 'tank', 'terrain', 'parked', 'carKit', 'spareFuel']]]);
   assert.deepEqual(S.sectionsFor(['plan']).map(s => [s.id, s.qs.length]), [['vehicle', 1], ['bags', 1], ['places', 1], ['plan', 5]]);
@@ -85,7 +85,7 @@ test('a get-home bag is asked what a bag is asked, and never takes on what was s
 test('progress is counted over the questions of a scope, and follow-up questions only once they apply', () => {
   assert.deepEqual(S.progressIn(['vehicle'], {}, {}), { done: 0, total: 6 });
   assert.deepEqual(S.progressIn(['vehicle'], { tank: 'half', carKit: ['tools'], homeType: 'landed' }, { parked: 'On the street' }), { done: 3, total: 6 });
-  assert.equal(S.progressIn(['stay'], {}, {}).total, 24);                                  // five of the 29 are follow-ups
+  assert.equal(S.progressIn(['stay'], {}, {}).total, 24);                                  // seven of the 31 are follow-ups
   assert.equal(S.progressIn(['stay'], { tapInCut: 'while', cooking: ['mains'], stove: 'yes', fridgeDays: 'some' }, {}).total, 28);
   assert.deepEqual(S.progressIn(['plan'], { rally: 'yes', hasCar: 'no', tank: 'low' }, {}), { done: 2, total: 8 });
   const whole = S.progress({ rally: 'yes' }, {});
