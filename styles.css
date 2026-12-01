@@ -792,9 +792,26 @@ details.fig > summary { display: flex; align-items: center; gap: 12px; padding: 
 .st-dot { position: absolute; top: 12px; right: 12px; width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--warn); } .st-tile.known .st-dot { background: var(--ok); border-color: var(--ok); }
 .st-ivs { display: flex; flex-direction: column; gap: 6px; }
 /* The loadout: a figure with a pane for each slot. Dashed while empty, amber when part full, green when full. */
-.lo-step { display: grid; grid-template-columns: 1fr; gap: 6px; } .lo-step .segs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; } .lo-step .segs i { height: 6px; }
-.lo-step-t { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; } .lo-step-t b { font-weight: 600; font-size: 19px; } .lo-step-t .mono { color: var(--muted); font-size: 10.5px; }
-.lo-names { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; color: var(--muted); font-size: 8.500px; letter-spacing: .04em; } .lo-names .now { color: var(--accent); }
+/* The grade of a loadout: the set held on a crest, how far the next set is, and the eight essentials, lit when they reach it. */
+.lo-grade { display: grid; gap: 8px; width: 100%; max-width: 440px; margin: 0 auto; }
+.lo-g1 { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.lo-crest { display: flex; align-items: center; gap: 9px; min-width: 0; color: var(--c); } .lo-grade.t0 .lo-crest { color: var(--muted); }
+.lo-crest .cr { flex: none; width: 34px; height: 38px; }
+.cr-s { fill: color-mix(in srgb, currentColor 12%, var(--surface)); stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; } .lo-grade.t0 .cr-s { fill: none; stroke-dasharray: 3 3; }
+.cr-v { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.lo-crest .mono { display: block; color: inherit; opacity: .85; font-size: 9.5px; }
+.lo-crest b { display: block; font: 700 25px/1 var(--display); letter-spacing: .03em; text-transform: uppercase; white-space: nowrap; }
+.lo-pct { display: flex; align-items: center; gap: 7px; color: var(--g); text-align: left; }
+.lo-pct b { font: 700 30px/1 var(--display); letter-spacing: .01em; }
+.lo-pct .mono { color: var(--g); font-size: 10px; line-height: 1.35; } .lo-pct .mono i { display: block; font-style: normal; color: var(--muted); }
+.lo-core-h { color: var(--muted); font-size: 9.5px; }
+.lo-core { display: grid; grid-template-columns: repeat(8, 1fr); gap: 5px; }
+.lo-core-i { position: relative; display: grid; place-items: center; height: 38px; min-width: 0; padding: 0; border: 1px solid var(--line); border-radius: 0; background: var(--surface); color: #5e5f4e; }
+.lo-core-i .gl { width: 22px; height: 22px; }
+.lo-core-i.hit { color: var(--ink); border-color: var(--g); background: color-mix(in srgb, var(--g) 16%, var(--surface)); }
+.lo-core-i:not(.hit)::after { content: ""; position: absolute; right: 3px; top: 3px; border: 3.5px solid transparent; border-top: 0; border-bottom: 5px solid var(--accent); }
+.lo-core-i.sel { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.lo-core-i:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* The loadout: a real figure on a stage, a tile for each slot in the colour of its tier. The operator's section, and the sheets
    opened from it, are a matte field card: bone on near-black. */
 :root { --t1: #a09f8b; --t2: #7dc58d; --t3: #6cb4ee; --t4: #b79cf7; --t5: #ffd45e; }
@@ -802,9 +819,11 @@ details.fig > summary { display: flex; align-items: center; gap: 12px; padding: 
 .opage, .dlg.slt, .dlg.eqd, .dlg.eqc { --bg: #0b0c09; --surface: #14150f; --ink: #e9e5d4; --muted: #9c9b85; --line: #2e3024; color: var(--ink); }
 .dlg.slt, .dlg.eqd, .dlg.eqc { background: var(--surface); border-radius: 15px; }
 .lo-fig { position: relative; width: 100%; max-width: 440px; margin: 0 auto; border: 1px solid var(--line); background: radial-gradient(95% 55% at 50% 24%, #1c1d15 0%, #0f100b 72%); }
-.lo-fig::before { content: ""; display: block; padding-top: 112.85%; }      /* 404 to 358: the stage keeps its shape at any width */
+.lo-fig::before { content: ""; display: block; padding-top: 121.79%; }      /* 436 to 358: the stage keeps its shape at any width */
 .lo-svg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; }
 .lo-floor { fill: url(#lo-hatch); } #lo-hatch rect { fill: #34362a; }
+.lo-ring { fill: none; stroke: var(--c); stroke-width: 3.4; } .lo-ring.t0 { stroke: #3a3c2e; stroke-width: 2; }
+.lo-count { font: 600 10px var(--mono); letter-spacing: .16em; fill: #77765f; } .lo-count tspan, .lo-count.full { fill: #c9c5ab; }
 .fg-dim { fill: #000; opacity: .5; } .fg-out { fill: none; stroke: #c9c5ab; stroke-width: .9; stroke-linejoin: round; }
 .fg-zone { fill: var(--c); fill-opacity: .14; stroke: var(--c); stroke-width: 1.2; stroke-linejoin: round; }
 .fg-zone.s-empty { fill: none; stroke: var(--muted); stroke-dasharray: 2.6 2.6; }
@@ -853,7 +872,6 @@ details.fig > summary { display: flex; align-items: center; gap: 12px; padding: 
 .eq.s-on[class*=" t"] { border-color: var(--c); } .eq.s-on[class*=" t"] .eq-pic { border-color: var(--c); color: var(--c); } .eq.s-on[class*=" t"] .eq-k { color: var(--c); }
 .eqc-stats span.on[class*=" t"] { border-color: var(--c); color: var(--c); }
 .eqc-grade select { width: 100%; }
-.lo-next { margin: 0; }
 /* The line in the ladder: essentials below it, Mastery above. */
 /* The pillars: the centre of the bar is a ringed button that opens the map of what a household prepares. */
 nav .nav-pil { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 58px; padding: 0; border: 0; border-top: 3px solid transparent; border-radius: 0; background: none; color: var(--accent); font: 600 13px var(--display); letter-spacing: .04em; text-transform: uppercase; }
