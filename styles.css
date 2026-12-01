@@ -656,6 +656,32 @@ body.tac .lvl-n { gap: 12px; align-items: center; } body.tac .lvl-n b { font-siz
 .chip > b { font: 600 12px var(--mono); opacity: .75; }
 .sect.gcap { display: flex; align-items: center; gap: 8px; } .sect.gcap svg { flex: none; width: 18px; height: 18px; color: var(--accent); } .sect.gcap span { margin-left: auto; font: 500 12px var(--mono); color: var(--muted); }
 
+/* ---------- 1.59: import a list ---------- */
+/* Pick a file or paste, then one screen to check: the tally first, each row one line, its editor behind a tap. */
+.in-pick { justify-content: center; gap: 8px; min-height: 56px; font-size: 17px; } .in-pick svg { width: 20px; height: 20px; }
+.in-or { text-align: center; }
+.in-sum { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+.in-sum > div { display: grid; justify-items: center; gap: 4px; padding: 10px 4px 8px; border: 1px solid var(--line); border-radius: var(--r); background: var(--bg); }
+.in-sum b { font: 700 30px/1 var(--display); } .in-sum .ask b { color: var(--warn); } .in-sum .mono { font-size: 9.5px; letter-spacing: .1em; text-align: center; }
+.in-opts { border: 1px solid var(--line); border-radius: var(--r); } .in-opts[open] { padding-bottom: 12px; }
+.in-opts summary { display: flex; align-items: baseline; gap: 10px; padding: 11px 12px; cursor: pointer; list-style: none; } .in-opts summary::-webkit-details-marker { display: none; }
+.in-opts summary small { font-size: 13px; color: var(--muted); } .in-opts > label { margin: 0 12px 10px; } .in-opts > label:last-child { margin-bottom: 0; }
+h3.in-g { margin: 6px 0 -4px; font-size: 16px; } .sect.gcap.in-g span { margin-left: 0; } h3.in-g .btn { margin-left: auto; min-height: 34px; font-size: 13px; }
+.in-row { align-items: center; border-left-color: var(--accent); } .in-row.off { border-left-color: var(--line); } .in-row.off .row-main, .in-row.off .in-n { opacity: .55; }
+.in-tick { display: grid; place-items: center; width: 46px; align-self: stretch; flex: none; } .in-tick input { width: 22px; height: 22px; min-height: 0; margin: 0; }
+.in-row .row-main { padding-left: 0; } .in-row .row-main:disabled { padding-left: 12px; }
+.in-n { padding: 0 12px 0 4px; font-size: 13px; letter-spacing: 0; color: var(--ink); flex: none; }
+.in-why { color: var(--warn); }
+.in-edit { list-style: none; display: grid; gap: 10px; padding: 12px; margin-top: -8px; border: 1px solid var(--line); border-top: 0; border-radius: 0 0 var(--r) var(--r); background: var(--bg); }
+.in-notes { max-height: 5.8em; overflow: auto; }
+.in-go { position: sticky; bottom: -16px; margin: 0 -16px -16px; padding: 12px 16px; background: var(--surface); border-top: 1px solid var(--line); } .in-go .btn { flex: 1; min-height: 52px; font-size: 17px; }
+/* Confirm: one card for each thing, showing only what the list was not sure of. */
+.cf { list-style: none; display: grid; gap: 10px; padding: 12px; border: 1px solid var(--line); border-left: 4px solid var(--warn); border-radius: var(--r); background: var(--surface); } .cf.off { border-left-color: var(--line); }
+.cf.off .chiprow, .cf.off .cf-q, .cf.off .row-text { opacity: .45; }
+.cf-h { display: flex; align-items: center; gap: 10px; } .cf-h .row-text { flex: 1; }
+.cf-q { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.cf .chiprow { flex-wrap: wrap; overflow: visible; }
+
 /* ---------- 1.30: a level for every place, and Gear as a tab ---------- */
 /* The tiles under the mission: one for each thing, wrapping, then the way to add a place. */
 .thing.add { border-style: dashed; color: var(--muted); justify-content: center; } .thing.add .th-ico { color: var(--accent); } .thing.add .th-name { color: var(--muted); }

@@ -20,6 +20,7 @@ An offline-first web app that takes a household from level 0 to level 100 of pre
 - **Supplies** in four areas: water, food, power and cooking fuel, pets. Stoves and torches are listed as gear.
 - **Scenarios** (water cut, power cut, flood, leaving with the bags, shops closed, everything off). Each one counts only what is usable under its conditions and shows the need that runs out first.
 - **Gear**, on a page of its own, reached from the pillars. What the household owns and uses again, by what it lets them do, each piece with its brand, model and place. Logged by tapping pictures in a sweep of ten steps.
+- **Import a list.** A household that already keeps a list does not type it again: an Excel workbook, a CSV or JSON file, or a note pasted in. It is read on the phone and nothing is sent anywhere. One screen shows what the app made of every row before anything is saved. Order, serial and tracking numbers are left out; a piece already logged is filled in, not doubled; and what the list was unsure of, a count or a place, is saved and marked to confirm.
 - **To do.** Every open mission in order, each with the level it belongs to, then gaps, open questions and dates.
 - **Live mode** for an event that is happening now: what to do first, how long each need lasts, and the day's water.
 - **Two looks.** Prep season is the full display. SHTF is black and still, to spare the battery.
@@ -61,6 +62,7 @@ npm test                         # unit tests for the calculations (Node 22)
 |---|---|
 | `js/calc.js`, `js/water.js` | Dates, status, the scenario engine and the water plan. Pure functions, unit-tested. |
 | `js/gear.js` | The gear catalogue: ten things gear lets a household do, the tiles of each, and how a piece is sorted. |
+| `js/intake.js` | Import a list: reads a file or a paste, sorts each row by the words for the thing, leaves private numbers out, and plans what to add. Pure functions, unit-tested. |
 | `js/levels.js`, `js/journey.js`, `js/situation.js` | The level ladder with its mission briefings, the first-run screens and each level's chapter, and the longer questionnaire. |
 | `js/ways.js` | Fallbacks: the six jobs, the ways of doing each, and the count of ways that fail differently. Pure functions, unit-tested. |
 | `js/proof.js` | Proof: the drills, the classes and their dates. Pure functions, unit-tested. |

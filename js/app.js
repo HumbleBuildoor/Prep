@@ -24,8 +24,9 @@ import * as PROOF from './proof.js';
 import * as LO from './loadout.js';
 import * as FIG from './figure.js';
 import { GLYPH } from './glyphs.js';
+import * as IN from './intake.js';
 
-const APP_VERSION = '1.58.0';
+const APP_VERSION = '1.59.0';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -482,6 +483,7 @@ function rowHTML(it) {
   const flags = [
     miss.length ? '<span class="pill p-draft">Needs details</span>' : '',
     isLow(it) ? `<span class="pill p-expired">${q === 0 ? 'Out' : 'Low'}</span>` : '',
+    askOf(it).length ? '<span class="pill p-estimate">To confirm</span>' : '',
     it.area === 'food' && C.num(it.kcal) !== null && !['LABEL', 'ONLINE', 'GENERIC'].includes(it.source) ? '<span class="pill p-estimate">Estimate</span>' : '',
   ].join('');
   // A piece of gear known exactly is called by its brand and model, with what kind of thing it is underneath.
@@ -836,7 +838,7 @@ function viewGear() {
       return `<button class="capsq${n ? ' on' : ''}" data-act="gearstep" data-v="${c.id}" aria-label="${esc(c.label)}: ${plural(n, 'piece')}. Open this step of the gear sweep.">${svg(GEAR.CAP_ICON[c.id])}<span>${esc(c.label)}</span><b>${n}</b></button>`; }).join('')}</div>
     ${locs.length > 1 ? `<span class="locbar" aria-hidden="true">${locs.map((l, i) => `<i class="lb${i % 4}${loc && loc !== l ? ' dim' : ''}" style="flex:${b.byLoc[l]}"></i>`).join('')}</span>` : ''}
     ${b.all ? `<div class="chiprow" role="group" aria-label="Where it is kept"><button class="chip" data-act="gloc" data-v="" aria-pressed="${!loc}">All<b>${b.all}</b></button>${locs.map(l => `<button class="chip" data-act="gloc" data-v="${esc(l)}" aria-pressed="${loc === l}">${esc(l)}<b>${b.byLoc[l]}</b></button>`).join('')}</div>` : ''}
-    <div class="actions start"><button class="btn primary small" data-act="chapter" data-v="45">${b.all ? 'Gear sweep' : 'Start the gear sweep'}</button></div>
+    <div class="actions start"><button class="btn primary small" data-act="chapter" data-v="45">${b.all ? 'Gear sweep' : 'Start the gear sweep'}</button><button class="btn small" data-act="intake">Import a list</button></div>
     ${b.groups.map(g => `<h2 class="sect gcap">${svg(GEAR.CAP_ICON[g.cap] || GEAR.CAP_ICON.other)}${esc(g.label)}<span>${g.items.length}</span></h2><ul class="rows">${g.items.map(rowHTML).join('')}</ul>`).join('')
       || `<p class="empty">${b.all ? 'No gear is kept here.' : 'No gear is logged yet. The sweep takes it one area at a time: tap what you own.'}</p>`}`;
 }
@@ -1404,6 +1406,8 @@ function todoModel() {
   const all = [
     ...waterRoutes(C.gaps(scns, items, s, t, typeLabel), items, s, sit.answers || {}).filter(x => !(x.kind === 'gap' && covered(x.g)) && !(x.kind === 'find' && x.f.bag && bagM.includes('water'))),
     ...SIT.findOuts(houseAnswers(), sit.other).filter(f => f.qid !== 'stove').map(f => ({ kind: 'find', key: f.key, f })),
+    // What came from a list that was not sure how many there are, or where they are kept.
+    ...(toConfirm().length ? [{ kind: 'find', key: 'find:imported', f: { text: `Confirm ${plural(toConfirm().length, 'imported item')}: how many, and where each is kept.`, section: 'Gear', act: 'confirm' } }] : []),
     // A filter or tablets named in the answers only count once they are logged with the litres they treat.
     ...([].concat((sit.answers || {}).treat || []).some(x => x === 'filter' || x === 'tablets') && !items.some(i => i.area === 'water' && i.type === 'treatment')
       ? [{ kind: 'find', key: 'find:logTreatment', f: { text: 'Log your water filter or tablets under Water, with the litres they treat, so they count.', section: 'Water', item: { area: 'water', type: 'treatment' } } }] : []),
@@ -1788,7 +1792,7 @@ function viewMore() {
       <label class="c"><input id="b-photos" type="checkbox"><span>Include photos (a much larger file)</span></label>
       <div class="actions start"><button class="btn primary" data-act="backup">Save a backup file</button>
         <label class="btn small" for="b-file">Import a backup</label><input class="vh" id="b-file" type="file" accept=".json,application/json">
-        <button class="btn small" data-act="csv">Food list for Excel</button></div>
+        <button class="btn small" data-act="csv">Food list for Excel</button><button class="btn small" data-act="intake">Import a list</button></div>
       <p class="note">Protected from automatic clean-up by the browser: ${persisted}.</p>`) +
 
     `<form id="set-form" class="stack">` +
@@ -2475,6 +2479,8 @@ function openItem(id, preset, startArea, opts) {
     if (C.isGear(item)) Object.assign(item, { cap: null, tested: v.tested === undefined || v.tested === null ? null : !!v.tested }, item.type === 'stove' ? { kind: v.kind || 'cassette' } : {});
     else if (item.area === 'kit') item.tested = v.tested === undefined || v.tested === null ? null : !!v.tested;
     if (item.confirmed && !(orig && orig.confirmed)) item.countedAt = tdy;
+    // An imported item whose count or place was to confirm: counting it here, or moving it, settles that part.
+    if (Array.isArray(item.ask)) { item.ask = item.ask.filter(a => (a === 'qty' ? !item.confirmed : a === 'place' ? !!orig && item.location === orig.location : false)); if (!item.ask.length) delete item.ask; }
     const ok = await guard(async () => {
       for (const pid of removed) await DB.del('photos', pid);
       for (const p of pending) await DB.put('photos', { id: uid(), itemId: item.id, blob: p.blob, at: now });
@@ -4973,7 +4979,7 @@ function openAdvisor(kind) {
     } else if (stage === 'intro') {
       dlg.innerHTML = `<div class="dlg">${head}
         <p class="note">${place ? 'Claude looks at everything you have and every location, and proposes what to move where. You choose which moves to apply.' : 'Claude reads your whole list and tells you what most needs attention.'}</p>
-        <label class="f">Tell Claude about your locations and situation (saved on this phone)<textarea id="a-note" rows="4" placeholder="For example: Tank 300 is the car, parked in a hot basement. The two Osprey bags stay by the door.">${esc(s.adviceNote || '')}</textarea></label>
+        <label class="f">Tell Claude about your locations and situation (saved on this phone)<textarea id="a-note" rows="4" placeholder="For example: the car is parked in a hot basement. The two grab bags stay by the door.">${esc(s.adviceNote || '')}</textarea></label>
         <div class="banner info"><span>Sends ${plural(items.length, 'item')} (names, amounts, dates, locations), your household figures, your situation answers and this note to Anthropic with your key. No photos.</span></div>
         ${SIT.progress((s.situation || {}).answers, (s.situation || {}).other).done ? '' : '<p class="note">Tip: answering the situation questions in Settings gives Claude far more to work with.</p>'}
         ${error ? `<div class="banner bad"><span>${esc(error)}</span></div>` : ''}
@@ -5049,6 +5055,236 @@ function openAdvisor(kind) {
   });
 }
 
+// ---------- import a list ----------
+/** What a list was not sure of, for an item that came from one: 'qty', 'place', or both. */
+const askOf = it => (Array.isArray(it.ask) ? it.ask.filter(a => a === 'qty' || a === 'place') : []);
+/** The imported items still waiting for their count or their place to be confirmed. */
+const toConfirm = () => live().filter(it => askOf(it).length);
+const FILE_ICON = '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>';
+
+/**
+ * Import a list the household already keeps: a spreadsheet, a file, a note pasted in. The app shows what it made of every row
+ * before anything is saved, leaves out what is not gear, and marks what the list was unsure of to confirm later (js/intake.js).
+ * file: one already picked, read straight away.
+ */
+function openIntake(file) {
+  const s = S.settings, picks = IN.targets();
+  let stage = 'pick', err = '', pasted = '', read = null, ti = 0, privacy = true, unsureTo = homeLoc(), entries = [], open = -1, edits = {}, busy = false, opts = false;
+  const places = () => s.locations.map(name => ({ name, kind: name === homeLoc() ? 'home' : kindOf(name) }));
+  const build = () => {
+    entries = IN.plan(read.tables[ti], { places: places(), home: homeLoc(), unsureTo, privacy, items: live() }).entries;
+    // What the person changed by hand outlives a change of the options above the list.
+    for (const e of entries) {
+      const x = edits[e.i];
+      if (!x || e.do === 'out') continue;
+      if (x.asNew && e.do === 'update') { e.do = 'add'; e.target = null; e.why = ''; }
+      if (x.value) IN.retarget(e, x.value);
+      if (x.loc !== undefined && s.locations.includes(x.loc)) { e.item.location = x.loc; e.ask = e.ask.filter(a => a !== 'place'); }
+      if (x.qty !== undefined) { e.item.qty = x.qty; e.ask = e.ask.filter(a => a !== 'qty'); }
+      if (x.on !== undefined) e.on = x.on;
+    }
+  };
+  const take = r => {
+    const at = IN.best(r.tables);
+    if (at < 0) { err = 'No list was found in that. Each thing needs a name.'; stage = 'pick'; return paint(); }
+    read = r; ti = at; edits = {}; open = -1; build(); stage = 'review'; paint();
+  };
+  const load = async f => {
+    err = '';
+    try {
+      const name = String(f.name || '').toLowerCase(), head = new Uint8Array(await f.slice(0, 4).arrayBuffer()), zipped = head[0] === 0x50 && head[1] === 0x4b;
+      if (/\.xls$/.test(name)) throw new Error('xls');
+      if (/^(image|audio|video)\//.test(f.type || '') || /\.(pdf|docx?|pptx?|numbers|pages|zip)$/.test(name)) throw new Error('kind');
+      const r = zipped ? await IN.readXlsx(await f.arrayBuffer()) : IN.readText(await f.text());
+      if (r.backup) { dlg.close(); importBackup(f); return; }
+      take(r);
+    } catch (e) {
+      err = e && e.message === 'xls' ? 'Old Excel files (.xls) cannot be read. Save it as .xlsx, or copy the rows and paste them here.' : 'That file could not be read. Copy the list and paste it here instead.';
+      stage = 'pick'; paint();
+    }
+  };
+  const whatOpts = cur => GEAR.CAP_IDS.concat('other').map(g => `<optgroup label="${esc(g === 'other' ? 'Other' : GEAR.capLabel(g))}">${picks.filter(p => p.group === g).map(p => opt(p.value, p.label, cur)).join('')}</optgroup>`).join('');
+  const titleOf = e => [e.item.brand, e.item.model].filter(Boolean).join(' ') || e.item.name || 'No name';
+  const editor = e => `<li class="in-edit">${e.do === 'update' ? `<p class="note">Its name and figures go onto the one you logged before, so it is not counted twice.</p><div class="actions start"><button class="btn small" data-x="asnew" data-i="${e.i}">Add as a new item instead</button></div>`
+    : `<label class="f">What it is<select data-e="what" data-i="${e.i}">${whatOpts(e.value)}</select></label>
+      <div class="grid2"><label class="f">Where it is kept<select data-e="where" data-i="${e.i}">${s.locations.map(l => opt(l, l, e.item.location)).join('')}</select></label>
+        <label class="f">How many<input data-e="qty" data-i="${e.i}" type="number" inputmode="decimal" min="0" step="1" value="${esc(e.item.qty)}"></label></div>
+      ${e.src.where ? `<p class="note">The list says: ${esc(e.src.where)}</p>` : ''}${e.item.notes ? `<p class="note in-notes">${esc(e.item.notes)}</p>` : ''}`}</li>`;
+  const rowOf = e => {
+    const out = e.do === 'out', title = titleOf(e), exact = !out && title !== e.item.name;
+    // What it is, in the app's words, unless the row's own name already says the same.
+    const kind = IN.words(e.label) === IN.words(e.item.name) || IN.words(e.label) === IN.words(title) ? '' : e.label;
+    const sub = out ? e.why : [exact ? e.item.name : '', kind, e.fig, e.do === 'update' ? '' : e.item.location].filter(Boolean).join(' · ');
+    const pills = (e.do === 'update' ? '<span class="pill p-ref">Fills in yours</span>' : '') + (e.ask.includes('qty') ? '<span class="pill p-estimate">How many?</span>' : '') + (e.ask.includes('place') ? '<span class="pill p-estimate">Where?</span>' : '');
+    return `<li class="row in-row${e.on && !out ? '' : ' off'}">${out ? '' : `<label class="in-tick"><input type="checkbox" data-i="${e.i}"${e.on ? ' checked' : ''} aria-label="Import ${esc(title)}"></label>`}
+      <button class="row-main" data-x="open" data-i="${e.i}"${out ? ' disabled' : ` aria-expanded="${open === e.i}"`}><span class="row-text"><span class="nm">${esc(title)}</span><span class="mt">${esc(sub)}</span>${!out && !e.on && e.why ? `<span class="mt in-why">${esc(e.why)}</span>` : ''}${e.on && pills ? `<span class="chips">${pills}</span>` : ''}</span></button>
+      ${out ? '' : `<span class="in-n mono">×${esc(n1(e.item.qty))}</span>`}</li>${open === e.i && !out ? editor(e) : ''}`;
+  };
+  const paint = () => {
+    const y = dlg.scrollTop;
+    if (stage === 'pick') {
+      dlg.innerHTML = `<div class="dlg intake"><div class="dlg-head"><h2>Import a list</h2><button class="btn small" data-x="close">Close</button></div>
+        <p class="note">A spreadsheet, a file or a note of what you own. You check it before anything is saved.</p>
+        ${err ? `<p class="err" role="alert">${esc(err)}</p>` : ''}
+        <label class="btn primary in-pick" for="in-file">${svg(FILE_ICON)}Choose a file</label>
+        <input class="vh" id="in-file" type="file" accept=".xlsx,.csv,.tsv,.txt,.json,text/csv,text/plain,text/tab-separated-values,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
+        <p class="in-or mono">or paste it</p>
+        <textarea id="in-text" rows="6" placeholder="One thing a line, or rows copied from a spreadsheet" aria-label="Paste a list here">${esc(pasted)}</textarea>
+        <div class="actions"><button class="btn primary" data-x="read">Read it</button></div></div>`;
+      return;
+    }
+    const t = IN.tally(entries), n = t.add + t.update, groups = IN.grouped(entries);
+    const fig = (v, label, cls) => `<div${cls ? ` class="${cls}"` : ''}><b>${v}</b><span class="mono">${label}</span></div>`;
+    dlg.innerHTML = `<div class="dlg intake"><div class="dlg-head"><h2>Check the list</h2><button class="btn small" data-x="back">Back</button></div>
+      <div class="in-sum" role="img" aria-label="${t.add} to add. ${t.update} filled in. ${t.out} left out. ${t.ask} to confirm after.">${fig(t.add, 'to add')}${t.update ? fig(t.update, 'filled in') : ''}${fig(t.out, 'left out')}${fig(t.ask, 'to confirm', t.ask ? 'ask' : '')}</div>
+      <details class="in-opts"${opts ? ' open' : ''}><summary data-x="opts"><span class="mono">Options</span><small>${privacy ? 'Order, serial and tracking numbers are left out' : 'Every number is kept as the list has it'}</small></summary>
+        ${read.tables.length > 1 ? `<label class="f">The list to read<select id="in-table">${read.tables.map((x, i) => opt(i, `${x.name} (${x.rows.length})`, ti)).join('')}</select></label>` : ''}
+        <label class="c"><input id="in-priv" type="checkbox"${privacy ? ' checked' : ''}><span>Leave out order, serial and tracking numbers</span></label>
+        ${s.locations.length > 1 ? `<label class="f">Where the list is not sure, keep it at<select id="in-unsure">${s.locations.map(l => opt(l, l, unsureTo)).join('')}</select></label>` : ''}</details>
+      ${groups.map(g => `<h3 class="sect gcap in-g">${svg(GEAR.CAP_ICON[g.id] || GEAR.CAP_ICON.other)}${esc(g.label)}<span>${g.entries.length}</span>${g.id === 'out' ? '' : `<button class="btn small" data-x="group" data-g="${g.id}">${g.entries.every(e => e.on) ? 'Untick' : 'Tick all'}</button>`}</h3>
+        <ul class="rows in-rows">${g.entries.map(rowOf).join('')}</ul>`).join('')}
+      <div class="actions in-go"><button class="btn primary" data-x="apply"${n && !busy ? '' : ' disabled'}>Import ${plural(n, 'item')}</button></div></div>`;
+    dlg.scrollTop = y;
+  };
+  const apply = async () => {
+    const todo = entries.filter(e => e.on && e.do !== 'out');
+    if (!todo.length || busy) return;
+    busy = true; paint();
+    let added = 0, filled = 0, asks = 0;
+    const ok = await guard(async () => {
+      const tdy = today();
+      for (const e of todo) {
+        const f = e.item, sure = !e.ask.includes('qty'), cur = e.do === 'update' ? S.items.find(x => x.id === e.target && !x.deleted) : null;
+        if (cur) {      // the piece logged before, without its name: it takes the name and the figures, and is never counted twice
+          const had = C.num(cur.qty) || 0, q = Math.max(had, sure ? C.num(f.qty) || 0 : 0), bare = C.num(cur.cap) === null && f.cap !== null && f.cap !== undefined;
+          await commit({ ...cur, brand: cur.brand || f.brand, model: cur.model || f.model, notes: cur.notes || f.notes, cap: bare ? f.cap : cur.cap, basis: bare ? f.basis || '' : cur.basis || '', qty: round3(q) }, 'IMPORT', q - had);
+          filled++; continue;
+        }
+        const it = blankItem({ ...f, qty: round3(C.num(f.qty) ?? 1), confirmed: sure });
+        if (!sure) delete it.countedAt;
+        if (C.isGear(it) || it.area === 'kit') it.tested = null;
+        if (C.num(it.checkEveryMonths)) it.lastChecked = tdy;
+        if (e.ask.length) { it.ask = e.ask.slice(); asks++; }
+        await commit(it, 'IMPORT', it.qty); added++;
+      }
+    });
+    busy = false;
+    if (!ok) return paint();
+    dlg.close(); refresh();
+    toast(`Imported ${plural(added + filled, 'item')}.`);
+    if (asks && await ask(`${plural(asks, 'item')} came with a count or a place the list was not sure of. Check them now? They also wait under To do.`, 'Check them', false)) openConfirm();
+    else if (location.hash !== '#gear') location.hash = '#gear';
+  };
+  openDlg(() => {
+    paint();
+    dlg.onclick = e => {
+      const b = e.target.closest('[data-x]');
+      if (!b) return;
+      const x = b.dataset.x, i = Number(b.dataset.i);
+      if (x === 'close') return dlg.close();
+      if (x === 'back') { stage = 'pick'; err = ''; return paint(); }
+      if (x === 'opts') { e.preventDefault(); opts = !opts; return paint(); }
+      if (x === 'read') {
+        pasted = $('#in-text', dlg).value;
+        if (!pasted.trim()) { err = 'Choose a file, or paste your list into the box.'; return paint(); }
+        err = '';
+        const r = IN.readText(pasted);
+        if (r.backup) { err = 'That is a backup of this app. Use Import a backup, under Settings.'; return paint(); }
+        return take(r);
+      }
+      if (x === 'open') { open = open === i ? -1 : i; return paint(); }
+      if (x === 'asnew') { (edits[i] || (edits[i] = {})).asNew = true; build(); open = i; return paint(); }
+      if (x === 'group') {
+        const mine = entries.filter(en => en.do !== 'out' && en.group === b.dataset.g), on = !mine.every(en => en.on);
+        for (const en of mine) { (edits[en.i] || (edits[en.i] = {})).on = on; en.on = on; }
+        return paint();
+      }
+      if (x === 'apply') return apply();
+    };
+    dlg.onchange = e => {
+      const t = e.target;
+      if (t.id === 'in-file') { const f = t.files && t.files[0]; t.value = ''; if (f) load(f); return; }
+      if (stage !== 'review') return;
+      if (t.id === 'in-priv') { privacy = t.checked; build(); return paint(); }
+      if (t.id === 'in-unsure') { unsureTo = t.value; build(); return paint(); }
+      if (t.id === 'in-table') { ti = Number(t.value) || 0; edits = {}; open = -1; build(); return paint(); }
+      const i = Number(t.dataset.i);
+      if (!entries.some(en => en.i === i)) return;
+      const ed = edits[i] || (edits[i] = {});
+      if (t.type === 'checkbox') ed.on = t.checked;
+      else if (t.dataset.e === 'what') ed.value = t.value;
+      else if (t.dataset.e === 'where') ed.loc = t.value;
+      else if (t.dataset.e === 'qty') { const n = C.num(t.value); if (n === null || n < 0) return; ed.qty = round3(n); }
+      const keep = open; build(); open = keep; paint();
+    };
+    if (file) load(file);
+  });
+}
+
+/**
+ * What came from a list with a count or a place it was not sure of: one screen to set what is wrong, then confirm the lot.
+ * Each thing shows only what was in doubt. Later leaves a thing waiting, in To do.
+ */
+function openConfirm() {
+  const list = toConfirm();
+  if (!list.length) { toast('Nothing is waiting to be confirmed.'); return; }
+  const locs = S.settings.locations, bags = bagLocs();
+  const st = new Map(list.map(it => [it.id, { loc: it.location, qty: C.num(it.qty) || 0, later: false, split: false }]));
+  let busy = false;
+  // A count that divides evenly over the grab bags may be one in each: two power banks, two bags.
+  const each = x => (bags.length > 1 && x.qty >= bags.length && x.qty % bags.length === 0 ? x.qty / bags.length : 0);
+  const paint = () => {
+    const y = dlg.scrollTop, n = list.filter(it => !st.get(it.id).later).length;
+    dlg.innerHTML = `<div class="dlg confirm"><div class="dlg-head"><h2>Confirm what came in</h2><button class="btn small" data-x="close">Close</button></div>
+      <p class="note">The list was not sure about these. Set what is wrong, then confirm.</p>
+      <ul class="rows">${list.map(it => { const x = st.get(it.id), a = askOf(it), per = each(x);
+        return `<li class="cf${x.later ? ' off' : ''}" data-id="${esc(it.id)}"><div class="cf-h"><span class="thumb sm a-${esc(it.area)}">${it.area === 'kit' || GEAR.isGear(it) ? gearIcon(it) : areaIcon(it.area)}</span>
+          <span class="row-text"><span class="nm">${esc(GEAR.isGear(it) ? GEAR.title(it) : it.name)}</span>${GEAR.isGear(it) && GEAR.identified(it) && it.name ? `<span class="mt">${esc(it.name)}</span>` : ''}</span>
+          <button class="chip" data-x="later" aria-pressed="${x.later}">Later</button></div>
+          ${a.includes('place') ? `<div class="chiprow" role="group" aria-label="Where it is kept">${locs.map(l => `<button class="chip" data-x="loc" data-v="${esc(l)}" aria-pressed="${!x.split && x.loc === l}">${esc(l)}</button>`).join('')}${per ? `<button class="chip" data-x="split" aria-pressed="${x.split}">${esc(n1(per))} in each bag</button>` : ''}</div>` : ''}
+          ${a.includes('qty') ? `<div class="cf-q"><span class="mono">How many</span><div class="jstepper"><button class="btn" type="button" data-x="less" aria-label="One fewer">−</button><b>${esc(n1(x.qty))}</b><button class="btn" type="button" data-x="more" aria-label="One more">+</button></div></div>` : ''}</li>`; }).join('')}</ul>
+      <div class="actions in-go"><button class="btn primary" data-x="confirm"${n && !busy ? '' : ' disabled'}>Confirm ${plural(n, 'item')}</button></div></div>`;
+    dlg.scrollTop = y;
+  };
+  openDlg(() => {
+    paint();
+    dlg.onclick = async e => {
+      const b = e.target.closest('[data-x]');
+      if (!b) return;
+      const x = b.dataset.x, row = b.closest('.cf'), v = row ? st.get(row.dataset.id) : null;
+      if (x === 'close') return dlg.close();
+      if (v && x === 'later') v.later = !v.later;
+      else if (v && x === 'loc') { v.loc = b.dataset.v; v.split = false; v.later = false; }
+      else if (v && x === 'split') { v.split = !v.split; v.later = false; }
+      else if (v && (x === 'less' || x === 'more')) { v.qty = Math.max(0, round3(v.qty + (x === 'more' ? 1 : -1))); v.later = false; if (!each(v)) v.split = false; }
+      else if (x === 'confirm' && !busy) {
+        busy = true; paint();
+        let done = 0;
+        const ok = await guard(async () => {
+          const tdy = today();
+          for (const it of list) {
+            const c = st.get(it.id), a = askOf(it), cur = S.items.find(o => o.id === it.id && !o.deleted);
+            if (c.later || !cur) continue;
+            const next = { ...cur }, had = C.num(cur.qty) || 0;
+            delete next.ask;
+            if (a.includes('qty')) { next.qty = round3(c.qty); next.confirmed = true; next.countedAt = tdy; }
+            const split = a.includes('place') && c.split && each({ qty: C.num(next.qty) || 0 });
+            if (a.includes('place')) next.location = split ? bags[0] : c.loc;
+            await commit(next, 'EDIT', (C.num(next.qty) || 0) - had);
+            if (split) await applyMoves(bags.slice(1).map(to => ({ id: next.id, qty: split, to })));
+            done++;
+          }
+        });
+        busy = false;
+        if (!ok) return paint();
+        dlg.close(); refresh(); toast(`Confirmed ${plural(done, 'item')}.`);
+        return;
+      } else return;
+      paint();
+    };
+  });
+}
+
 // ---------- backup ----------
 async function exportBackup(withPhotos) {
   const data = { app: 'prep', format: 1, exportedAt: nowISO(), deviceId: S.deviceId, settings: S.settings, scenarios: S.scenarios, items: S.items, events: S.events };
@@ -5067,7 +5303,11 @@ async function exportBackup(withPhotos) {
 async function importBackup(file) {
   let data;
   try { data = JSON.parse(await file.text()); } catch (e) { data = null; }
-  if (!data || data.app !== 'prep' || !Array.isArray(data.items)) { toast('That file is not a Prep backup.'); return; }
+  if (!data || data.app !== 'prep' || !Array.isArray(data.items)) {
+    if (data && typeof data === 'object' && await ask('That file is not a Prep backup. Read it as a list of things you own?', 'Read it', false)) openIntake(file);
+    else if (!data || typeof data !== 'object') toast('That file is not a Prep backup.');
+    return;
+  }
   const fresh = live().length === 0;
   const local = new Map(S.items.map(i => [i.id, i]));
   const incoming = data.items.filter(i => i && typeof i.id === 'string' && typeof i.area === 'string');
@@ -5135,6 +5375,7 @@ document.addEventListener('click', async e => {
         if (x.g.where === 'away' && x.g.locations.length && S.settings.locations.includes(x.g.locations[0])) S.lastLoc = x.g.locations[0];
         if (x.g.key === 'water:wash') openItem(null, { area: 'water', type: 'washing' }); else openItem(null, null, x.g.need);
       }
+      else if (x.f.act === 'confirm') openConfirm();
       else if (x.f.item) openItem(null, x.f.item);
       else { const qid = x.f.qid || (x.key.startsWith('flag:') ? x.key.split(':')[1] : ''), at = JN.stepOf(qid); if (HOLD_QS.includes(qid)) openHold(); else if (at) openJourney(at, { chapter: JN.chapterOf(qid) || undefined }); else openSituation(x.f.step); }
       break;
@@ -5153,6 +5394,7 @@ document.addEventListener('click', async e => {
     case 'ladder': openLevels(); break;
     case 'thing': openThing(b.dataset.v); break;
     case 'places': openPlaces(); break;
+    case 'intake': openIntake(); break;
     case 'ways': openWays(b.dataset.v || ''); break;
     case 'loadout': goAct('loadout:' + (b.dataset.v || '')); break;
     case 'pillars': if (pilBox.hidden) openPillars(); else closePillars(true); break;
