@@ -149,6 +149,9 @@ export function capOf(it) {
 }
 export const isGear = it => capOf(it) !== null;
 
+/** Whether a piece is something that holds water: a bottle or bladder, a jerry can, a bucket. Such a piece has holdsL, the litres one of them holds. */
+export const holdsWater = it => !!it && it.area === 'kit' && it.type === 'water' && ['jerry', 'bucket', 'bottle'].includes(it.kind);
+
 /** The tile an item was added from, if any. */
 export function tileOf(it) {
   const cap = capOf(it);

@@ -273,6 +273,8 @@ const SETS = {
   sealed: { group: 'water', label: 'Sealed drinking water', set: { area: 'water', type: 'drinking' } },
 };
 const GROUPS = CAPS.map(c => c.id).concat('other');
+// What holds water: its litres are asked for when the list does not give them.
+const HOLDS = ['k:water:jerry', 'k:water:bucket', 'k:water:bottle'];
 
 /** Everything a row can be, for the review's picker: [{ value, label, group }]. */
 export function targets() {
@@ -421,6 +423,10 @@ export function figures(value, text) {
   } else if (value === 'k:water:filter' || value === 'k:water:tablets') {
     const l = first(/(?:cartridges?|filters?|elements?|treats?|purif\w+|life|lifespan|lasts?|capacity|up to|good for|rated)\D{0,30}?(\d[\d,]{2,})\+?\s*(?:l|litres?|liters?)\b(?!\s*\/|\s*per\b|\s*a\b)/i);
     if (l !== null && l > 0) { out.cap = l; out.basis = 'Litres it treats, as given in your list. That is the maker’s figure.'; out.fig = `treats ${n0(l)} L`; }
+  } else if (HOLDS.includes(value)) {
+    // The litres one container holds. A range ("1 to 3 L") or a rate ("2 L/min") is not a size, so it is left to be asked.
+    const m = t.match(/(\d+(?:\.\d+)?)\s*(ml|l|litres?|liters?)\b(?!\s*\/|\s*per\b)/i), before = m ? t.slice(Math.max(0, m.index - 3), m.index) : '';
+    if (m && !/[-–]\s*$|\bto\s*$/.test(before)) { const l = /^ml$/i.test(m[2]) ? numOf(m[1]) / 1000 : numOf(m[1]); if (l > 0 && l <= 1000) { out.holdsL = l; out.fig = `${l} L each`; } }
   } else if (value === 's:sealed') {
     const l = first(/(\d+(?:\.\d+)?)\s*(?:l|litres?|liters?)\b/i), ml = first(/(\d+)\s*ml\b/i), cap = l !== null ? l : ml !== null ? ml / 1000 : null;
     if (cap !== null && cap > 0) { out.cap = cap; out.unitSize = Math.round(cap * 1000); out.unit = 'ml'; out.fig = `${cap} L`; }
@@ -497,7 +503,7 @@ const exactOf = it => words([it.brand, it.model].map(str).filter(Boolean).join('
 /**
  * The plan for a table: one entry for each row, with what it would do. Nothing is saved.
  * ctx: { places, home, unsureTo, privacy (leave private numbers out, on unless false), items (what is already logged), today }.
- * Returns { map, entries }. An entry: { i, on, do: 'add' | 'update' | 'out', why, value, group, label, fig, ask: ['qty', 'place'],
+ * Returns { map, entries }. An entry: { i, on, do: 'add' | 'update' | 'out', why, value, group, label, fig, ask: ['qty', 'place', 'litres'],
  * target (the id of the item an update fills in), text, item (the fields of the item) }.
  */
 export function plan(table, ctx) {
@@ -547,8 +553,10 @@ export function plan(table, ctx) {
 export function retarget(e, value) {
   const tg = target(value), f = figures(tg.value, e.text);
   e.value = tg.value; e.group = tg.group; e.label = tg.label; e.fig = f.fig || '';
-  for (const k of ['area', 'type', 'kind', 'cap', 'unitSize', 'unit', 'basis', 'checkEveryMonths']) delete e.item[k];
-  Object.assign(e.item, tg.set, { cap: f.cap === undefined ? null : f.cap, basis: f.basis || '' }, f.unitSize ? { unitSize: f.unitSize, unit: f.unit } : {}, f.checkEveryMonths ? { checkEveryMonths: f.checkEveryMonths } : {});
+  for (const k of ['area', 'type', 'kind', 'cap', 'unitSize', 'unit', 'basis', 'checkEveryMonths', 'holdsL']) delete e.item[k];
+  Object.assign(e.item, tg.set, { cap: f.cap === undefined ? null : f.cap, basis: f.basis || '' }, f.unitSize ? { unitSize: f.unitSize, unit: f.unit } : {}, f.checkEveryMonths ? { checkEveryMonths: f.checkEveryMonths } : {}, f.holdsL ? { holdsL: f.holdsL } : {});
+  e.ask = e.ask.filter(a => a !== 'litres');
+  if (HOLDS.includes(tg.value) && !f.holdsL) e.ask.push('litres');
   return e;
 }
 

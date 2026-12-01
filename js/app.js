@@ -26,7 +26,7 @@ import * as FIG from './figure.js';
 import { GLYPH } from './glyphs.js';
 import * as IN from './intake.js';
 
-const APP_VERSION = '1.59.0';
+const APP_VERSION = '1.60.0';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -487,7 +487,7 @@ function rowHTML(it) {
     it.area === 'food' && C.num(it.kcal) !== null && !['LABEL', 'ONLINE', 'GENERIC'].includes(it.source) ? '<span class="pill p-estimate">Estimate</span>' : '',
   ].join('');
   // A piece of gear known exactly is called by its brand and model, with what kind of thing it is underneath.
-  const meta = [exact && it.name ? esc(it.name) : '', di.text ? `<span class="d-${di.cls}">${esc(di.text)}</span>` : '', it.location ? esc(it.location) : '', isCarried(it) ? `carried by ${esc(opName(it.op))}` : ''].filter(Boolean).join(' · ');
+  const meta = [exact && it.name ? esc(it.name) : '', C.num(it.holdsL) > 0 ? `${esc(n1(it.holdsL))} L each` : '', di.text ? `<span class="d-${di.cls}">${esc(di.text)}</span>` : '', it.location ? esc(it.location) : '', isCarried(it) ? `carried by ${esc(opName(it.op))}` : ''].filter(Boolean).join(' · ');
   return `<li class="row s-${di.cls || 'plain'}"><button class="row-main" data-act="edit" data-id="${esc(it.id)}">${thumb}
     <span class="row-text"><span class="nm">${esc(gear ? GEAR.title(it) : it.name)}</span>${meta ? `<span class="mt">${meta}</span>` : ''}${flags ? `<span class="chips">${flags}</span>` : ''}</span></button>
     ${reusable(it) ? `<button class="qty" data-act="edit" data-id="${esc(it.id)}" aria-label="${esc(n1(q))} owned. Open it"><b>${esc(n1(q))}</b><small>owned</small></button>`
@@ -1407,7 +1407,7 @@ function todoModel() {
     ...waterRoutes(C.gaps(scns, items, s, t, typeLabel), items, s, sit.answers || {}).filter(x => !(x.kind === 'gap' && covered(x.g)) && !(x.kind === 'find' && x.f.bag && bagM.includes('water'))),
     ...SIT.findOuts(houseAnswers(), sit.other).filter(f => f.qid !== 'stove').map(f => ({ kind: 'find', key: f.key, f })),
     // What came from a list that was not sure how many there are, or where they are kept.
-    ...(toConfirm().length ? [{ kind: 'find', key: 'find:imported', f: { text: `Confirm ${plural(toConfirm().length, 'imported item')}: how many, and where each is kept.`, section: 'Gear', act: 'confirm' } }] : []),
+    ...(toConfirm().length ? [{ kind: 'find', key: 'find:imported', f: { text: `Confirm ${plural(toConfirm().length, 'imported item')}: how many, where each is kept, and what it holds.`, section: 'Gear', act: 'confirm' } }] : []),
     // A filter or tablets named in the answers only count once they are logged with the litres they treat.
     ...([].concat((sit.answers || {}).treat || []).some(x => x === 'filter' || x === 'tablets') && !items.some(i => i.area === 'water' && i.type === 'treatment')
       ? [{ kind: 'find', key: 'find:logTreatment', f: { text: 'Log your water filter or tablets under Water, with the litres they treat, so they count.', section: 'Water', item: { area: 'water', type: 'treatment' } } }] : []),
@@ -2286,6 +2286,7 @@ function openItem(id, preset, startArea, opts) {
       <div class="grid2"><label class="f">Or just the month<select id="i-bbm">${opt('', 'Month', '')}${MON.map((m, k) => opt(String(k + 1), m, '')).join('')}</select></label>
         <label class="f">and year<select id="i-bby">${opt('', 'Year', '')}${Array.from({ length: 12 }, (_, k) => new Date().getFullYear() - 1 + k).map(y => opt(String(y), String(y), '')).join('')}</select></label></div>
       ${orig && !orig.confirmed ? `<label class="c"><input id="i-conf" type="checkbox"${v.confirmed ? ' checked' : ''}><span>I have counted this quantity myself (it came from an import)</span></label>` : ''}
+      ${GEAR.holdsWater(v) ? `<label class="f">Litres each<input id="i-holds" type="number" inputmode="decimal" min="0" step="any" value="${esc(val(v.holdsL))}"><small>How much one of them holds.</small></label>` : ''}
       ${special}
       ${checksUp ? `<fieldset><legend>Checks</legend>${checks}</fieldset>` : ''}
       <details id="i-more"${open.more ? ' open' : ''}><summary>More: minimum to keep, barcode, notes${checksUp ? '' : ', checks'}</summary><div class="grid2 gap-top">
@@ -2348,7 +2349,7 @@ function openItem(id, preset, startArea, opts) {
     const take = (k, fid) => { const x = g(fid); if (x !== undefined) v[k] = x; };
     take('name', 'i-name'); take('brand', 'i-brand'); take('model', 'i-model'); take('location', 'i-loc'); take('qty', 'i-qty'); take('unitSize', 'i-size'); take('unit', 'i-unit');
     take('bestBefore', 'i-bb'); take('kcal', 'i-kcal'); take('protein', 'i-prot'); take('cap', 'i-cap'); take('perDay', 'i-perday');
-    take('checkEveryMonths', 'i-checkm'); take('lastChecked', 'i-lastc'); take('minQty', 'i-min'); take('barcode', 'i-bar'); take('notes', 'i-notes');
+    take('checkEveryMonths', 'i-checkm'); take('lastChecked', 'i-lastc'); take('minQty', 'i-min'); take('barcode', 'i-bar'); take('notes', 'i-notes'); take('holdsL', 'i-holds');
     const t = g('i-type');
     if (t !== undefined) { if (v.area === 'food') v.category = t; else if (t.includes(':')) [v.area, v.type] = t.split(':'); else v.type = t; }
     const conf = $('#i-conf', dlg); if (conf) v.confirmed = conf.checked;
@@ -2480,7 +2481,8 @@ function openItem(id, preset, startArea, opts) {
     else if (item.area === 'kit') item.tested = v.tested === undefined || v.tested === null ? null : !!v.tested;
     if (item.confirmed && !(orig && orig.confirmed)) item.countedAt = tdy;
     // An imported item whose count or place was to confirm: counting it here, or moving it, settles that part.
-    if (Array.isArray(item.ask)) { item.ask = item.ask.filter(a => (a === 'qty' ? !item.confirmed : a === 'place' ? !!orig && item.location === orig.location : false)); if (!item.ask.length) delete item.ask; }
+    if (GEAR.holdsWater(item)) { const l = C.num(v.holdsL); if (l !== null && l > 0) item.holdsL = round3(l); else delete item.holdsL; } else delete item.holdsL;
+    if (Array.isArray(item.ask)) { item.ask = item.ask.filter(a => (a === 'qty' ? !item.confirmed : a === 'place' ? !!orig && item.location === orig.location : a === 'litres' ? !(C.num(item.holdsL) > 0) : false)); if (!item.ask.length) delete item.ask; }
     const ok = await guard(async () => {
       for (const pid of removed) await DB.del('photos', pid);
       for (const p of pending) await DB.put('photos', { id: uid(), itemId: item.id, blob: p.blob, at: now });
@@ -5056,8 +5058,8 @@ function openAdvisor(kind) {
 }
 
 // ---------- import a list ----------
-/** What a list was not sure of, for an item that came from one: 'qty', 'place', or both. */
-const askOf = it => (Array.isArray(it.ask) ? it.ask.filter(a => a === 'qty' || a === 'place') : []);
+/** What a list did not say for sure, for an item that came from one: 'qty', 'place', and 'litres' for something that holds water. */
+const askOf = it => (Array.isArray(it.ask) ? it.ask.filter(a => a === 'qty' || a === 'place' || a === 'litres') : []);
 /** The imported items still waiting for their count or their place to be confirmed. */
 const toConfirm = () => live().filter(it => askOf(it).length);
 const FILE_ICON = '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>';
@@ -5081,6 +5083,7 @@ function openIntake(file) {
       if (x.value) IN.retarget(e, x.value);
       if (x.loc !== undefined && s.locations.includes(x.loc)) { e.item.location = x.loc; e.ask = e.ask.filter(a => a !== 'place'); }
       if (x.qty !== undefined) { e.item.qty = x.qty; e.ask = e.ask.filter(a => a !== 'qty'); }
+      if (x.litres !== undefined && e.ask.includes('litres')) { e.item.holdsL = x.litres; e.fig = `${n1(x.litres)} L each`; e.ask = e.ask.filter(a => a !== 'litres'); }
       if (x.on !== undefined) e.on = x.on;
     }
   };
@@ -5109,13 +5112,14 @@ function openIntake(file) {
     : `<label class="f">What it is<select data-e="what" data-i="${e.i}">${whatOpts(e.value)}</select></label>
       <div class="grid2"><label class="f">Where it is kept<select data-e="where" data-i="${e.i}">${s.locations.map(l => opt(l, l, e.item.location)).join('')}</select></label>
         <label class="f">How many<input data-e="qty" data-i="${e.i}" type="number" inputmode="decimal" min="0" step="1" value="${esc(e.item.qty)}"></label></div>
+      ${GEAR.holdsWater(e.item) ? `<label class="f">Litres each<input data-e="litres" data-i="${e.i}" type="number" inputmode="decimal" min="0" step="any" value="${esc(val(e.item.holdsL))}"></label>` : ''}
       ${e.src.where ? `<p class="note">The list says: ${esc(e.src.where)}</p>` : ''}${e.item.notes ? `<p class="note in-notes">${esc(e.item.notes)}</p>` : ''}`}</li>`;
   const rowOf = e => {
     const out = e.do === 'out', title = titleOf(e), exact = !out && title !== e.item.name;
     // What it is, in the app's words, unless the row's own name already says the same.
     const kind = IN.words(e.label) === IN.words(e.item.name) || IN.words(e.label) === IN.words(title) ? '' : e.label;
     const sub = out ? e.why : [exact ? e.item.name : '', kind, e.fig, e.do === 'update' ? '' : e.item.location].filter(Boolean).join(' · ');
-    const pills = (e.do === 'update' ? '<span class="pill p-ref">Fills in yours</span>' : '') + (e.ask.includes('qty') ? '<span class="pill p-estimate">How many?</span>' : '') + (e.ask.includes('place') ? '<span class="pill p-estimate">Where?</span>' : '');
+    const pills = (e.do === 'update' ? '<span class="pill p-ref">Fills in yours</span>' : '') + (e.ask.includes('qty') ? '<span class="pill p-estimate">How many?</span>' : '') + (e.ask.includes('place') ? '<span class="pill p-estimate">Where?</span>' : '') + (e.ask.includes('litres') ? '<span class="pill p-estimate">Litres?</span>' : '');
     return `<li class="row in-row${e.on && !out ? '' : ' off'}">${out ? '' : `<label class="in-tick"><input type="checkbox" data-i="${e.i}"${e.on ? ' checked' : ''} aria-label="Import ${esc(title)}"></label>`}
       <button class="row-main" data-x="open" data-i="${e.i}"${out ? ' disabled' : ` aria-expanded="${open === e.i}"`}><span class="row-text"><span class="nm">${esc(title)}</span><span class="mt">${esc(sub)}</span>${!out && !e.on && e.why ? `<span class="mt in-why">${esc(e.why)}</span>` : ''}${e.on && pills ? `<span class="chips">${pills}</span>` : ''}</span></button>
       ${out ? '' : `<span class="in-n mono">×${esc(n1(e.item.qty))}</span>`}</li>${open === e.i && !out ? editor(e) : ''}`;
@@ -5157,7 +5161,7 @@ function openIntake(file) {
         const f = e.item, sure = !e.ask.includes('qty'), cur = e.do === 'update' ? S.items.find(x => x.id === e.target && !x.deleted) : null;
         if (cur) {      // the piece logged before, without its name: it takes the name and the figures, and is never counted twice
           const had = C.num(cur.qty) || 0, q = Math.max(had, sure ? C.num(f.qty) || 0 : 0), bare = C.num(cur.cap) === null && f.cap !== null && f.cap !== undefined;
-          await commit({ ...cur, brand: cur.brand || f.brand, model: cur.model || f.model, notes: cur.notes || f.notes, cap: bare ? f.cap : cur.cap, basis: bare ? f.basis || '' : cur.basis || '', qty: round3(q) }, 'IMPORT', q - had);
+          await commit({ ...cur, ...(C.num(cur.holdsL) === null && f.holdsL ? { holdsL: f.holdsL } : {}), brand: cur.brand || f.brand, model: cur.model || f.model, notes: cur.notes || f.notes, cap: bare ? f.cap : cur.cap, basis: bare ? f.basis || '' : cur.basis || '', qty: round3(q) }, 'IMPORT', q - had);
           filled++; continue;
         }
         const it = blankItem({ ...f, qty: round3(C.num(f.qty) ?? 1), confirmed: sure });
@@ -5215,6 +5219,7 @@ function openIntake(file) {
       else if (t.dataset.e === 'what') ed.value = t.value;
       else if (t.dataset.e === 'where') ed.loc = t.value;
       else if (t.dataset.e === 'qty') { const n = C.num(t.value); if (n === null || n < 0) return; ed.qty = round3(n); }
+      else if (t.dataset.e === 'litres') { const n = C.num(t.value); if (n === null || n <= 0) return; ed.litres = round3(n); }
       const keep = open; build(); open = keep; paint();
     };
     if (file) load(file);
@@ -5229,7 +5234,7 @@ function openConfirm() {
   const list = toConfirm();
   if (!list.length) { toast('Nothing is waiting to be confirmed.'); return; }
   const locs = S.settings.locations, bags = bagLocs();
-  const st = new Map(list.map(it => [it.id, { loc: it.location, qty: C.num(it.qty) || 0, later: false, split: false }]));
+  const st = new Map(list.map(it => [it.id, { loc: it.location, qty: C.num(it.qty) || 0, litres: C.num(it.holdsL), later: false, split: false }]));
   let busy = false;
   // A count that divides evenly over the grab bags may be one in each: two power banks, two bags.
   const each = x => (bags.length > 1 && x.qty >= bags.length && x.qty % bags.length === 0 ? x.qty / bags.length : 0);
@@ -5242,7 +5247,8 @@ function openConfirm() {
           <span class="row-text"><span class="nm">${esc(GEAR.isGear(it) ? GEAR.title(it) : it.name)}</span>${GEAR.isGear(it) && GEAR.identified(it) && it.name ? `<span class="mt">${esc(it.name)}</span>` : ''}</span>
           <button class="chip" data-x="later" aria-pressed="${x.later}">Later</button></div>
           ${a.includes('place') ? `<div class="chiprow" role="group" aria-label="Where it is kept">${locs.map(l => `<button class="chip" data-x="loc" data-v="${esc(l)}" aria-pressed="${!x.split && x.loc === l}">${esc(l)}</button>`).join('')}${per ? `<button class="chip" data-x="split" aria-pressed="${x.split}">${esc(n1(per))} in each bag</button>` : ''}</div>` : ''}
-          ${a.includes('qty') ? `<div class="cf-q"><span class="mono">How many</span><div class="jstepper"><button class="btn" type="button" data-x="less" aria-label="One fewer">−</button><b>${esc(n1(x.qty))}</b><button class="btn" type="button" data-x="more" aria-label="One more">+</button></div></div>` : ''}</li>`; }).join('')}</ul>
+          ${a.includes('qty') ? `<div class="cf-q"><span class="mono">How many</span><div class="jstepper"><button class="btn" type="button" data-x="less" aria-label="One fewer">−</button><b>${esc(n1(x.qty))}</b><button class="btn" type="button" data-x="more" aria-label="One more">+</button></div></div>` : ''}
+          ${a.includes('litres') ? `<label class="cf-q"><span class="mono">Litres each</span><input class="cf-l" type="number" inputmode="decimal" min="0" step="any" value="${esc(val(x.litres))}" placeholder="?" aria-label="Litres one of them holds"></label>` : ''}</li>`; }).join('')}</ul>
       <div class="actions in-go"><button class="btn primary" data-x="confirm"${n && !busy ? '' : ' disabled'}>Confirm ${plural(n, 'item')}</button></div></div>`;
     dlg.scrollTop = y;
   };
@@ -5259,29 +5265,32 @@ function openConfirm() {
       else if (v && (x === 'less' || x === 'more')) { v.qty = Math.max(0, round3(v.qty + (x === 'more' ? 1 : -1))); v.later = false; if (!each(v)) v.split = false; }
       else if (x === 'confirm' && !busy) {
         busy = true; paint();
-        let done = 0;
+        let done = 0, left = 0;
         const ok = await guard(async () => {
           const tdy = today();
           for (const it of list) {
             const c = st.get(it.id), a = askOf(it), cur = S.items.find(o => o.id === it.id && !o.deleted);
             if (c.later || !cur) continue;
             const next = { ...cur }, had = C.num(cur.qty) || 0;
-            delete next.ask;
+            // Litres left empty stay asked for: nothing is guessed.
+            if (a.includes('litres') && c.litres !== null && c.litres > 0) next.holdsL = round3(c.litres);
+            if (a.includes('litres') && !(C.num(next.holdsL) > 0)) next.ask = ['litres']; else delete next.ask;
             if (a.includes('qty')) { next.qty = round3(c.qty); next.confirmed = true; next.countedAt = tdy; }
             const split = a.includes('place') && c.split && each({ qty: C.num(next.qty) || 0 });
             if (a.includes('place')) next.location = split ? bags[0] : c.loc;
             await commit(next, 'EDIT', (C.num(next.qty) || 0) - had);
             if (split) await applyMoves(bags.slice(1).map(to => ({ id: next.id, qty: split, to })));
-            done++;
+            if (next.ask) left++; else done++;
           }
         });
         busy = false;
         if (!ok) return paint();
-        dlg.close(); refresh(); toast(`Confirmed ${plural(done, 'item')}.`);
+        dlg.close(); refresh(); toast(`Confirmed ${plural(done, 'item')}.${left ? ` ${left} still ${left === 1 ? 'needs' : 'need'} the litres.` : ''}`);
         return;
       } else return;
       paint();
     };
+    dlg.oninput = e => { const row = e.target.closest('.cf'), v = row && e.target.classList.contains('cf-l') ? st.get(row.dataset.id) : null; if (v) { v.litres = C.num(e.target.value); v.later = false; } };
   });
 }
 

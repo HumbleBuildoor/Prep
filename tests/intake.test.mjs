@@ -293,6 +293,19 @@ test('changing what a row is reads its figures again', () => {
   assert.deepEqual([e.item.area, e.item.type, e.item.kind, e.item.cap, e.fig], ['kit', 'tools', 'tape', null, '']);
 });
 
+test('something that holds water says its litres, or is asked for them', () => {
+  assert.deepEqual(IN.figures('k:water:bottle', 'Hydration bladder 3 L'), { holdsL: 3, fig: '3 L each' });
+  assert.equal(IN.figures('k:water:bottle', 'Bottle, 750 ml').holdsL, 0.75);
+  assert.equal(IN.figures('k:water:jerry', 'Jerry can 20 litres').holdsL, 20);
+  assert.deepEqual(IN.figures('k:water:bottle', 'Soft bottles, likely 1–3 L'), {});      // a range is not a size
+  assert.deepEqual(IN.figures('k:water:bottle', 'Fills at 2 L/min'), {});
+  const known = one({ item: 'Jerry can 20 L', quantity: 2, location: 'Home' }), asked = one({ item: 'Hydration bladder', quantity: 2, location: 'Bag 1' });
+  assert.equal(known.item.holdsL, 20); assert.deepEqual(known.ask, []); assert.equal(known.fig, '20 L each');
+  assert.equal(asked.item.holdsL, undefined); assert.deepEqual(asked.ask, ['litres']);
+  IN.retarget(asked, 'k:tools:tape'); assert.deepEqual(asked.ask, []);
+  IN.retarget(asked, 'k:water:bucket'); assert.deepEqual(asked.ask, ['litres']);
+});
+
 test('a plain note becomes a plan too', () => {
   const t = IN.readText('2 x head torch\nhand radio\nwater filter x2\ntarp (1)\nrice 10 kg').tables[0];
   const { entries } = IN.plan(t, CTX);

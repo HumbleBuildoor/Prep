@@ -680,7 +680,7 @@ h3.in-g { margin: 6px 0 -4px; font-size: 16px; } .sect.gcap.in-g span { margin-l
 .cf.off .chiprow, .cf.off .cf-q, .cf.off .row-text { opacity: .45; }
 .cf-h { display: flex; align-items: center; gap: 10px; } .cf-h .row-text { flex: 1; }
 .cf-q { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.cf .chiprow { flex-wrap: wrap; overflow: visible; }
+.cf .chiprow { flex-wrap: wrap; overflow: visible; } .cf-l { width: 110px; text-align: center; font-size: 18px; }
 
 /* ---------- 1.30: a level for every place, and Gear as a tab ---------- */
 /* The tiles under the mission: one for each thing, wrapping, then the way to add a place. */
