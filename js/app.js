@@ -26,7 +26,7 @@ import * as FIG from './figure.js';
 import { GLYPH } from './glyphs.js';
 import * as IN from './intake.js';
 
-const APP_VERSION = '1.62.0';
+const APP_VERSION = '1.62.1';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -5159,7 +5159,7 @@ function openIntake(file) {
   const titleOf = e => [e.item.brand, e.item.model].filter(Boolean).join(' ') || e.item.name || 'No name';
   const editor = e => `<li class="in-edit">${e.do === 'update' ? `<p class="note">Its name and figures go onto the one you logged before, so it is not counted twice.</p><div class="actions start"><button class="btn small" data-x="asnew" data-i="${e.i}">Add as a new item instead</button></div>`
     : `<label class="f">What it is<select data-e="what" data-i="${e.i}">${whatOpts(e.value)}</select></label>
-      <div class="grid2"><label class="f">Where it is kept<select data-e="where" data-i="${e.i}">${s.locations.map(l => opt(l, l, e.op !== undefined ? '' : e.item.location)).join('')}${carryThing(e.item) ? carryOpts().map(([v, l]) => opt(v, l, e.op !== undefined ? 'op:' + e.op : '')).join('') : ''}</select></label>
+      <div class="grid2"><label class="f">Where it is kept<select data-e="where" data-i="${e.i}">${e.ask.includes('place') ? '<option value="" selected disabled>Choose where</option>' : ''}${s.locations.map(l => opt(l, l, e.op !== undefined || e.ask.includes('place') ? '' : e.item.location)).join('')}${carryThing(e.item) ? carryOpts().map(([v, l]) => opt(v, l, e.op !== undefined ? 'op:' + e.op : '')).join('') : ''}</select></label>
         <label class="f">How many<input data-e="qty" data-i="${e.i}" type="number" inputmode="decimal" min="0" step="1" value="${esc(e.item.qty)}"></label></div>
       ${GEAR.holdsWater(e.item) ? `<label class="f">Litres each<input data-e="litres" data-i="${e.i}" type="number" inputmode="decimal" min="0" step="any" value="${esc(val(e.item.holdsL))}"></label>` : ''}
       ${e.src.where ? `<p class="note">The list says: ${esc(e.src.where)}</p>` : ''}${e.item.notes ? `<p class="note in-notes">${esc(e.item.notes)}</p>` : ''}`}</li>`;
