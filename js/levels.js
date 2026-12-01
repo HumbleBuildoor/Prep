@@ -57,7 +57,7 @@ export function assess(checks) {
  * { id, kind, name, what }, kind being what the place is. What a place is decides what it is measured against.
  */
 export const THINGS = [
-  { id: 'you', kind: 'you', name: 'Operator', what: 'The people: what you know about your home, and what you have agreed between you.' },
+  { id: 'you', kind: 'you', name: 'Household', what: 'The people together: what you know about your home, and what you have agreed between you. Each adult’s own page is the Operator’s.' },
   { id: 'home', kind: 'home', name: 'Home', what: 'The place you stay: how long it can carry you with taps, power and shops off.' },
   { id: 'pets', kind: 'pets', name: 'Pets', what: 'Your animals: whether they can come with you, and what is packed for them.' },
 ];

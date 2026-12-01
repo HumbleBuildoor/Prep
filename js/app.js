@@ -23,7 +23,7 @@ import * as WAYS from './ways.js';
 import * as PROOF from './proof.js';
 import * as LO from './loadout.js';
 
-const APP_VERSION = '1.53.0';
+const APP_VERSION = '1.53.1';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
