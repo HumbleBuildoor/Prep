@@ -7,6 +7,9 @@
 // Cash, documents and personal medicine are held by a tick, and how they are carried is their tier. A tick on anything else was
 // made before pieces could be picked: it still counts, as Basic, and the page asks for the real piece.
 
+import { daysLeft, checkDue } from './calc.js';
+import { CHECK_DAYS, SOON_DAYS } from './todo.js';
+
 /** The things that are a tick and not a piece of gear: nothing to photograph, and nothing to know by brand. */
 export const TICKS = ['cash', 'papers', 'meds'];
 export const isTick = id => TICKS.includes(id);
@@ -291,4 +294,53 @@ export function squad(kits) {
   const G = all[0].goals.map((_, k) => { const who = all.reduce((w, x, i) => (x.goals[k].have < all[w].goals[k].have ? i : w), 0); return { ...all[who].goals[k], who }; });
   const least = all.reduce((w, x, i) => (x.grade.set < all[w].grade.set || (x.grade.set === all[w].grade.set && x.coverage.filled < all[w].coverage.filled) ? i : w), 0);
   return { goals: G, set: Math.min(...all.map(x => x.grade.set)), least };
+}
+
+// ---------- the field: the condition of what is carried, from the household's own dates ----------
+// A piece can have a best-before date, and a check or recharge every so many months. Nothing else is known about its condition,
+// and nothing is assumed: a piece with no date has nothing to keep up. The days that count as soon are To do's own.
+
+/** The conditions of a piece, worst first. A slot can also be 'empty', or 'waits' for a class or a licence. */
+export const CONDS = ['expired', 'due', 'soon', 'ready', 'none'];
+/** The ticked things that can carry a day they are good until. The app asks for the day, never for what the thing is. */
+export const DATED = ['meds'];
+/**
+ * How one carried piece stands on its own dates: { state, kind, date, d, share }.
+ *   state  expired: its best-before date has passed. due: a check or recharge is overdue. soon: a date falls within the days the
+ *          app calls due soon. ready: it has a date, and none is near. none: it has no date, so nothing to keep up.
+ *   kind   'expiry' or 'check': the date that asks for a look first. date: that day. d: the days left to it, below zero once passed.
+ *   share  how much of its time is left, from 0 to 1: of the check's interval, or of the time from the day the piece was logged
+ *          to its best-before date.
+ */
+export function upkeep(it, today) {
+  const none = { state: 'none', kind: '', date: '', d: null, share: 1 };
+  if (!it) return none;
+  const day = v => String(v || '').slice(0, 10), all = [];
+  const add = (kind, date, from, state) => { const d = daysLeft(date, today), span = from ? daysLeft(date, from) : 0; all.push({ state: state(d), kind, date, d, share: Math.max(0, Math.min(1, span > 0 ? d / span : d < 0 ? 0 : 1)) }); };
+  if (day(it.bestBefore)) add('expiry', day(it.bestBefore), day(it.createdAt), d => (d < 0 ? 'expired' : d < SOON_DAYS ? 'soon' : 'ready'));
+  const due = checkDue(it);
+  if (due) add('check', due, day(it.lastChecked) || day(it.createdAt), d => (d < 0 ? 'due' : d <= CHECK_DAYS ? 'soon' : 'ready'));
+  if (!all.length) return none;
+  return all.sort((a, b) => CONDS.indexOf(a.state) - CONDS.indexOf(b.state) || a.d - b.d)[0];
+}
+
+/**
+ * The field view of one adult's kit: { slots, look, ready, empty, waits, fix, next }.
+ *   slots   [{ id, state, wait, up, pieces }]: state is the worst condition among what the slot carries; 'empty' when it carries
+ *           nothing; 'waits' when what it carries waits for a class or a licence (wait says which). up: the upkeep that set it.
+ *   look    the slots that need a look: expired, due or soon.      ready   the slots carried and in order: ready, or nothing to keep up.
+ *   fix     the pieces that need a look, the worst first: [{ id, it, state, kind, date, d, share }], id being the thing.
+ *   next    the piece whose date comes up next among those in order, or null: for a page with nothing to fix.
+ * held: for each thing, the pieces carried: the lists the kit was read from.
+ */
+export function field(k, held, today) {
+  const H = held || {}, rank = x => CONDS.indexOf(x), order = (a, b) => rank(a.state) - rank(b.state) || (a.d ?? Infinity) - (b.d ?? Infinity);
+  const slots = ((k && k.slots) || []).filter(Boolean).map(sl => {
+    if (!sl.tier) return { id: sl.id, state: sl.blocked ? 'waits' : 'empty', wait: sl.blocked || '', up: null, pieces: [] };
+    const pieces = (Array.isArray(H[sl.id]) ? H[sl.id] : []).filter(Boolean).map(it => ({ id: sl.id, it, ...upkeep(it, today) })).sort(order), worst = pieces[0];
+    return { id: sl.id, state: worst ? worst.state : 'none', wait: '', up: worst && worst.state !== 'none' ? worst : null, pieces };
+  });
+  const n = st => slots.filter(x => x.state === st).length, all = slots.flatMap(x => x.pieces);
+  return { slots, look: n('expired') + n('due') + n('soon'), ready: n('ready') + n('none'), empty: n('empty'), waits: n('waits'),
+    fix: all.filter(p => rank(p.state) <= rank('soon')).sort(order), next: all.filter(p => p.state === 'ready').sort((a, b) => a.d - b.d)[0] || null };
 }

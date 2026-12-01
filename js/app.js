@@ -25,7 +25,7 @@ import * as LO from './loadout.js';
 import * as FIG from './figure.js';
 import { GLYPH } from './glyphs.js';
 
-const APP_VERSION = '1.57.0';
+const APP_VERSION = '1.58.0';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -71,7 +71,7 @@ function amount(v, unit) {
 const S = {
   items: [], events: [], settings: { ...DEFAULT_SETTINGS }, scenarios: DEFAULT_SCENARIOS.map(x => ({ ...x })), live: null,
   view: 'ready', f: { q: '', area: '', loc: '', st: '', sort: 'due', act: '' },
-  op: { i: null, thing: '', flash: '' },      // the Operator page: which adult is shown, the slot whose sheet is open, and the slot a piece has just gone into
+  op: { i: null, thing: '', flash: '', view: 'armoury' },      // the Operator page: which adult is shown, the slot whose sheet is open, the slot a piece has just gone into, and which view of the loadout is up: 'armoury' or 'field'
   sync: { code: '', since: 0, pushed: new Set(), status: '', error: '', lastAt: '', settingsAt: '', scenariosAt: '', liveAt: '', show: false },
   apiKey: '', deviceId: '', lastBackupAt: '', persisted: null, installEvt: null, swReg: null, updateReady: false, updateRequested: false, error: '',
 };
@@ -1413,7 +1413,7 @@ function todoModel() {
   ];
   const d = datesNow(items), on = all.filter(x => TD.isOn(off, x.key, t)), of = k => on.filter(x => x.kind === k);
   return { horizon: hz, gaps: of('gap').filter(x => x.g.where !== 'away'), bags: on.filter(x => (x.kind === 'gap' && x.g.where === 'away') || (x.kind === 'find' && x.f.bag)), finds: of('find').filter(x => !x.f.bag), flags: of('flag'), dates: d,
-    now: d.over.concat(d.checks).map(e => ({ kind: 'date', key: 'date:' + e.it.id + (e.check ? ':check' : ''), e })),
+    now: d.over.concat(d.checks).map(e => ({ kind: 'date', key: e.lo ? `date:lo:${e.lo.i}:${e.lo.thing}` : 'date:' + e.it.id + (e.check ? ':check' : ''), e })),
     off: all.filter(x => !TD.isOn(off, x.key, t)).map(x => ({ ...x, until: off[x.key] })) };
 }
 
@@ -1424,10 +1424,24 @@ function todoModel() {
 function datesNow(items) {
   const s = S.settings, t = today(), d = TD.dates(items, s, t), up = PROOF.upcoming(s.proof, t);
   for (const p of up) { const left = C.daysLeft(p.date, t); d[left < 30 ? 'd30' : left < s.eatFirstDays ? 'first' : left < s.soonDays ? 'soon' : 'later'].push({ d: left, kind: p.kind, date: p.date, check: false, proof: p }); }
-  if (up.length) for (const k of ['d30', 'first', 'soon', 'later']) d[k].sort((x, y) => x.d - y.d);
+  // The day an adult's medicine is good until is a date like any other: once past, it leads the list.
+  const n = adultsN(), days = tickDates(), ticks = tickLists();
+  let mine = 0;
+  for (let i = 0; i < n; i++) for (const [thing, x] of Object.entries(days[i])) {
+    if (!ticks[i].includes(thing)) continue;
+    const left = C.daysLeft(x.by, t); mine++;
+    d[left < 0 ? 'over' : left < TD.SOON_DAYS ? 'd30' : left < s.eatFirstDays ? 'first' : left < s.soonDays ? 'soon' : 'later'].push({ d: left, kind: 'Good until', date: x.by, check: false, lo: { i, thing, name: `${LO.ladder(thing).name}${n > 1 ? `, ${opName(i)}` : ''}` } });
+  }
+  if (up.length || mine) for (const k of ['over', 'd30', 'first', 'soon', 'later']) d[k].sort((x, y) => x.d - y.d);
   return d;
 }
 function dateRow(e) {
+  if (e.lo) {      // a thing of a loadout that has no item behind it: it opens its slot on the operator's page
+    const tone = e.d < 0 ? 'expired' : e.d < S.settings.eatFirstDays ? 'eatfirst' : e.d < S.settings.soonDays ? 'soon' : 'ok';
+    return `<li class="row s-${tone}"><button class="row-main" data-act="lo-date" data-v="${e.lo.i}:${esc(e.lo.thing)}">
+      <span class="daybox d-${tone}"><b>${e.d < 0 ? n0(-e.d) : e.d > 999 ? '999+' : n0(e.d)}</b><small>${e.d < 0 ? 'days over' : e.d === 1 ? 'day' : 'days'}</small></span>
+      <span class="row-text"><span class="nm">${esc(e.lo.name)}</span><span class="mt">${esc(e.kind)} ${esc(fdate(e.date))} · carried</span></span></button></li>`;
+  }
   if (e.proof) {
     const tone = e.d < 30 ? 'eatfirst' : e.d < S.settings.soonDays ? 'soon' : 'ok';
     return `<li class="row s-${tone}"><button class="row-main" data-act="proof" data-v="${esc(e.proof.go)}">
@@ -3138,12 +3152,17 @@ const opName = i => String((S.settings.opNames || [])[i] || '').trim() || `Opera
  * radio once a radio licence is: both are logged with the classes.
  */
 function loadoutNow() {
-  const s = S.settings, n = adultsN(), held = PROOF.read(s.proof, 0, today()).skills.filter(k => k.fresh), trained = held.some(k => k.kind === 'bleed'), licensed = held.some(k => k.kind === 'radio');
+  const s = S.settings, n = adultsN(), certs = PROOF.read(s.proof, 0, today()).skills.filter(k => k.fresh), trained = certs.some(k => k.kind === 'bleed'), licensed = certs.some(k => k.kind === 'radio');
   const gear = Array.from({ length: n }, () => ({}));      // for each adult: { thing: [the pieces carried for it] }
   for (const it of live()) if (isCarried(it)) (gear[it.op][it.lo] = gear[it.op][it.lo] || []).push(it);
-  const ticks = tickLists(), rungs = tickRungs();
-  const kits = gear.map((g, i) => { const mine = { ...g }; for (const t of LO.TICKS) if (ticks[i].includes(t)) mine[t] = [{ rung: rungs[i][t] || '' }]; return LO.kit(ticks[i], mine, { class: trained, licence: licensed }); });
-  return { ...LO.squad(kits), kits, trained, licensed, gear };
+  const ticks = tickLists(), rungs = tickRungs(), dates = tickDates();
+  // What each adult holds, thing by thing: their pieces, and for cash, papers and medicine a stand-in that carries the tier chosen
+  // and, where one was given, the day the thing is good until with the day that was said.
+  const held = gear.map((g, i) => { const mine = { ...g };
+    for (const t of LO.TICKS) if (ticks[i].includes(t)) { const d = dates[i][t]; mine[t] = [{ tick: true, rung: rungs[i][t] || '', ...(d ? { bestBefore: d.by, createdAt: d.at } : {}) }]; }
+    return mine; });
+  const kits = held.map((m, i) => LO.kit(ticks[i], m, { class: trained, licence: licensed }));
+  return { ...LO.squad(kits), kits, held, trained, licensed, gear };
 }
 /** A thing of the loadout as it is called in a list: light, power, first-aid kit. */
 const loName = id => LO.ladder(id).name.toLowerCase();
@@ -3168,6 +3187,18 @@ function loFlags(thing, i, lo) {
     return o;
   });
 }
+/** Whether a piece is a power bank: it is recharged, where other pieces are checked. */
+const isBank = it => !!it && it.area === 'power' && it.type === 'powerbank';
+/** What a piece's own date says, in a few words: "Expired 9 days ago", "Recharge is due in 2 days". u: its upkeep, with the piece (it). */
+const upWords = u => { if (!u || !u.kind) return '';
+  const d = u.d, ago = plural(-d, 'day'), ahead = plural(d, 'day'), v = isBank(u.it) ? 'Recharge' : 'Check';
+  return u.kind === 'expiry' ? (d < 0 ? `Expired ${ago} ago` : d === 0 ? 'Expires today' : `Expires in ${ahead}`) : d < 0 ? `${v} was due ${ago} ago` : d === 0 ? `${v} is due today` : `${v} is due in ${ahead}`; };
+/** The one thing to do about a piece that needs a look. */
+const upAct = u => (u.it.tick ? 'New date' : u.kind === 'check' ? (isBank(u.it) ? 'Charged today' : 'Checked today') : 'Replace');
+/** A condition in a few words, for a tile with no date to speak of. */
+const COND_SAY = { expired: 'past its date', due: 'a check is overdue', soon: 'due soon', ready: 'in order', none: 'carried, nothing to keep up', empty: 'empty', waits: 'waits' };
+/** How many of a condition bar's five marks are lit: none once the date has passed, and at least one before it. */
+const condN = u => (u.d < 0 ? 0 : Math.max(1, Math.ceil(u.share * 5)));
 /** What a change to a loadout earned, for the toast: a set made whole, or the last slot filled. Empty when neither. */
 const loEarned = (was, now) => (now.grade.set > was.grade.set ? ` ${LO.setName(now.grade.set)} complete.` : '') + (now.coverage.filled >= now.coverage.of && was.coverage.filled < was.coverage.of ? ' Fully slotted.' : '');
 const adultsN = () => Math.max(1, Math.round(C.num(S.settings.adults) || 1));
@@ -3876,6 +3907,11 @@ function closePillars(back) {
 // ---------- pieces of a loadout ----------
 /** An adult's own ticks, as a list for every adult: one who leaned on the household's older answer gets a list of their own. */
 const tickLists = () => { const st = S.settings, legacy = [].concat(((st.situation || {}).answers || {}).edc || []); return Array.from({ length: adultsN() }, (_, k) => (Array.isArray((st.loadout || [])[k]) ? st.loadout[k] : legacy.slice())); };
+/**
+ * The day a ticked thing is good until, for each adult (settings.loDates): one { thing: { by, at } } for each adult, at being the
+ * day it was said. Only a thing in LO.DATED can have one, and only a real day counts.
+ */
+const tickDates = () => Array.from({ length: adultsN() }, (_, k) => Object.fromEntries(Object.entries(((S.settings.loDates || [])[k]) || {}).filter(([t, d]) => LO.DATED.includes(t) && d && /^\d{4}-\d{2}-\d{2}$/.test(d.by || ''))));
 /** The rung each adult chose for the things that are a tick (settings.loRungs): one { thing: rung } for each adult. */
 const tickRungs = () => Array.from({ length: adultsN() }, (_, k) => ({ ...(((S.settings.loRungs || [])[k]) || {}) }));
 /** Where a slot stands, in a few words. */
@@ -3931,9 +3967,11 @@ function openSlot(thing, i) {
         const inner = `<i></i><span class="rg-t"><span class="mono">${esc(LO.TIERS[r.tier])}${me ? ' · yours' : ''}${next ? '<em>Next</em>' : ''}${gate ? `<em class="rg-lock">Needs a ${r.needs}</em>` : ''}${tag ? `<em class="rg-flag">${tag}</em>` : ''}</span><b>${esc(r.name)}</b><small>${esc(r.test)}</small></span>`;
         return can && !r.none ? `<button class="rg t${r.tier}${me ? ' mine' : ''}${next ? ' next' : ''}" type="button" data-rung="${r.id}" aria-pressed="${me}" aria-label="${esc(LO.TIERS[r.tier])}: ${esc(r.name)}. ${esc(r.test)}.${me ? ' Yours.' : ''}${gate ? ` Counts once a ${r.needs} is logged.` : ''}${tag ? ` ${tag}: see the note below.` : ''}">${inner}</button>`
           : `<div class="rg ref t${r.tier}${me ? ' mine' : ''}${next ? ' next' : ''}">${inner}</div>`; };
-      const piece = it => { const r = LO.rungOf(thing, it.rung);
+      const piece = it => { const r = LO.rungOf(thing, it.rung), u = { ...LO.upkeep(it, today()), it };
         return `<button class="eq s-on t${r ? r.tier : LO.BASIC}" type="button" data-piece="${esc(it.id)}" aria-label="${esc(pieceTitle(it))}: ${r ? esc(LO.TIERS[r.tier]) : 'not graded yet'}. Open its card.">
-          <span class="eq-pic">${it.thumb ? `<img alt="" src="${esc(it.thumb)}">` : pieceIcon(it)}</span><span class="eq-t"><span class="mono eq-k">${r ? esc(LO.TIERS[r.tier]) : 'Not graded yet'}</span><b>${esc(pieceTitle(it))}</b><small>${esc(r ? r.name : 'It reads as Basic until you say which one it is')}</small></span><i aria-hidden="true">›</i></button>`; };
+          <span class="eq-pic">${it.thumb ? `<img alt="" src="${esc(it.thumb)}">` : pieceIcon(it)}</span><span class="eq-t"><span class="mono eq-k">${r ? esc(LO.TIERS[r.tier]) : 'Not graded yet'}</span><b>${esc(pieceTitle(it))}</b><small>${esc(r ? r.name : 'It reads as Basic until you say which one it is')}</small>${u.kind ? `<small class="eq-up k-${u.state}">${esc(upWords(u))}</small>` : ''}</span><i aria-hidden="true">›</i></button>`; };
+      const day = tick && ticked && LO.DATED.includes(thing) ? tickDates()[i][thing] || null : null, du = day ? { ...LO.upkeep({ bestBefore: day.by, createdAt: day.at }, today()), it: { tick: true } } : null;
+      const dated = tick && ticked && LO.DATED.includes(thing) ? `<label class="f slt-by">Good until<input id="slt-by" type="date" value="${esc(day ? day.by : '')}"><small>${du ? `<b class="eq-up k-${du.state}">${esc(upWords(du))}.</b> ` : ''}The earliest date on what you carry. The app never asks what it is.</small></label>` : '';
       const ask = tick ? 'Tap how you carry it' : claim ? 'Ticked before pieces could be picked. Tap the one you carry' : !pieces.length ? 'Tap the one you carry' : pieces.length > 1 ? 'Each piece is graded on its own card' : LO.rungOf(thing, pieces[0].rung) ? 'Tap another tier to change it' : 'Which one is it? Tap it';
       const top = dlg.scrollTop;
       dlg.innerHTML = `<div class="dlg slt t${sl.tier}"><div class="dlg-head"><span class="thg-h"><span class="th-ico">${glyph(thing)}</span><h2>${esc(L.name)}</h2></span><button class="btn small" type="button" data-x="close">Close</button></div>
@@ -3942,6 +3980,7 @@ function openSlot(thing, i) {
         ${pieces.length ? `<div class="eq-list" role="group" aria-label="What is carried here">${pieces.map(piece).join('')}</div>` : ''}
         <span class="mono slt-ask">${ask}</span>
         <div class="slt-rungs" role="group" aria-label="The ladder of ${esc(L.name.toLowerCase())}">${L.rungs.map(row).join('')}</div>
+        ${dated}
         ${notes.length ? `<div class="slt-flags" role="group" aria-label="Notes for this slot">${notes.map(f => `<p class="fl${f.warn ? ' warn' : ''}${f.done ? ' done' : ''}${f.id === 'blade' ? ' law' : ''}" data-flag="${f.id}"><span class="mono">${esc(f.name)}</span><span>${esc(f.text)}${f.mine ? `<b>${esc(f.mine)}</b>` : ''}${f.note ? `<i>${esc(f.note)}</i>` : ''}${f.src ? `<a href="${esc(f.src[1])}" target="_blank" rel="noopener noreferrer">${esc(f.src[0])}</a>` : ''}${f.act ? `<button class="link" type="button" data-x="proof">${f.act}</button>` : ''}</span></p>`).join('')}</div>` : ''}
         <p class="note slt-src">${L.src ? `Based on <a href="${esc(L.src[1])}" target="_blank" rel="noopener noreferrer">${esc(L.src[0])}</a>. The tiers are the app’s own reading.` : 'The tiers are the app’s own choice.'}</p>
         ${tick ? (ticked ? '<div class="dlg-foot"><button class="btn small" type="button" data-x="untick">Not carried</button></div>' : '')
@@ -3949,6 +3988,13 @@ function openSlot(thing, i) {
       dlg.scrollTop = top;
     };
     paint();
+    dlg.onchange = async e => {      // the day a ticked thing is good until: the operator's own date, and cleared when left blank
+      if (e.target.id !== 'slt-by' || busy) return;
+      const dd = tickDates(), v = e.target.value;
+      if (/^\d{4}-\d{2}-\d{2}$/.test(v)) dd[i][thing] = { by: v, at: today() }; else delete dd[i][thing];
+      S.settings.loDates = dd; busy = true; const ok = await guard(saveSettings); busy = false;
+      if (ok) { refresh(); paint(); toast(v ? `${L.name}: good until ${fdate(v)}.` : `${L.name}: no date.`); }
+    };
     dlg.onclick = async e => {
       const xx = (e.target.closest('[data-x]') || { dataset: {} }).dataset.x, rg = e.target.closest('[data-rung]'), pc = e.target.closest('[data-piece]');
       if (xx === 'close') return dlg.close();
@@ -3958,7 +4004,7 @@ function openSlot(thing, i) {
       if (xx === 'add') return openEquip(thing, i);
       const { pieces } = now();
       if (xx === 'untick') {
-        const all = tickLists(), rr = tickRungs(); all[i] = all[i].filter(z => z !== thing); delete rr[i][thing]; S.settings.loadout = all; S.settings.loRungs = rr;
+        const all = tickLists(), rr = tickRungs(), dd = tickDates(); all[i] = all[i].filter(z => z !== thing); delete rr[i][thing]; delete dd[i][thing]; S.settings.loadout = all; S.settings.loRungs = rr; S.settings.loDates = dd;
         busy = true; const ok = await guard(saveSettings); busy = false;
         if (ok) { refresh(); paint(); toast(tick ? `${L.name}: not carried.` : 'Tick removed.'); }
         return;
@@ -4034,13 +4080,14 @@ function openPiece(id) {
     const paint = () => {
       const it = live().find(z => z.id === id);
       if (!it || !isCarried(it)) return dlg.close();
-      const L = LO.ladder(it.lo), r = LO.rungOf(it.lo, it.rung), gear = GEAR.isGear(it), exact = gear && GEAR.identified(it), src = url || it.thumb;
+      const L = LO.ladder(it.lo), r = LO.rungOf(it.lo, it.rung), gear = GEAR.isGear(it), exact = gear && GEAR.identified(it), src = url || it.thumb, u = { ...LO.upkeep(it, today()), it };
       dlg.innerHTML = `<div class="dlg eqc"><div class="dlg-head"><span class="mono">${esc(loPlace(L))} · ${esc(L.name)}</span><button class="btn small" type="button" data-x="back">Back</button></div>
         <div class="eqc-pic">${src ? `<img alt="" src="${esc(src)}">` : pieceIcon(it)}</div>
         <h2 class="eqc-name">${esc(pieceTitle(it))}</h2>
         <p class="eqc-kind mono">${esc(exact || !gear ? it.name : 'No brand or model yet')}</p>
         <div class="eqc-stats" role="group" aria-label="What is known about it">${gear ? `<span class="${exact ? 'on' : ''}">${exact ? 'Known exactly' : 'Not known exactly'}</span><span class="${it.tested === true ? 'on' : ''}">${it.tested === true ? 'Tried' : 'Not tried yet'}</span>` : ''}<span class="${r ? `on t${r.tier}` : ''}">${r ? esc(LO.TIERS[r.tier]) : 'Not graded yet'}</span></div>
         <label class="f eqc-grade">Which one is it?<select id="eqc-rung"><option value="">Not graded yet: it reads as Basic</option>${L.rungs.filter(z => !z.none).map(z => `<option value="${z.id}"${r && r.id === z.id ? ' selected' : ''}>${esc(LO.TIERS[z.tier])}: ${esc(z.name)}</option>`).join('')}</select></label>
+        ${u.kind ? `<p class="eqc-up k-${u.state}"><span>${esc(upWords(u))}</span>${u.kind === 'check' ? `<button class="btn small" type="button" data-x="checked">${upAct(u)}</button>` : ''}</p>` : ''}
         <p class="note">Carried by ${esc(opName(it.op))}. It is kept with your gear at ${esc(it.location || 'home')}, and counts there too.</p>
         <div class="dlg-foot"><button class="btn small" type="button" data-x="off">Take off</button><button class="btn primary grow" type="button" data-x="edit" aria-label="${exact || !gear ? 'Details' : 'Add its brand, model and a photo'}">${exact || !gear ? 'Details' : 'Add details'}</button></div></div>`;
     };
@@ -4058,6 +4105,7 @@ function openPiece(id) {
       if (xx === 'back') return it && isCarried(it) ? openSlot(it.lo, it.op) : dlg.close();
       if (!it || busy) return;
       if (xx === 'edit') { dlg.close(); return openItem(id); }
+      if (xx === 'checked') { busy = true; const ok = await guard(() => commit({ ...it, lastChecked: today() }, 'CHECK', 0)); busy = false; if (ok) { refresh(); paint(); toast(`${pieceTitle(it)}: ${isBank(it) ? 'charged' : 'checked'} today.`); } return; }
       // Taken off, a piece keeps its grade only when the slot was its own: the rung of a ladder it does not belong to means nothing at home.
       if (xx === 'off') { const { lo, op } = it; busy = true; const ok = await guard(() => commit({ ...it, op: null, lo: null, rung: loFits(lo, it) ? it.rung || '' : '' }, 'EDIT', 0)); busy = false; if (ok) { refresh(); toast('Taken off. It stays with your gear.'); openSlot(lo, op); } }
     };
@@ -4077,14 +4125,22 @@ function viewOperator() {
   const s = S.settings, n = Math.max(1, Math.round(C.num(s.adults) || 1)), o = S.op, G = LO_STAGE;
   const i = o.i = Math.max(0, Math.min(n - 1, o.i ?? S.me ?? 0));
   const lo = loadoutNow(), kit = lo.kits[i], by = Object.fromEntries(kit.slots.map(x => [x.id, x])), gear = lo.gear[i] || {};
+  // The page has two views of the same loadout. Armoury: how good each piece is. Field: the condition of what is carried, from the
+  // household's own dates.
+  const fld = o.view === 'field', F = LO.field(kit, lo.held[i], today()), fby = Object.fromEntries(F.slots.map(x => [x.id, x]));
   const flash = o.flash; o.flash = '';
   // The figure is this operator's own build. What is worn lights its zone of the body in the colour of its tier, and the slot whose
   // sheet is open is marked on it.
-  const fig = FIG.figure({ build: FIG.buildOf(((s.people || [])[i] || {}).sex), id: 'op', sel: (LO.ladder(o.thing) || {}).zone || '', lit: Object.fromEntries(LO_WORN.filter(([id]) => by[id].tier > 0).map(([id]) => [LO.ladder(id).zone, 't' + by[id].tier])) });
-  // A slot is a tile: the photo of a piece it holds, or its glyph, with a mark for each rung of its ladder.
-  const tile = (id, place = '') => { const sl = by[id], L = LO.ladder(id), pic = (gear[id] || []).find(z => z.thumb), lock = !sl.tier && !!sl.blocked, ask = sl.tier >= LO.BASIC && !sl.graded && !LO.isTick(id), warn = loFlags(id, i, lo).some(f => f.warn);
-    return `<button class="lo-pane t${sl.tier}${lock ? ' s-lock' : ''}${ask ? ' s-ask' : ''}${warn ? ' s-warn' : ''}${flash === id ? ' flash' : ''}${o.thing === id ? ' sel' : ''}" type="button"${place ? ` style="${place}"` : ''} data-act="op-thing" data-v="${id}" aria-label="${esc(L.name)}: ${esc(loWords(sl))}${warn ? ', with a note to read' : ''}. Open it."><span class="lo-box">${pic ? `<img class="lo-thumb" alt="" src="${esc(pic.thumb)}">` : glyph(lock ? 'lock' : id)}<span class="lo-pips" aria-hidden="true">${Array.from({ length: L.max }, (_, k) => `<i class="${k < sl.tier ? 'on' : ''}"></i>`).join('')}</span></span><b>${esc(L.tag)}</b></button>`; };
-  const link = ([id, side, top]) => { const [ax, ay] = fig.at[LO.ladder(id).zone], x = side < 0 ? G.pad + G.box : G.w - G.pad - G.box, y = top + G.box / 2, px = (G.cx + ax * G.sc).toFixed(1), py = (G.fy + ay * G.sc).toFixed(1), c = `t${by[id].tier}${o.thing === id ? ' sel' : ''}`;
+  const fig = FIG.figure({ build: FIG.buildOf(((s.people || [])[i] || {}).sex), id: 'op', sel: (LO.ladder(o.thing) || {}).zone || '', lit: Object.fromEntries(LO_WORN.filter(([id]) => by[id].tier > 0).map(([id]) => [LO.ladder(id).zone, fld ? 'k-' + fby[id].state : 't' + by[id].tier])) });
+  // A slot is a tile: the photo of a piece it holds, or its glyph. In the armoury it has a mark for each rung of its ladder and takes
+  // the colour of its tier. In the field it has a bar of the time left to its next date and takes the colour of its condition.
+  const tile = (id, place = '') => { const sl = by[id], L = LO.ladder(id), pic = (gear[id] || []).find(z => z.thumb), lock = !sl.tier && !!sl.blocked, ask = sl.tier >= LO.BASIC && !sl.graded && !LO.isTick(id), warn = loFlags(id, i, lo).some(f => f.warn), fs = fby[id];
+    const cls = fld ? `k-${fs.state}${lock ? ' s-lock' : ''}` : `t${sl.tier}${lock ? ' s-lock' : ''}${ask ? ' s-ask' : ''}${warn ? ' s-warn' : ''}`;
+    const said = fld ? (fs.state === 'waits' ? `waits for a ${fs.wait}` : fs.up ? upWords(fs.up).replace(/^./, c => c.toLowerCase()) : COND_SAY[fs.state]) : `${loWords(sl)}${warn ? ', with a note to read' : ''}`;
+    const marks = fld ? (fs.up ? `<span class="lo-cond" aria-hidden="true">${Array.from({ length: 5 }, (_, k) => `<i class="${k < condN(fs.up) ? 'on' : ''}"></i>`).join('')}</span>` : fs.state === 'none' ? '<span class="lo-cond flat" aria-hidden="true"><i></i></span>' : '')
+      : `<span class="lo-pips" aria-hidden="true">${Array.from({ length: L.max }, (_, k) => `<i class="${k < sl.tier ? 'on' : ''}"></i>`).join('')}</span>`;
+    return `<button class="lo-pane ${cls}${flash === id ? ' flash' : ''}${o.thing === id ? ' sel' : ''}" type="button"${place ? ` style="${place}"` : ''} data-act="op-thing" data-v="${id}" aria-label="${esc(L.name)}: ${esc(said)}. Open it."><span class="lo-box">${pic ? `<img class="lo-thumb" alt="" src="${esc(pic.thumb)}">` : glyph(lock ? 'lock' : id)}${marks}</span><b>${esc(L.tag)}</b></button>`; };
+  const link = ([id, side, top]) => { const [ax, ay] = fig.at[LO.ladder(id).zone], x = side < 0 ? G.pad + G.box : G.w - G.pad - G.box, y = top + G.box / 2, px = (G.cx + ax * G.sc).toFixed(1), py = (G.fy + ay * G.sc).toFixed(1), c = `${fld && by[id].tier > 0 ? 'k-' + fby[id].state : fld ? 't0' : 't' + by[id].tier}${o.thing === id ? ' sel' : ''}`;
     return `<path class="lo-link ${c}" d="M${x} ${y}h${side < 0 ? 9 : -9}L${px} ${py}"/><rect class="lo-dot ${c}" x="${(px - 2.2).toFixed(1)}" y="${(py - 2.2).toFixed(1)}" width="4.4" height="4.4"/>`; };
   // The floor is a ring of lights, one for each slot that is filled, the best first: the dark gap at the back closes as slots fill.
   const cov = kit.coverage, RX = Math.round(fig.half * G.sc + 40), RY = 14, FY = G.fy + (FIG.SOLE + 1) * G.sc, lit = kit.slots.filter(x => x.tier >= LO.BASIC).sort((p, q) => q.tier - p.tier), arc = 360 / cov.of, a0 = -90 + (cov.of - lit.length) * arc / 2;
@@ -4098,6 +4154,17 @@ function viewOperator() {
         <span class="mono lo-core-h" aria-hidden="true">Essentials${g.set >= LO.BASIC ? ' covered' : ''} · ${g.goal ? `${g.have} of ${g.of}${g.goal > LO.BASIC ? ` at ${esc(LO.TIERS[g.goal])}` : ''}` : 'all maxed'}</span>
         <div class="lo-core" role="group" aria-label="The eight essentials">${LO.CORE.map(id => { const hit = !g.next.includes(id);
           return `<button class="lo-core-i${hit ? ' hit' : ''}${o.thing === id ? ' sel' : ''}" type="button" data-act="op-thing" data-v="${id}" aria-label="${esc(LO.ladder(id).name)}: ${!g.goal ? 'at the top of its ladder' : hit ? `at the ${esc(goalN)}` : `short of the ${esc(goalN)}`}. Open it.">${glyph(id)}</button>`; }).join('')}</div></section>`;
+  // The field's own head: how many slots need a look, how the rest stand, and a strip with a mark for each slot, the worst first.
+  const waitFor = [...new Set(F.slots.filter(x => x.state === 'waits').map(x => x.wait))], rest = [F.ready ? `${F.ready} ready` : '', F.empty ? `${F.empty} empty` : '', F.waits ? `${F.waits} ${F.waits === 1 ? 'waits' : 'wait'}${waitFor.length === 1 ? ` for a ${waitFor[0]}` : ''}` : ''].filter(Boolean).join(' · ');
+  const ORDER = ['expired', 'due', 'soon', 'ready', 'none', 'waits', 'empty'], strip = F.slots.slice().sort((p, q) => ORDER.indexOf(p.state) - ORDER.indexOf(q.state));
+  const head = `<section class="lo-field k-${F.fix.length ? F.fix[0].state : F.ready ? 'ready' : 'empty'}" aria-label="${F.look ? `${plural(F.look, 'slot')} ${F.look === 1 ? 'needs' : 'need'} a look` : F.ready ? 'What is carried is in order' : 'Nothing is carried yet'}. ${esc(rest)}.">
+        <div class="lo-f1">${F.look ? `<b class="lo-fn">${F.look}</b>` : F.ready ? `<span class="lo-fn ok" aria-hidden="true">${svg('<path d="m5 12.5 4.500 4.500L19 7.500"/>')}</span>` : ''}<div><b>${F.look ? (F.look === 1 ? 'Needs a look' : 'Need a look') : F.ready ? 'In order' : 'Nothing carried yet'}</b><span class="mono">${esc(rest)}</span></div></div>
+        <div class="lo-fstrip" aria-hidden="true">${strip.map(x => `<i class="k-${x.state}"></i>`).join('')}</div></section>`;
+  // What to fix first: the pieces whose own dates ask for a look, the worst first, each with the one thing to do about it.
+  const fixName = p => (p.it.tick ? LO.ladder(p.id).name : pieceTitle(p.it));
+  const fixes = `<section class="lo-fix" aria-label="Fix first"><div class="lo-fix-h"><h3>Fix first</h3><span class="mono">From your own dates</span></div>
+        ${F.fix.length ? `<ul>${F.fix.map(p => `<li class="fx k-${p.state}"><button class="fx-main" type="button" data-act="op-thing" data-v="${p.id}" aria-label="${esc(fixName(p))}: ${esc(upWords(p))}. Open its slot.">${glyph(p.id)}<span><b>${esc(fixName(p))}</b><small>${esc(upWords(p))}</small></span></button><button class="btn small fx-act" type="button" data-act="op-fix" data-v="${esc(p.it.tick ? 'tick:' + p.id : p.kind + ':' + p.it.id)}">${upAct(p)}</button></li>`).join('')}</ul>`
+          : `<p class="note">${F.next ? `Nothing to fix. Next: ${esc(fixName(F.next))}, ${esc(upWords(F.next).replace(/^./, c => c.toLowerCase()))}.` : 'Nothing carried has a date yet. Give a piece a check or a best-before date under its details, and it shows here.'}</p>`}</section>`;
   const tray = l => { const ids = LO.LADDERS.filter(x => x.layer === l.id).map(x => x.id), have = ids.filter(id => by[id].tier >= LO.BASIC).length;
     return `<div class="lo-tray" role="group" aria-label="${esc(l.name)}: ${have} of ${ids.length} filled"><span class="mono">${esc(l.name)} <b>${have}/${ids.length}</b></span><div class="lo-tray-row">${ids.map(id => tile(id)).join('')}</div></div>`; };
   // What is personal beside the loadout. The body's figures are the ones Fit to you uses. A class belongs to the operator whose name is
@@ -4111,15 +4178,17 @@ function viewOperator() {
       <div class="op-head"><span class="op-ava" aria-hidden="true">${svg(ICON.you)}</span>
         <div class="op-id"><span class="mono">Operator${n > 1 ? ` · ${i + 1} of ${n}` : ''}</span><h2>${esc(opName(i))}</h2></div>
         ${n > 1 ? `<button class="chip" type="button" data-act="op-me" aria-pressed="${S.me === i}" aria-label="${S.me === i ? 'This phone is this operator’s' : 'Say this phone is this operator’s'}">${S.me === i ? 'This is me' : 'This is me?'}</button>` : ''}</div>
-      ${meter}
+      <div class="lo-view"><span class="mono">Loadout</span><div class="lo-seg" role="group" aria-label="Which view of the loadout">${[['armoury', 'Armoury'], ['field', 'Field']].map(([v, nm]) => `<button type="button" data-act="op-view" data-v="${v}" aria-pressed="${fld === (v === 'field')}"${v === 'field' && F.look ? ` aria-label="Field: ${plural(F.look, 'slot')} ${F.look === 1 ? 'needs' : 'need'} a look"` : ''}>${nm}${v === 'field' && F.look ? `<i class="lo-n k-${F.fix[0].state}" aria-hidden="true">${F.look}</i>` : ''}</button>`).join('')}</div></div>
+      ${fld ? head : meter}
       <div class="lo-fig" role="group" aria-label="${cov.filled >= cov.of ? 'Fully slotted: every slot is filled' : `${cov.filled} of ${cov.of} slots filled`}">
         <svg class="lo-svg" viewBox="0 0 ${G.w} ${G.h}" aria-hidden="true"><defs><pattern id="lo-hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(40)"><rect width="1.2" height="5"/></pattern></defs>
-          <ellipse class="lo-floor" cx="${G.cx}" cy="${FY.toFixed(1)}" rx="${RX - 26}" ry="9"/>${ring}
+          <ellipse class="lo-floor" cx="${G.cx}" cy="${FY.toFixed(1)}" rx="${RX - 26}" ry="9"/>${fld ? '' : ring}
           <g transform="translate(${G.cx} ${G.fy.toFixed(1)}) scale(${G.sc})">${fig.svg}</g>${LO_WORN.map(link).join('')}
-          <text class="lo-count${cov.filled >= cov.of ? ' full' : ''}" x="${G.cx}" y="${G.h - 10}" text-anchor="middle">${cov.filled >= cov.of ? 'FULLY SLOTTED' : `<tspan>${cov.filled}</tspan> / ${cov.of} SLOTTED`}</text></svg>
+          ${fld ? '' : `<text class="lo-count${cov.filled >= cov.of ? ' full' : ''}" x="${G.cx}" y="${G.h - 10}" text-anchor="middle">${cov.filled >= cov.of ? 'FULLY SLOTTED' : `<tspan>${cov.filled}</tspan> / ${cov.of} SLOTTED`}</text>`}</svg>
         ${LO_WORN.map(([id, side, top]) => tile(id, `left:${((side < 0 ? G.pad : G.w - G.pad - G.box) / G.w * 100).toFixed(3)}%;top:${(top / G.h * 100).toFixed(3)}%`)).join('')}</div>
       ${LO.LAYERS.filter(l => l.id !== 'worn').map(tray).join('')}
-      <div class="lo-legend" aria-hidden="true">${[1, 2, 3, 4, 5].map(t => `<span class="t${t}"><i></i>${esc(LO.TIERS[t])}</span>`).join('')}</div>
+      ${fld ? `${fixes}<div class="lo-legend" aria-hidden="true">${[['ready', 'Ready'], ['soon', 'Soon'], ['due', 'Due'], ['expired', 'Expired'], ['none', 'No upkeep']].map(([k, nm]) => `<span class="k-${k}"><i></i>${nm}</span>`).join('')}</div>`
+        : `<div class="lo-legend" aria-hidden="true">${[1, 2, 3, 4, 5].map(t => `<span class="t${t}"><i></i>${esc(LO.TIERS[t])}</span>`).join('')}</div>`}
     </section>
     <div class="op-rows">
       <button class="op-row" type="button" data-act="fit" aria-label="Body: ${esc(body || 'not said yet')}. Open Fit to you.">${svg(ICON.you)}<span class="mono">Body</span><b>${esc(body || 'Not said yet')}</b><i aria-hidden="true">›</i></button>
@@ -5090,6 +5159,21 @@ document.addEventListener('click', async e => {
     case 'go': if (location.hash === b.dataset.v) { render(); main.scrollTop = 0; } else location.hash = b.dataset.v; break;
     case 'op-pick': S.op.i = Number(b.dataset.v) || 0; render(); break;
     case 'op-thing': openSlot(b.dataset.v, S.op.i ?? 0); break;
+    case 'op-view': S.op.view = b.dataset.v === 'field' ? 'field' : 'armoury'; render(); break;
+    case 'lo-date': {      // from To do: the slot whose date it is, on its operator's page, in the field view
+      const [k, thing] = String(b.dataset.v || '').split(':');
+      S.op.i = Math.max(0, Math.min(adultsN() - 1, Number(k) || 0)); S.op.view = 'field';
+      if (S.view !== 'operator') location.hash = '#operator';
+      openSlot(thing, S.op.i);
+      break;
+    }
+    case 'op-fix': {      // the one thing to do about a piece that needs a look: a check is noted today, a date is given anew where it lives
+      const v = String(b.dataset.v || ''), kind = v.slice(0, v.indexOf(':')), id = v.slice(v.indexOf(':') + 1), it = live().find(z => z.id === id);
+      if (kind === 'tick') openSlot(id, S.op.i ?? 0);
+      else if (it && kind === 'check') { if (await guard(() => commit({ ...it, lastChecked: today() }, 'CHECK', 0))) { S.op.flash = it.lo; refresh(); toast(`${pieceTitle(it)}: ${isBank(it) ? 'charged' : 'checked'} today.`); } }
+      else if (it) openItem(id);
+      break;
+    }
     case 'op-me': S.me = S.me === S.op.i ? null : S.op.i; await guard(() => (S.me === null ? DB.del('meta', 'me') : DB.put('meta', S.me, 'me'))); render(); break;
     case 'proof': goAct('proof:' + (b.dataset.v || '')); break;
     case 'gloc': S.f.gloc = b.dataset.v; render(); break;

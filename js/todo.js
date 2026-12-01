@@ -5,6 +5,8 @@ import { num, daysLeft, checkDue } from './calc.js';
 
 // A check (recharge a power bank, test a torch) is flagged this many days before it is due, not months ahead like a best-before date.
 export const CHECK_DAYS = 3;
+// A best-before date is due soon in its last 30 days: the first days it is listed under.
+export const SOON_DAYS = 30;
 
 /**
  * The dated entries of everything in stock, sorted into how soon they fall due.
@@ -24,7 +26,7 @@ export function dates(items, s, today) {
     for (const e of entries) {
       const d = daysLeft(e.date, today);
       // A check is a reminder, not a shelf life: it only needs attention in its last few days.
-      const k = d < 0 ? 'over' : e.check ? (d <= CHECK_DAYS ? 'checks' : 'later') : d < 30 ? 'd30' : d < s.eatFirstDays ? 'first' : d < s.soonDays ? 'soon' : 'later';
+      const k = d < 0 ? 'over' : e.check ? (d <= CHECK_DAYS ? 'checks' : 'later') : d < SOON_DAYS ? 'd30' : d < s.eatFirstDays ? 'first' : d < s.soonDays ? 'soon' : 'later';
       b[k].push({ it, d, ...e });
     }
   }

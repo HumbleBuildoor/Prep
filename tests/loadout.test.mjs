@@ -222,3 +222,54 @@ test('power banks against the airline line: over, under, or only the label can s
   assert.deepEqual(L.flight([{ cap: 101 }, {}, { cap: null }]), { n: 3, known: 1, over: 1, near: 0, many: true });
   assert.equal(L.flight(undefined).n, 0); assert.equal(L.flight([null, { cap: 'x' }]).known, 0);
 });
+
+// ---------- the field ----------
+const D = '2026-12-01';      // the day of these tests; every date below is made up
+
+test('a piece stands on its own dates: expired, due, soon, ready, or nothing to keep up', () => {
+  const up = it => { const x = L.upkeep(it, D); return [x.state, x.kind, x.d]; };
+  assert.deepEqual(L.CONDS, ['expired', 'due', 'soon', 'ready', 'none']);
+  assert.deepEqual(up({}), ['none', '', null]); assert.deepEqual(up(null), ['none', '', null]); assert.deepEqual(up({ rung: 'fl1', createdAt: '2026-01-01T00:00:00Z' }), ['none', '', null]);
+  // a best-before date: the last 30 days are soon, as on To do
+  assert.deepEqual(up({ bestBefore: '2026-11-22' }), ['expired', 'expiry', -9]);
+  assert.deepEqual(up({ bestBefore: '2026-12-01' }), ['soon', 'expiry', 0]);
+  assert.deepEqual(up({ bestBefore: '2026-12-30' }), ['soon', 'expiry', 29]);
+  assert.deepEqual(up({ bestBefore: '2026-12-31' }), ['ready', 'expiry', 30]);
+  // a check every so many months, from the day it was last checked, or the day it was logged: soon in its last 3 days
+  assert.deepEqual(up({ checkEveryMonths: 3, lastChecked: '2026-08-17' }), ['due', 'check', -14]);
+  assert.deepEqual(up({ checkEveryMonths: 3, lastChecked: '2026-09-04' }), ['soon', 'check', 3]);
+  assert.deepEqual(up({ checkEveryMonths: 3, lastChecked: '2026-09-05' }), ['ready', 'check', 4]);
+  assert.deepEqual(up({ checkEveryMonths: 3, createdAt: '2026-11-01T08:00:00.000Z' }), ['ready', 'check', 62]);
+  assert.deepEqual(up({ checkEveryMonths: 0, lastChecked: '2020-01-01' }), ['none', '', null]);      // no interval, no check
+  // with both, the one that asks for a look first speaks
+  assert.deepEqual(up({ bestBefore: '2027-06-01', checkEveryMonths: 3, lastChecked: '2026-08-17' }), ['due', 'check', -14]);
+  assert.deepEqual(up({ bestBefore: '2026-11-22', checkEveryMonths: 3, lastChecked: '2026-08-17' }), ['expired', 'expiry', -9]);
+  assert.deepEqual(up({ bestBefore: '2026-12-20', checkEveryMonths: 3, lastChecked: '2026-11-30' }), ['soon', 'expiry', 19]);
+  // the share of its time that is left: of the check's interval, or of the time since it was logged
+  assert.equal(L.upkeep({ checkEveryMonths: 3, lastChecked: '2026-12-01' }, D).share, 1);
+  assert.equal(Math.round(L.upkeep({ checkEveryMonths: 2, lastChecked: '2026-11-01' }, D).share * 100), 51);      // 31 of 61 days left
+  assert.equal(L.upkeep({ checkEveryMonths: 3, lastChecked: '2026-08-17' }, D).share, 0);
+  assert.equal(L.upkeep({ bestBefore: '2027-01-30', createdAt: '2026-10-02T00:00:00Z' }, D).share, 0.5);       // logged 60 days before today, 60 days to go
+  assert.equal(L.upkeep({ bestBefore: '2027-01-30' }, D).share, 1); assert.equal(L.upkeep({ bestBefore: '2026-11-22' }, D).share, 0);   // no day it was logged: full until it has passed
+});
+
+test('the field view: each slot by the worst of what it carries, and what to fix first', () => {
+  const held = { light: [{ id: 't', rung: 'fl1' }], power: [{ id: 'p1', checkEveryMonths: 3, lastChecked: '2026-08-17' }, { id: 'p2', checkEveryMonths: 3, lastChecked: '2026-11-20' }],
+    mask: [{ id: 'm', bestBefore: '2026-12-10' }], watch: [{ id: 'w', checkEveryMonths: 12, lastChecked: '2026-03-01' }], tq: [{ id: 'q', rung: 'tq' }],
+    cash: [{ rung: 'notes', tick: true }], meds: [{ rung: 'day', tick: true, bestBefore: '2026-11-22', createdAt: '2026-06-01' }] };
+  const k = L.kit(['cash', 'meds'], held, {}), f = L.field(k, held, D), st = id => f.slots.find(x => x.id === id).state;
+  assert.deepEqual(['light', 'power', 'mask', 'watch', 'cash', 'meds', 'tq', 'hat', 'papers'].map(st), ['none', 'due', 'soon', 'ready', 'none', 'expired', 'waits', 'empty', 'empty']);
+  assert.equal(f.slots.find(x => x.id === 'tq').wait, 'class'); assert.equal(f.slots.length, 21);
+  assert.deepEqual([f.look, f.ready, f.empty, f.waits], [3, 3, 14, 1]); assert.equal(f.look + f.ready + f.empty + f.waits, 21);
+  // the worst first: what has expired, then what is overdue, then what is due soon; a second power bank that is in order is not listed
+  assert.deepEqual(f.fix.map(p => [p.id, p.it.id || 'tick', p.state, p.d]), [['meds', 'tick', 'expired', -9], ['power', 'p1', 'due', -14], ['mask', 'm', 'soon', 9]]);
+  assert.deepEqual([f.next.id, f.next.it.id, f.next.d], ['power', 'p2', 81]);               // what comes up next among the pieces in order
+  assert.equal(f.slots.find(x => x.id === 'power').up.it.id, 'p1'); assert.equal(f.slots.find(x => x.id === 'light').up, null);
+  // with the class in date the tourniquet is carried, with nothing to keep up; with nothing dated there is nothing to fix and nothing next
+  assert.equal(L.field(L.kit(['cash', 'meds'], held, { class: true }), held, D).slots.find(x => x.id === 'tq').state, 'none');
+  const plain = { light: [{ id: 't' }] }, g = L.field(L.kit([], plain), plain, D);
+  assert.deepEqual([g.look, g.ready, g.empty, g.waits, g.fix.length, g.next], [0, 1, 20, 0, 0, null]);
+  assert.deepEqual(L.field(L.kit([], {}), undefined, D).fix, []); assert.equal(L.field(null, {}, D).slots.length, 0);
+  // a tick with nothing behind it is carried with nothing to keep up; medicine alone can be given a day
+  assert.equal(L.field(L.kit(['light'], {}), {}, D).slots.find(x => x.id === 'light').state, 'none'); assert.deepEqual(L.DATED, ['meds']);
+});
