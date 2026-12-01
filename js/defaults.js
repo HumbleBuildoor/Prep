@@ -277,6 +277,12 @@ export const SOURCES = [
   { what: 'A place cannot be asked for more than it can hold',
     why: 'The app’s own rule. Each place has a ceiling: what it can hold and safely do. Stored water stops at the figure you give for your home. When a home is at its ceiling and still short of a rank, the rank asks for a safe house for the rest. A safe house counts for the days its own water and its own ready-to-eat food cover, once you have said how you would get there.',
     from: 'The app’s own rule' },
+  { what: 'The figure on the Operator’s page',
+    why: 'The body is the MakeHuman base model, shaped male, female or in between, and drawn by the app’s own tools. Nothing on it is drawn by hand. The model and its shapes are in the public domain (CC0).',
+    url: 'https://static.makehumancommunity.org/about/license.html', from: 'MakeHuman Community' },
+  { what: 'The icons of the loadout’s slots',
+    why: 'Icons made by Delapouite and Lorc, used as they are. Available on game-icons.net under the Creative Commons Attribution 3.0 licence.',
+    url: 'https://game-icons.net', from: 'game-icons.net, CC BY 3.0' },
 ];
 
 // The household's relay (a Cloudflare Worker). It only ever receives encrypted data. It can be changed when starting sync.

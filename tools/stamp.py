@@ -5,7 +5,7 @@ import hashlib, json, pathlib
 
 root = pathlib.Path(__file__).resolve().parent.parent
 names = ['index.html', 'styles.css', 'manifest.webmanifest']
-for folder, pattern in (('js', '*.js'), ('icons', '*.png'), ('fonts', '*.woff2')):
+for folder, pattern in (('js', '*.js'), ('icons', '*.png'), ('fonts', '*.woff2'), ('img', '*.webp')):
     names += sorted(str(p.relative_to(root)).replace('\\', '/') for p in (root / folder).glob(pattern))
 digest = hashlib.sha256()
 for n in names:

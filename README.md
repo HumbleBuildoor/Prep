@@ -64,7 +64,8 @@ npm test                         # unit tests for the calculations (Node 22)
 | `js/levels.js`, `js/journey.js`, `js/situation.js` | The level ladder with its mission briefings, the first-run screens and each level's chapter, and the longer questionnaire. |
 | `js/ways.js` | Fallbacks: the six jobs, the ways of doing each, and the count of ways that fail differently. Pure functions, unit-tested. |
 | `js/proof.js` | Proof: the drills, the classes and their dates. Pure functions, unit-tested. |
-| `js/loadout.js` | The loadout: the slots, the things that fill them and the steps. Pure functions, unit-tested. |
+| `js/loadout.js` | The loadout: the slots, the things that fill them, the steps, and the ladder of tiers of each thing. Pure functions, unit-tested. |
+| `js/figure.js`, `js/body.js`, `js/glyphs.js`, `img/` | The figure on the Operator's page: a real body, its zones, and a glyph for each slot. `body.js`, `glyphs.js` and the pictures are generated: see `tools/figure/README.md`. |
 | `js/live.js`, `js/todo.js` | Live mode steps and the To do list. Pure functions, unit-tested. |
 | `js/sync.js`, `relay/worker.js` | Encrypted sync between a household's devices, and the relay it passes through. |
 | `js/defaults.js` | Areas, templates, starting settings, preset scenarios and the sources of the default figures. |
@@ -76,3 +77,9 @@ npm test                         # unit tests for the calculations (Node 22)
 ## Credits
 
 Headings use Barlow Condensed (SIL Open Font License 1.1, see `fonts/LICENSE.txt`).
+
+The figure on the Operator's page is drawn from the MakeHuman base model, which is in the public domain (CC0 1.0).
+
+The icons of the loadout's slots were made by Delapouite and Lorc. They are available on https://game-icons.net under CC BY 3.0, and are used as they are.
+
+How both are turned into the app's files is in `tools/figure/README.md`.

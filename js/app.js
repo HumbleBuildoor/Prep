@@ -22,8 +22,10 @@ import * as CC from './monitor.js';
 import * as WAYS from './ways.js';
 import * as PROOF from './proof.js';
 import * as LO from './loadout.js';
+import * as FIG from './figure.js';
+import { GLYPH } from './glyphs.js';
 
-const APP_VERSION = '1.53.2';
+const APP_VERSION = '1.54.0';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -3158,13 +3160,15 @@ const loHint = thing => (thing === 'power' ? 'A power bank' : loTiles(thing).sli
 const pieceTitle = it => (GEAR.isGear(it) ? GEAR.title(it) : String(it.name || '').trim() || 'Unnamed');
 const pieceIcon = it => (it.area === 'kit' || GEAR.isGear(it) ? gearIcon(it) : areaIcon(it.area));
 // Where each slot sits on the figure (in its 96 by 364 box), and which side its pane is on, top to bottom.
-const LO_LEFT = ['head', 'eyes', 'face', 'body', 'hands', 'feet'], LO_RIGHT = ['carry', 'medical', 'tool', 'pockets', 'wrist'];
-const LO_AT = { head: [48, 31], eyes: [48, 45], face: [48, 57], body: [43, 126], hands: [13, 197], feet: [35, 347], carry: [65, 90], medical: [57, 114], tool: [61, 177], pockets: [58, 197], wrist: [82, 184] };
-const LO_ICON = { head: '<path d="M4.500 14a7.500 7.500 0 0 1 15 0M3 14h18v2.500H3z"/>', eyes: '<circle cx="7.500" cy="13" r="3.500"/><circle cx="16.500" cy="13" r="3.500"/><path d="M11 13h2M4 12 2.500 9M20 12l1.500-3"/>',
-  face: '<path d="M5 9.500c4-2 10-2 14 0v5c-4 3-10 3-14 0zM5 11H2.500M19 11h2.500M9 12h6M9 14.500h6"/>', hands: '<path d="M7 12V6.500a1.500 1.500 0 0 1 3 0V11M10 11V5a1.500 1.500 0 0 1 3 0v6M13 11V6a1.500 1.500 0 0 1 3 0v8l1.500-2a1.500 1.500 0 0 1 2.500 1.700L17 19.500H9.500L7 16z"/>',
-  body: '<path d="M8.500 4 4 6.500 5.500 10.500 7.500 9.500V20h9V9.500l2 1L20 6.500 15.500 4a3.500 3.500 0 0 1-7 0z"/>', feet: '<path d="M8 4v9l-4 3v3.500h16V17c0-2-2-3-5-3.500V4z"/>',
-  wrist: '<circle cx="12" cy="12" r="5"/><path d="M12 9.500V12l1.500 1M9.500 7.500 10 3.500h4l.5 4M9.500 16.500l.5 4h4l.5-4"/>', pockets: '<path d="M5 5h14v9a7 7 0 0 1-14 0zM5 9h14"/>',
-  tool: ICON.fix, medical: ICON.skill, carry: ICON.bags };
+// The loadout on the page. A slot that is worn sits beside the figure, tied to its place on the body: [slot, side, top], the side
+// -1 for the left of the stage and 1 for the right, the top in the stage's own units. What is carried in pockets and bags sits in a
+// row under the figure. LO_ZONE: the zone of the body (js/figure.js) a worn slot lights. The stage is drawn 358 wide and scales.
+const LO_WORN = [['head', -1, 10], ['eyes', -1, 80], ['body', -1, 152], ['hands', -1, 224], ['face', 1, 26], ['wrist', 1, 158], ['feet', 1, 300]];
+const LO_CARRIED = ['pockets', 'tool', 'medical', 'carry'];
+const LO_ZONE = { head: 'head', eyes: 'eyes', face: 'face', body: 'torso', hands: 'hands', feet: 'feet', wrist: 'wrist' };
+const LO_STAGE = { w: 358, h: 404, box: 54, pad: 8, cx: 179, sc: .9, fy: 384 - FIG.SOLE * .9 };
+/** A glyph of the loadout (js/glyphs.js): a filled shape, where the app's own icons are lines. */
+const glyph = k => `<svg class="gl" viewBox="0 0 512 512" aria-hidden="true"><path d="${GLYPH[k]}"/></svg>`;
 
 // ---------- proof ----------
 /** The household's drills and classes against the rank it holds (js/proof.js). passed is given by the ladder itself, which cannot ask for its own rank. */
@@ -3863,7 +3867,7 @@ function openEquip(thing, i) {
           <span class="row-text"><span class="nm">${esc(pieceTitle(it))}</span><span class="mt">${esc([GEAR.isGear(it) && GEAR.identified(it) ? it.name : '', it.location, (C.num(it.qty) || 0) > 1 ? `1 of ${n1(it.qty)}` : ''].filter(Boolean).join(' · '))}</span></span></button></li>`;
     const paint = () => {
       const list = cands(), other = rest(), ticked = tickLists()[i].includes(thing);
-      dlg.innerHTML = `<div class="dlg eqd"><div class="dlg-head"><span class="thg-h"><span class="th-ico">${svg(LO_ICON[x.slot])}</span><h2>${esc(x.name)}</h2></span><button class="btn small" type="button" data-x="close">Close</button></div>
+      dlg.innerHTML = `<div class="dlg eqd"><div class="dlg-head"><span class="thg-h"><span class="th-ico">${glyph(x.slot)}</span><h2>${esc(x.name)}</h2></span><button class="btn small" type="button" data-x="close">Close</button></div>
         <p class="note eqd-for">${esc(opName(i))} · ${esc(slot.name)} · ${esc(LO.STEPS[x.tier])}${x.tier === 1 ? ', an essential' : ', past the essentials'}</p>
         ${list.length ? `<span class="mono">From your gear at home</span><ul class="rows eqd-list">${list.map(line).join('')}</ul>` : ''}
         <span class="mono">${list.length ? 'Or a new piece' : 'Add the piece'}</span>
@@ -3934,15 +3938,18 @@ function openPiece(id) {
  * below, are all carried. A phone can say which operator is its owner's, on that phone only.
  */
 function viewOperator() {
-  const s = S.settings, n = Math.max(1, Math.round(C.num(s.adults) || 1)), o = S.op, ROW = 54, GAP = 8, H = LO_LEFT.length * ROW + (LO_LEFT.length - 1) * GAP;
+  const s = S.settings, n = Math.max(1, Math.round(C.num(s.adults) || 1)), o = S.op, G = LO_STAGE;
   const i = o.i = Math.max(0, Math.min(n - 1, o.i ?? S.me ?? 0));
   const lo = loadoutNow(), me = lo.each[i], st = sl => (sl.full ? 'full' : sl.have ? 'part' : 'empty');
   if (!me.slots.some(x => x.id === o.slot)) o.slot = (me.next[0] || {}).slot || 'pockets';
   const of = id => me.slots.find(x => x.id === id), cur = of(o.slot);
-  const yL = k => k * (ROW + GAP) + ROW / 2, yR = k => k * (ROW + (H - LO_RIGHT.length * ROW) / (LO_RIGHT.length - 1)) + ROW / 2;
-  const pane = id => { const sl = of(id);
-    return `<button class="lo-pane s-${st(sl)}${flash === id ? ' flash' : ''}" type="button" data-act="op-slot" data-v="${id}" aria-pressed="${o.slot === id}" aria-label="${esc(sl.name)}: ${sl.have} of ${sl.of} carried. ${o.slot === id ? 'Shown below.' : 'Show what goes here.'}">${(z => (z ? `<img class="lo-thumb" alt="" src="${esc(z.thumb)}">` : svg(LO_ICON[id])))(sl.items.flatMap(x => gear[x.id] || []).find(z => z.thumb))}<span><b>${esc(sl.name)}</b><span class="wdots" aria-hidden="true">${sl.items.map(x => `<i class="${me.has(x.id) ? 'on' : ''}"></i>`).join('')}</span></span></button>`; };
-  const link = (id, x, y) => { const [ax, ay] = LO_AT[id]; return `<line class="s-${st(of(id))}" x1="${x}" y1="${y.toFixed(1)}" x2="${ax}" y2="${ay}"/><circle class="s-${st(of(id))}" cx="${ax}" cy="${ay}" r="3"/>`; };
+  // The figure is this operator's own build. A worn slot that is full lights its zone of the body, and the open slot is marked on it.
+  const fig = FIG.figure({ build: FIG.buildOf(((s.people || [])[i] || {}).sex), id: 'op', sel: LO_ZONE[o.slot], lit: Object.fromEntries(LO_WORN.filter(([id]) => of(id).full).map(([id]) => [LO_ZONE[id], 's-full'])) });
+  // A slot is a tile: the photo of a piece it holds, or its glyph, and a mark for each thing that goes there.
+  const pane = (id, place = '') => { const sl = of(id), pic = sl.items.flatMap(x => gear[x.id] || []).find(z => z.thumb);
+    return `<button class="lo-pane s-${st(sl)}${flash === id ? ' flash' : ''}" type="button"${place ? ` style="${place}"` : ''} data-act="op-slot" data-v="${id}" aria-pressed="${o.slot === id}" aria-label="${esc(sl.name)}: ${sl.have} of ${sl.of} carried. ${o.slot === id ? 'Shown below.' : 'Show what goes here.'}"><span class="lo-box">${pic ? `<img class="lo-thumb" alt="" src="${esc(pic.thumb)}">` : glyph(id)}<span class="wdots" aria-hidden="true">${sl.items.map(x => `<i class="${me.has(x.id) ? 'on' : ''}"></i>`).join('')}</span></span><b>${esc(sl.name)}</b></button>`; };
+  const link = ([id, side, top]) => { const [ax, ay] = fig.at[LO_ZONE[id]], x = side < 0 ? G.pad + G.box : G.w - G.pad - G.box, y = top + G.box / 2, px = (G.cx + ax * G.sc).toFixed(1), py = (G.fy + ay * G.sc).toFixed(1), c = `s-${st(of(id))}${o.slot === id ? ' sel' : ''}`;
+    return `<path class="lo-link ${c}" d="M${x} ${y}h${side < 0 ? 9 : -9}L${px} ${py}"/><rect class="lo-dot ${c}" x="${(px - 2.2).toFixed(1)}" y="${(py - 2.2).toFixed(1)}" width="4.4" height="4.4"/>`; };
   const mine = Array.isArray((s.loadout || [])[i]) ? s.loadout[i] : [].concat(((s.situation || {}).answers || {}).edc || []), gear = lo.gear[i] || {};
   // A card for each thing the open slot holds. A real piece shows its own picture and name, and opens its card. An empty one asks for
   // a piece. Cash, documents and medicine are ticks. A tick from before pieces could be picked still counts, and asks for the piece.
@@ -3972,11 +3979,12 @@ function viewOperator() {
         <span class="segs">${LO.STEPS.slice(1).map((nm, k) => `<i style="--f:${k < me.step ? 1 : 0}"></i>`).join('')}</span>
         <span class="lo-step-t"><b>${me.step ? esc(LO.STEPS[me.step]) : 'Not started'}</b><span class="mono">${me.filled} / ${LO.SLOTS.length} slots</span></span>
         <span class="lo-names mono" aria-hidden="true">${LO.STEPS.slice(1).map((nm, k) => `<span class="${k + 1 === me.step ? 'now' : ''}">${esc(nm)}${k === 0 ? ' · essentials' : ''}</span>`).join('')}</span></div>
-      <div class="lo-fig"><div class="lo-col">${LO_LEFT.map(pane).join('')}</div>
-        <svg class="lo-svg" width="96" height="${H}" viewBox="0 0 96 ${H}" aria-hidden="true">
-          <g class="lo-sil"><circle cx="48" cy="46" r="15"/><path class="limb" d="M31 85 17 142l-3 52M65 85l14 57 3 52M40 190l-4 150M56 190l4 150M31 345h8M57 345h8"/><path d="M28 77q20-10 40 0l-3 117H31z"/></g>
-          ${LO_LEFT.map((id, k) => link(id, 0, yL(k))).join('')}${LO_RIGHT.map((id, k) => link(id, 96, yR(k))).join('')}</svg>
-        <div class="lo-col">${LO_RIGHT.map(pane).join('')}</div></div>
+      <div class="lo-fig">
+        <svg class="lo-svg" viewBox="0 0 ${G.w} ${G.h}" aria-hidden="true"><defs><pattern id="lo-hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(40)"><rect width="1.2" height="5"/></pattern></defs>
+          <ellipse class="lo-floor" cx="${G.cx}" cy="${(G.fy + (FIG.SOLE + 1) * G.sc).toFixed(1)}" rx="${(fig.half * G.sc + 16).toFixed(1)}" ry="8.5"/>
+          <g transform="translate(${G.cx} ${G.fy.toFixed(1)}) scale(${G.sc})">${fig.svg}</g>${LO_WORN.map(link).join('')}</svg>
+        ${LO_WORN.map(([id, side, top]) => pane(id, `left:${((side < 0 ? G.pad : G.w - G.pad - G.box) / G.w * 100).toFixed(3)}%;top:${(top / G.h * 100).toFixed(3)}%`)).join('')}</div>
+      <div class="lo-tray" role="group" aria-label="Carried in pockets and bags"><span class="mono">Carried</span><div class="lo-tray-row">${LO_CARRIED.map(id => pane(id)).join('')}</div></div>
       <div class="lo-items"><span class="mono">${esc(cur.name)} · ${cur.have} of ${cur.of}</span>
         <div class="eq-list" role="group" aria-label="${esc(cur.name)}: what goes here">${cur.items.map(card).join('')}</div>
         ${cur.items.some(x => x.needs === 'class') && !lo.trained ? '<p class="note">A tourniquet counts once a bleeding-control class is in date. <button class="link" type="button" data-act="proof" data-v="skills">Log a class</button></p>' : ''}</div>

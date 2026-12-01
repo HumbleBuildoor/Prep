@@ -796,17 +796,38 @@ details.fig > summary { display: flex; align-items: center; gap: 12px; padding: 
 .lo-step { display: grid; grid-template-columns: 1fr; gap: 6px; } .lo-step .segs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; } .lo-step .segs i { height: 6px; }
 .lo-step-t { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; } .lo-step-t b { font-weight: 600; font-size: 19px; } .lo-step-t .mono { color: var(--muted); font-size: 10.5px; }
 .lo-names { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; color: var(--muted); font-size: 8.500px; letter-spacing: .04em; } .lo-names .now { color: var(--accent); }
-.lo-fig { display: grid; grid-template-columns: minmax(0, 1fr) 96px minmax(0, 1fr); align-items: stretch; }
-.lo-col { display: grid; align-content: space-between; gap: 8px; }
-.lo-pane { display: grid; grid-template-columns: 20px minmax(0, 1fr); align-items: center; gap: 8px; height: 54px; padding: 0 8px; border: 1px dashed var(--line); background: var(--surface); color: var(--muted); font: inherit; text-align: left; min-width: 0; }
-.lo-pane svg { width: 19px; height: 19px; } .lo-pane b { display: block; font-weight: 500; font-size: 13.500px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lo-pane .wdots { gap: 3px; margin-top: 5px; } .lo-pane .wdots i { width: 6px; height: 6px; border-width: 1px; }
-.lo-pane.s-part { border-style: solid; border-color: var(--accent); color: var(--ink); } .lo-pane.s-part svg { color: var(--accent); }
-.lo-pane.s-full { border-style: solid; border-color: var(--ok); color: var(--ink); } .lo-pane.s-full svg { color: var(--ok); }
-.lo-pane[aria-pressed="true"] { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
-.lo-svg { display: block; } .lo-sil { fill: color-mix(in srgb, var(--muted) 38%, var(--surface)); stroke: none; } .lo-sil .limb { fill: none; stroke: color-mix(in srgb, var(--muted) 38%, var(--surface)); stroke-width: 11; stroke-linecap: round; stroke-linejoin: round; }
-.lo-svg line, .lo-svg circle { stroke-width: 1.200; } .lo-svg .s-empty { stroke: var(--line); fill: var(--surface); stroke-dasharray: 3 3; } .lo-svg circle.s-empty { stroke-dasharray: none; }
-.lo-svg .s-part { stroke: var(--accent); fill: var(--accent); } .lo-svg .s-full { stroke: var(--ok); fill: var(--ok); }
+/* The loadout: a real figure on a stage, a tile for each slot. The operator's section is a matte field card: bone on near-black. */
+.opage { --bg: #0b0c09; --surface: #14150f; --ink: #e9e5d4; --muted: #9c9b85; --line: #2e3024; color: var(--ink); }
+.lo-fig { position: relative; width: 100%; max-width: 440px; margin: 0 auto; border: 1px solid var(--line); background: radial-gradient(95% 55% at 50% 24%, #1c1d15 0%, #0f100b 72%); }
+.lo-fig::before { content: ""; display: block; padding-top: 112.85%; }      /* 404 to 358: the stage keeps its shape at any width */
+.lo-svg { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; }
+.lo-floor { fill: url(#lo-hatch); } #lo-hatch rect { fill: #34362a; }
+.fg-dim { fill: #000; opacity: .5; } .fg-out { fill: none; stroke: #c9c5ab; stroke-width: .9; stroke-linejoin: round; }
+.fg-zone { fill: var(--ok); fill-opacity: .13; stroke: var(--ok); stroke-width: 1.2; stroke-linejoin: round; }
+.fg-zone.s-part { fill: var(--accent); stroke: var(--accent); } .fg-zone.s-empty { fill: none; stroke: var(--muted); stroke-dasharray: 2.6 2.6; }
+.fg-zone.sel { stroke: var(--ink); stroke-width: 1.7; }
+.lo-link { fill: none; stroke-width: 1; } .lo-dot { stroke-width: 1; }
+.lo-link.s-empty { stroke: #77765f; stroke-dasharray: 2 3; } .lo-dot.s-empty { stroke: #77765f; fill: #0f100b; }
+.lo-link.s-part, .lo-dot.s-part { stroke: var(--accent); } .lo-dot.s-part { fill: var(--accent); }
+.lo-link.s-full, .lo-dot.s-full { stroke: var(--ok); } .lo-dot.s-full { fill: var(--ok); }
+.lo-link.sel { stroke: var(--ink); stroke-width: 1.7; stroke-dasharray: none; } .lo-dot.sel { stroke: var(--ink); }
+.lo-pane { display: grid; gap: 4px; justify-items: center; align-content: start; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; min-width: 0; -webkit-tap-highlight-color: transparent; }
+.lo-fig .lo-pane { position: absolute; width: 15.084%; }
+.lo-box { position: relative; display: block; width: 100%; border: 1px dashed #4a4c3c; border-radius: 3px; background: var(--surface); color: #55564a; overflow: hidden; }
+.lo-box::before { content: ""; display: block; padding-top: 100%; }
+.lo-box > .gl { position: absolute; left: 20%; top: 13%; width: 60%; height: 60%; }
+.lo-box > .lo-thumb { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; }
+.lo-box .wdots { position: absolute; left: 0; right: 0; bottom: 4px; justify-content: center; gap: 2px; }
+.lo-box .wdots i { width: 5px; height: 3px; border: 0; border-radius: 0; background: #3a3c2e; } .lo-box .wdots i.on { background: var(--ok); }
+.lo-pane b { font: 500 9px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+.lo-pane.s-part .lo-box { border-style: solid; border-color: var(--accent); color: var(--ink); }
+.lo-pane.s-full .lo-box { border-style: solid; border-color: var(--ok); color: var(--ink); background: color-mix(in srgb, var(--ok) 9%, var(--surface)); }
+.lo-pane[aria-pressed="true"] .lo-box { border-style: solid; border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); } .lo-pane[aria-pressed="true"] b { color: var(--ink); }
+.lo-pane:focus-visible { outline: none; } .lo-pane:focus-visible .lo-box { outline: 2px solid var(--accent); outline-offset: 2px; }
+.lo-tray { position: relative; width: 100%; max-width: 440px; margin: 0 auto; border: 1px solid var(--line); background: #0f100b; padding: 13px 0 9px; }
+.lo-tray > .mono { position: absolute; left: 10px; top: -7px; padding: 0 6px; background: var(--bg); font-size: 9.5px; }
+.lo-tray-row { display: grid; grid-template-columns: repeat(4, 15.084%); justify-content: space-evenly; }
+.gl { fill: currentColor; }
 .lo-items { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); background: var(--surface); } .lo-items > .mono { color: var(--muted); font-size: 10.5px; }
 .lo-items .chip { flex-direction: column; align-items: flex-start; gap: 1px; padding: 6px 12px; border-radius: 12px; } .lo-items .chip small { font-size: 8.500px; opacity: .7; }
 .lo-next { margin: 0; }
@@ -844,10 +865,9 @@ nav .nav-pil[aria-current="page"] svg, nav .nav-pil[aria-expanded="true"] svg { 
 .eq.s-claim { border-style: solid; border-color: var(--accent); } .eq.s-claim .eq-plus { font-size: 20px; font-weight: 600; }
 .eq-box { display: grid; place-items: center; width: 26px; height: 26px; border: 1.5px solid var(--muted); font: 700 16px/1 var(--mono); font-style: normal; color: var(--ok); }
 .eq.s-tick.on { border-style: solid; border-color: var(--ok); background: var(--surface); } .eq.s-tick.on .eq-box { border-color: var(--ok); }
-.lo-pane .lo-thumb { width: 22px; height: 22px; object-fit: cover; border: 1px solid var(--ok); }
-.lo-pane.flash { animation: eqflash .8s ease-out; }
+.lo-pane.flash .lo-box { animation: eqflash .8s ease-out; }
 @keyframes eqflash { from { box-shadow: 0 0 0 0 var(--ok), inset 0 0 0 60px color-mix(in srgb, var(--ok) 40%, transparent); } to { box-shadow: 0 0 0 12px transparent, inset 0 0 0 0 transparent; } }
-@media (prefers-reduced-motion: reduce) { .lo-pane.flash { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .lo-pane.flash .lo-box { animation: none; } }
 .eqd-for { margin: 0; } .eqd-list { margin: 0; } .eqd-new { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 /* A piece's own card: the picture in a frame with two corners marked, its name large, then what is known about it. */
 .eqc-pic { position: relative; display: grid; place-items: center; width: min(220px, 62vw); aspect-ratio: 1; margin: 6px auto 2px; border: 1px solid var(--line); background: var(--bg); color: var(--accent); } .eqc-pic img { width: 100%; height: 100%; object-fit: cover; } .eqc-pic svg { width: 76px; height: 76px; }
