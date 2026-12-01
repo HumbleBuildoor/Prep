@@ -306,6 +306,22 @@ test('something that holds water says its litres, or is asked for them', () => {
   IN.retarget(asked, 'k:water:bucket'); assert.deepEqual(asked.ask, ['litres']);
 });
 
+test('a piece already logged under other wording is not added twice', () => {
+  const have = [
+    { id: 'a', area: 'power', type: 'station', brand: 'Voltrek', model: 'Summit 3 Pro', name: 'Power station', cap: 1500, qty: 2, location: 'Home' },
+    { id: 'b', area: 'power', type: 'powerbank', brand: 'Kestrel', model: 'PB150', name: 'Power bank', qty: 2, location: 'Home' },
+  ];
+  const same = one({ item: 'Portable power station', model: 'Voltrek SUMMIT 3 Pro (VT-S3P), with care plan', specs: '1,500 Wh', quantity: 2, location: 'Home' }, { items: have });
+  assert.equal(same.on, false); assert.equal(same.do, 'add'); assert.match(same.why, /Looks like the Voltrek Summit 3 Pro you have logged/);
+  const bySize = one({ item: 'Power station', model: 'Summit three', specs: '1500Wh', quantity: 1, location: 'Home' }, { items: have });
+  assert.equal(bySize.on, false);
+  const byCode = one({ item: 'Power bank', model: 'Kestrel PB150 (carbon)', quantity: 2, location: 'Home' }, { items: have });
+  assert.equal(byCode.on, false); assert.match(byCode.why, /Kestrel PB150/);
+  // Another size, or the same maker with another model, is another piece.
+  assert.equal(one({ item: 'Power station', model: 'Voltrek Summit 3', specs: '700 Wh', quantity: 1, location: 'Home' }, { items: have }).on, true);
+  assert.equal(one({ item: 'Power bank', model: 'Kestrel Mini', quantity: 1, location: 'Home' }, { items: have }).on, true);
+});
+
 test('a plain note becomes a plan too', () => {
   const t = IN.readText('2 x head torch\nhand radio\nwater filter x2\ntarp (1)\nrice 10 kg').tables[0];
   const { entries } = IN.plan(t, CTX);

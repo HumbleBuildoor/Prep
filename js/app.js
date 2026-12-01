@@ -26,7 +26,7 @@ import * as FIG from './figure.js';
 import { GLYPH } from './glyphs.js';
 import * as IN from './intake.js';
 
-const APP_VERSION = '1.60.0';
+const APP_VERSION = '1.60.1';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));

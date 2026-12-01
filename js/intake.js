@@ -499,6 +499,19 @@ function clip(s, n) {
 }
 const sameKind = (it, set) => it.area === set.area && (it.type || '') === (set.type || '') && (set.type === 'stove' || set.area === 'kit' || (set.area === 'power' && set.type === 'light') || set.type === 'treatment' ? (it.kind || '') === (set.kind || '') : true);
 const exactOf = it => words([it.brand, it.model].map(str).filter(Boolean).join(' '));
+// The same piece, worded another way: one written "Maker Model 2" in the app and "Model 2 (AB-12), with cover" in a list.
+// The same size in the same kind is the same piece. Otherwise the maker's name alone is not enough: the model's own words must agree.
+const alike = (a, b) => {
+  const ca = Number(a.cap) || 0, cb = Number(b.cap) || 0;
+  if (ca && cb) return Math.abs(ca - cb) <= 0.02 * Math.max(ca, cb);
+  const drop = new Set(words(`${str(a.brand)} ${str(b.brand)}`).split(' '));
+  const tok = it => new Set(words(`${str(it.brand)} ${str(it.model)}` || str(it.name)).split(' ').filter(w => w && !drop.has(w)));
+  const A = tok(a), B = tok(b), both = [...A].filter(w => B.has(w));
+  if (both.some(w => /\d/.test(w) && w.length >= 3)) return true;
+  const least = Math.min(A.size, B.size);
+  return both.length >= 2 && both.length / least >= 0.6;
+};
+const callIt = it => clip([str(it.brand), str(it.model)].filter(Boolean).join(' ') || str(it.name), 40);
 
 /**
  * The plan for a table: one entry for each row, with what it would do. Nothing is saved.
@@ -540,6 +553,8 @@ export function plan(table, ctx) {
       continue;
     }
     if (exact && like.some(it => exactOf(it) === exact)) { e.on = false; e.why = 'Already logged. Tick to add it again.'; continue; }
+    const near = like.find(it => exactOf(it) && alike(it, e.item));
+    if (near) { e.on = false; e.why = `Looks like the ${callIt(near)} you have logged. Tick to add another.`; continue; }
     const blank = like.filter(it => !exactOf(it) && !taken.has(it.id));
     if (!blank.length) continue;
     const here = blank.filter(it => it.location === e.item.location), one = blank.length === 1 ? blank[0] : !e.ask.includes('place') && here.length === 1 ? here[0] : null;
