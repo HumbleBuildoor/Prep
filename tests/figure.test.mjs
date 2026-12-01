@@ -62,10 +62,10 @@ test('the zone being looked at is marked, lit or not', () => {
   assert.equal(FIG.figure({ build: 'm', sel: 'pockets' }).svg.includes('sel'), false);            // a slot that is not on the body marks nothing
 });
 
-test('every slot of the loadout has a glyph, and the glyphs name who drew them', () => {
-  assert.deepEqual(Object.keys(GLYPH).sort(), L.SLOTS.map(s => s.id).sort());
+test('every thing of the loadout has a glyph, and the glyphs name who drew them', () => {
+  assert.deepEqual(Object.keys(GLYPH).sort(), [...L.LADDERS.map(s => s.id), 'lock'].sort());
   for (const [k, d] of Object.entries(GLYPH)) assert.equal(/^[Mm][-\d. ]/.test(d) && d.length > 200 && !/[<>"]/.test(d), true, k);
-  assert.deepEqual(GLYPH_BY, ['Delapouite', 'Lorc']);
+  assert.deepEqual(GLYPH_BY, ['Delapouite', 'Lorc', 'Sbed']);
 });
 
 test('the app credits the people who drew the glyphs, and says where the body comes from', () => {

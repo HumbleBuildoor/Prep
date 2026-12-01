@@ -69,12 +69,14 @@ export const BASIC = 2;
 /** Where a thing is carried. Worn is on the figure; pockets and the day bag are trays. */
 export const LAYERS = [['worn', 'Worn'], ['pockets', 'Pockets'], ['bag', 'Day bag']].map(([id, name]) => ({ id, name }));
 
-// A rung: { id, tier, name, test, needs, flag }. needs: 'class' or 'licence' counts only once that is held. flag: 'sat' works only
-// where a satellite service covers, 'region' what qualifies differs by country. A ladder: { id, name, layer, zone, core, needs, flag, src, rungs, max }. Its own needs is for a
+// A rung: { id, tier, name, test, needs, flag, none }. needs: 'class' or 'licence' counts only once that is held. flag: 'sat' works
+// only where a satellite service covers, 'region' what qualifies differs by country. none: the rung is what a person falls back on
+// with nothing carried (their voice, their phone, bare hands): it says what an empty slot means, and is not a piece to pick. A ladder: { id, name, tag, layer, zone, core, needs, flag, src, rungs, max }. tag is the short name on its tile: the part of the
+// body for what is worn. Its own needs is for a
 // piece with no rung. Its flag: 'blade' a bladed piece carries a warning for public places, 'flight' airline rules apply.
 // src is [who, link] for the page the rated rungs rest on, or null where the tests are the app's own.
-const rg = (tier, id, name, test, extra) => ({ id, tier, name, test, needs: '', flag: '', ...extra });
-const ld = (id, name, layer, zone, core, src, rungs, extra) => ({ id, name, layer, zone, core, needs: '', flag: '', src, ...extra, rungs, max: rungs[rungs.length - 1].tier });
+const rg = (tier, id, name, test, extra) => ({ id, tier, name, test, needs: '', flag: '', none: false, ...extra });
+const ld = (id, name, layer, zone, core, src, rungs, extra) => ({ id, name, tag: zone ? zone.charAt(0).toUpperCase() + zone.slice(1) : name, layer, zone, core, needs: '', flag: '', src, ...extra, rungs, max: rungs[rungs.length - 1].tier });
 const S_NPS = ['US National Park Service, Ten Essentials', 'https://www.nps.gov/articles/10essentials.htm'];
 const S_UPF = ['ARPANSA, sun protective clothing', 'https://www.arpansa.gov.au/understanding-radiation/radiation-sources/more-radiation-sources/sun-protection-clothing'];
 const S_ARMY = ['Knapik and Reynolds, Load carriage in military operations', 'https://apps.dtic.mil/sti/pdfs/ADA330082.pdf'];
@@ -99,22 +101,22 @@ export const LADDERS = [
     rg(3, 'straps', 'NIOSH N95 or P100 with two head straps', 'Seal checked on your own face'),
     rg(4, 'hood', 'Fire escape hood to EN 403, type M', 'Covers smoke, carbon monoxide and other fire gases; single use')]),
   ld('neck', 'Neck wrap', 'worn', 'neck', false, S_UPF, [
-    rg(1, 'collar', 'Shirt collar', 'Covers little'),
+    rg(1, 'collar', 'Shirt collar', 'Covers little', { none: true }),
     rg(2, 'bandana', 'Cotton bandana or scarf', 'Sun, dust and sweat; a sling or pad in a pinch'),
     rg(3, 'upf', 'Neck gaiter with a UPF tag', 'Tag reads UPF 50 or 50+')]),
   ld('outfit', 'Outfit', 'worn', 'torso', false, S_NPS, [
-    rg(1, 'clothes', 'What you are wearing', 'Wet in the first shower'),
+    rg(1, 'clothes', 'What you are wearing', 'Wet in the first shower', { none: true }),
     rg(2, 'poncho', 'Packable poncho or rain jacket in the bag', 'Keeps rain off for the walk home'),
     rg(3, 'shell', 'Rain shell with taped seams, plus a UPF 50+ layer', 'Waterproof figure and UPF printed on the tags'),
     rg(4, 'seen', 'Rated, plus seen and dry', 'Reflective panel; spare dry layer in a dry bag'),
     rg(5, 'three', 'Three-layer breathable shell', 'Comfort in long rain')]),
   ld('gloves', 'Gloves', 'worn', 'hands', false, ['ANSI, hand protection classification (ANSI/ISEA 105)', 'https://blog.ansi.org/ansi/ansi-isea-105-2024-hand-protection-classification/'], [
-    rg(1, 'bare', 'Bare hands', 'Cut by the first broken glass'),
+    rg(1, 'bare', 'Bare hands', 'Cut by the first broken glass', { none: true }),
     rg(2, 'work', 'Leather or coated work gloves that fit', 'Grip and scrape protection'),
     rg(3, 'cut', 'Gloves with a cut level printed on them', 'ANSI A1 to A9, or EN 388 A to F. For glass and sheet metal: ANSI A4 or higher'),
     rg(4, 'usable', 'Rated, and usable', 'Touchscreen tips, knuckle padding, fine enough to tie a knot; a nitrile pair for first aid')]),
   ld('watch', 'Watch', 'worn', 'wrist', false, ['Federation of the Swiss Watch Industry, water resistance of watches', 'https://www.fhs.swiss/eng/resistancy.html'], [
-    rg(1, 'phone', 'Phone clock', 'Time dies with the phone'),
+    rg(1, 'phone', 'Phone clock', 'Time dies with the phone', { none: true }),
     rg(2, 'any', 'Any watch that runs without the phone', 'Keeps time for months on its own cell'),
     rg(3, 'tough', 'Diver-grade or shock-resistant watch', 'Marked 100 m (10 bar) or more; readable in the dark'),
     rg(4, 'sensor', 'Sensor or GPS watch', 'Compass, barometer and altimeter, or GPS with track-back; long battery or solar'),
@@ -124,15 +126,15 @@ export const LADDERS = [
     rg(2, 'closed', 'Closed shoes and socks', 'You could walk your get-home distance in them'),
     rg(3, 'walked', 'Proven on a real walk', 'You have walked that distance in them'),
     rg(4, 'socks', 'Rated, plus a sock system and protection', 'Thin synthetic liner under a thick wool sock; spare socks; safety shoes at the desk where debris is likely'),
-    rg(5, 'resole', 'Boots that can be resoled', 'Craft')]),
+    rg(5, 'resole', 'Boots that can be resoled', 'The sole can be replaced when it wears out')]),
   ld('bag', 'Day bag', 'worn', 'back', false, S_ARMY, [
     rg(1, 'tote', 'Tote, handbag or plastic bag', 'One hand is busy'),
     rg(2, 'pack', 'Any backpack or sling that closes', 'Both hands free'),
     rg(3, 'strap', 'Pack with a padded back and a chest or hip strap', 'Load sits close and stays put; rain cover or water-resistant fabric'),
     rg(4, 'plain', 'Rated, plus fast and plain', 'Quick-access pocket, inner organisation, a look that does not shout gear'),
-    rg(5, 'premium', 'Pro, in premium fabric with lifetime repair', 'Craft')]),
+    rg(5, 'premium', 'Pro, in premium fabric with lifetime repair', 'The maker promises to repair it for life')]),
   ld('light', 'Light', 'pockets', '', true, ['Streamlight, ANSI/PLATO FL1 ratings', 'https://streamlight.com/docs/default-source/ansi-documents/ansistandards_2018.pdf'], [
-    rg(1, 'phone', 'Phone torch', 'Drains the device you call for help with'),
+    rg(1, 'phone', 'Phone torch', 'Drains the device you call for help with', { none: true }),
     rg(2, 'torch', 'Any pocket or keychain torch', 'Lights a stairwell; charged or with a spare cell'),
     rg(3, 'fl1', 'Torch with FL1 figures on the box and a water rating', 'Lumens, run time and beam distance stated; splash-proof or better'),
     rg(4, 'headlamp', 'Rated, plus hands-free', 'A headlamp, a low mode for long run time, USB-C or common cells'),
@@ -143,33 +145,33 @@ export const LADDERS = [
     rg(3, 'wh', 'Capacity printed in watt-hours, 100 Wh or less', 'Flies in carry-on with no approval'),
     rg(4, 'fast', 'Rated, plus fast and complete', 'USB-C fast charging, two outputs, wall plug and short cables')], { flag: 'flight' }),
   ld('cash', 'Cash', 'pockets', '', true, ['De Nederlandsche Bank, cash in your emergency kit', 'https://www.dnb.nl/en/payments/cash-in-your-emergency-kit/'], [
-    rg(1, 'cards', 'Cards and e-wallet only', 'Useless when terminals are down'),
+    rg(1, 'cards', 'Cards and e-wallet only', 'Useless when terminals are down', { none: true }),
     rg(2, 'notes', 'Cash on you, in small notes', 'Covers a few days of basics; the amount is yours to set'),
     rg(3, 'split', 'Split and hidden', 'Two places; one is a money belt, neck pouch or hidden pocket'),
     rg(4, 'dry', 'Rated, and kept dry', 'Notes in a waterproof sleeve; a third reserve in the bag')]),
   ld('whistle', 'Whistle', 'pockets', '', true, S_FDMA, [
-    rg(1, 'voice', 'Your voice', 'Fails in minutes'),
+    rg(1, 'voice', 'Your voice', 'Fails in minutes', { none: true }),
     rg(2, 'pealess', 'Any pealess whistle on the keys', 'Works wet; you have blown it once'),
     rg(3, 'rescue', 'Rescue whistle with a stated loudness', 'The maker states the decibels; lanyard or clip')]),
   ld('tool', 'Tool', 'pockets', '', false, S_NPS, [
-    rg(1, 'keys', 'Keys and coins', 'Opens a tin badly'),
+    rg(1, 'keys', 'Keys and coins', 'Opens a tin badly', { none: true }),
     rg(2, 'keychain', 'Keychain tool', 'Scissors, screwdriver, opener, tweezers'),
     rg(3, 'pliers', 'Pliers multitool with locking tools', 'Tools lock open; the maker gives a long warranty'),
     rg(4, 'kit', 'Rated, plus a pocket repair kit', 'Bit set, tape wrapped on a card, cord, zip ties'),
-    rg(5, 'premium', 'Pro, in premium steel or titanium', 'Craft')], { flag: 'blade' }),
+    rg(5, 'premium', 'Pro, in premium steel or titanium', 'The maker names the steel grade; a finer build, the same job')], { flag: 'blade' }),
   ld('lighter', 'Fire', 'pockets', '', false, S_NPS, [
-    rg(1, 'none', 'Nothing carried', 'No flame'),
+    rg(1, 'none', 'Nothing carried', 'No flame', { none: true }),
     rg(2, 'gas', 'Disposable gas lighter', 'Lights first time'),
     rg(3, 'wet', 'Fire that works wet', 'Stormproof matches in a sealed case, or a lighter in a waterproof case, plus tinder'),
     rg(4, 'second', 'Rated, plus a second way', 'Ferro rod and tinder tabs'),
-    rg(5, 'metal', 'Refillable metal lighter built to last decades', 'Craft')]),
+    rg(5, 'metal', 'Refillable metal lighter built to last decades', 'Fuel, flint and wick can all be replaced')]),
   ld('pen', 'Pen and paper', 'pockets', '', false, null, [
-    rg(1, 'phone', 'Phone notes', 'Gone when the phone is'),
+    rg(1, 'phone', 'Phone notes', 'Gone when the phone is', { none: true }),
     rg(2, 'pen', 'Any pen, and a card with your key phone numbers', 'Numbers readable without a phone'),
     rg(3, 'wet', 'Writes when wet', 'Pencil or pressurised-ink pen, waterproof paper'),
-    rg(4, 'marker', 'Rated, plus a permanent marker', 'Marks bags, doors and tape')]),
+    rg(4, 'marker', 'Rated, plus a permanent marker', 'Marks bags, doors and tape')], { tag: 'Pen' }),
   ld('water', 'Water', 'bag', '', true, ['US CDC, water treatment when hiking, camping or travelling', 'https://cdc.gov/drinking-water/prevention/water-treatment-hiking-camping-traveling.html'], [
-    rg(1, 'buy', 'Buy on the way', 'Shops shut, taps dry'),
+    rg(1, 'buy', 'Buy on the way', 'Shops shut, taps dry', { none: true }),
     rg(2, 'bottle', 'Filled bottle, 500 ml or more', 'Refilled this week'),
     rg(3, 'filter', 'Filter bottle or straw with a stated pore size', '0.3 micron absolute or smaller: removes bacteria and parasites, not viruses'),
     rg(4, 'treat', 'Rated, plus disinfectant, or a metal bottle you can boil in', 'Filter, then chlorine dioxide tablets; or a rolling boil for 1 minute')]),
@@ -178,14 +180,14 @@ export const LADDERS = [
     rg(3, 'sealed', 'Sealed and backed up', 'Zip bag or waterproof pouch; an encrypted digital copy; a family photo')]),
   ld('meds', 'Medicine', 'bag', '', true, null, [
     rg(2, 'day', 'A day of your own medicine is on you', 'The app never asks what it is'),
-    rg(3, 'dry', 'Kept dry and labelled', 'Waterproof case; a written list that you keep')]),
-  ld('tq', 'Bleeding kit', 'bag', '', false, ['Committee on Tactical Combat Casualty Care, limb tourniquet review (2019)', 'https://jsomonline.org/wp-content/uploads/2024/02/2019427Montgomery.pdf'], [
-    rg(1, 'belt', 'Belt or cloth', 'Often fails to stop the flow'),
+    rg(3, 'dry', 'Kept dry and labelled', 'Waterproof case; a written list that you keep')], { tag: 'Meds' }),
+  ld('tq', 'First-aid kit', 'bag', '', false, ['Committee on Tactical Combat Casualty Care, limb tourniquet review (2019)', 'https://jsomonline.org/wp-content/uploads/2024/02/2019427Montgomery.pdf'], [
+    rg(1, 'belt', 'Belt or cloth', 'Often fails to stop the flow', { none: true }),
     rg(2, 'aid', 'Pocket first-aid kit', 'Plasters, wipes, gauze, tape'),
     rg(3, 'tq', 'Tourniquet from the CoTCCC list, bought from the maker or an authorised seller', 'CAT Gen 7, SOFTT-W, SAM XT, TMT, RMT-T, TX2 or TX3', { needs: 'class' }),
-    rg(4, 'kit', 'Rated, plus a full bleeding kit and a current first-aid certificate', 'Pressure bandage, packing gauze, gloves, shears', { needs: 'class' })], { needs: 'class' }),
+    rg(4, 'kit', 'Rated, plus a full bleeding kit and a current first-aid certificate', 'Pressure bandage, packing gauze, gloves, shears', { needs: 'class' })], { needs: 'class' , tag: 'Aid kit' }),
   ld('radio', 'Radio', 'bag', '', false, S_FDMA, [
-    rg(1, 'phone', 'Phone only', 'Silent when the network is down'),
+    rg(1, 'phone', 'Phone only', 'Silent when the network is down', { none: true }),
     rg(2, 'fm', 'Pocket AM/FM radio with spare cells', 'Receives news with no network'),
     rg(3, 'pair', 'Pair of licence-free two-way radios', 'On your country’s licence-free band, with its approval label', { flag: 'region' }),
     rg(4, 'ham', 'Amateur radio handheld', 'Needs the exam and the licence', { needs: 'licence' }),

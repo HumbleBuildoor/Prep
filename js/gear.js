@@ -99,6 +99,7 @@ export const CATALOG = {
     kit('shelter', 'outfit', 'Tough clothes', '<path d="M8 4 3.500 7l2 3.500L8 9.500V20h8V9.500l2.500 1 2-3.500L16 4a4 4 0 0 1-8 0z"/>'),
     kit('shelter', 'hat', 'Cap or hat', '<path d="M4.500 14a7.500 7.500 0 0 1 15 0M3 14h18v2.500H3z"/>'),
     kit('shelter', 'poncho', 'Raincoat or poncho', '<path d="M9 4h6l5 6-3 2v8H7v-8l-3-2z"/><path d="M9 4a3 3 0 0 0 6 0"/>'),
+    kit('shelter', 'neckwrap', 'Bandana or scarf', '<path d="M5 6c4 2.500 10 2.500 14 0l-1 5c-3.500 2.500-8.500 2.500-12 0z"/><path d="M10 12.500 8 20l4-2.500 2 2.500-1-7"/>'),
     kit('shelter', 'net', 'Mosquito net', '<path d="M4 20a8 14 0 0 1 16 0z"/><path d="M12 6v14M8 9.5V20M16 9.500V20M5 15h14M12 6V3"/>'),
     kit('shelter', 'fan', 'Battery fan', '<circle cx="12" cy="11" r="7"/><path d="M12 11c0-3 2-4 3-3s0 3-3 3zM12 11c-3 0-4-2-3-3s3 0 3 3zM12 11c0 3-2 4-3 3s0-3 3-3z"/><path d="M12 18v3M9 21h6"/>'),
   ],

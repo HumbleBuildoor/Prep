@@ -67,7 +67,7 @@ test('a thing is filled by a real piece or by a tick, and only cash, documents a
   assert.deepEqual(h.each.map(x => x.step), [1, 0]); assert.equal(h.step, 0); assert.deepEqual(h.worst.next.map(x => x.id), ['power']);
   // every thing that is not a tick has a tile in the gear catalogue to be added from, or is a power bank
   const G = await import('../js/gear.js');
-  for (const [cap, key] of [['comms', 'pen'], ['aid', 'tourniquet'], ['shelter', 'outfit'], ['shelter', 'hat'], ['tools', 'eyewear'], ['tools', 'watch'], ['comms', 'whistle'], ['aid', 'masks'], ['tools', 'workgloves'], ['carry', 'shoes'], ['tools', 'multitool'], ['cook', 'lighter'], ['comms', 'radio'], ['water', 'bottle'], ['light', 'torch'], ['light', 'headlamp']]) {
+  for (const [cap, key] of [['shelter', 'neckwrap'], ['carry', 'backpack'], ['comms', 'pen'], ['aid', 'tourniquet'], ['shelter', 'outfit'], ['shelter', 'hat'], ['tools', 'eyewear'], ['tools', 'watch'], ['comms', 'whistle'], ['aid', 'masks'], ['tools', 'workgloves'], ['carry', 'shoes'], ['tools', 'multitool'], ['cook', 'lighter'], ['comms', 'radio'], ['water', 'bottle'], ['light', 'torch'], ['light', 'headlamp']]) {
     const t = G.CATALOG[cap].find(x => x.key === key); assert.ok(t && t.label && t.icon && t.set.kind === key, cap + ':' + key);
   }
 });
@@ -87,17 +87,25 @@ test('every thing has a ladder, and every ladder is well formed', () => {
     assert.equal(X.rungs.some(r => r.tier === L.BASIC), true, X.id);                           // the essentials line is on every ladder
     assert.equal(new Set(X.rungs.map(r => r.id)).size, X.rungs.length, X.id);
     assert.equal(X.rungs.every(r => r.name && r.test), true, X.id);
+    assert.equal(X.rungs.every(r => r.test.trim().includes(' ')), true, X.id);                // what to look for is said in words, not in one
     assert.equal(X.max, X.rungs.at(-1).tier, X.id);
     assert.equal(X.src === null || (X.src.length === 2 && /^https:\/\//.test(X.src[1])), true, X.id);
     assert.equal(['', 'blade', 'flight'].includes(X.flag) && ['', 'class'].includes(X.needs), true, X.id);
     assert.equal(X.rungs.every(r => ['', 'sat', 'region'].includes(r.flag) && ['', 'class', 'licence'].includes(r.needs)), true, X.id);
     assert.equal(X.rungs.every(r => !r.needs || r.tier > L.BASIC), true, X.id);          // nothing below the line, or on it, waits for a class
+    assert.equal(X.rungs.every(r => !r.none || r.tier === 1), true, X.id);               // only a bottom rung can be a state and not a piece
+    assert.equal(typeof X.tag === 'string' && X.tag.length > 2 && X.tag.length <= 8, true, X.id);   // the name on its tile is short
   }
   assert.deepEqual(L.LAYERS.map(l => L.LADDERS.filter(x => x.layer === l.id).length), [9, 7, 5]);
   const worn = L.LADDERS.filter(x => x.layer === 'worn');
   assert.equal(new Set(worn.map(x => x.zone)).size, 9); assert.equal(worn.every(x => x.zone), true);
   assert.deepEqual([...L.CORE].sort(), tier(2).sort());                                        // the core is today's Core and Ready
   assert.equal(L.TIERS[L.BASIC], 'Basic'); assert.equal(L.TIERS.length, 6);
+  assert.deepEqual(worn.map(x => x.tag), ['Head', 'Eyes', 'Face', 'Neck', 'Torso', 'Hands', 'Wrist', 'Feet', 'Back']);         // what is worn is named by where it sits
+  assert.deepEqual(L.LADDERS.filter(x => x.layer !== 'worn').map(x => x.tag), ['Light', 'Power', 'Cash', 'Whistle', 'Tool', 'Fire', 'Pen', 'Water', 'Papers', 'Meds', 'Aid kit', 'Radio']);
+  // a bottom rung that is what a person falls back on with nothing carried is not a piece to pick; a cap, a tote or a loose mask is
+  assert.deepEqual(L.LADDERS.flatMap(x => x.rungs.filter(r => r.none).map(r => x.id + '.' + r.id)), ['neck.collar', 'outfit.clothes', 'gloves.bare', 'watch.phone', 'light.phone', 'cash.cards', 'whistle.voice', 'tool.keys', 'lighter.none', 'pen.phone', 'water.buy', 'tq.belt', 'radio.phone']);
+  assert.equal(L.LADDERS.every(x => x.rungs.some(r => !r.none && r.tier <= L.BASIC)), true);                               // every ladder has a rung at Basic or below that can be picked
 });
 
 test('a piece logged before tiers reads as Basic, and so does an old tick', () => {
