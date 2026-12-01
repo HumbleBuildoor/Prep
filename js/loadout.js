@@ -151,6 +151,45 @@ export const LADDERS = [
     rg(4, 'ham', 'Amateur radio handheld', 'Needs the exam and the licence', { needs: 'licence' }),
     rg(5, 'sat', 'Two-way satellite messenger', 'Sends and receives with no network', { flag: 'sat' })]),
 ];
+// ---------- flags: what a slot says about the law, a flight, a class, a licence, the country and satellite cover ----------
+// A flag is a note, never a gate of its own: a class and a licence gate a rung through `needs`, and the note says why. text holds
+// anywhere. by: a line for a country whose rule the app has read, with where it was read: [who, link]. No country is assumed: the
+// app passes the one the phone's clock is set to, and a country with no line gets the words that hold anywhere.
+const ACT357 = 'https://www.moha.gov.my/utama/images/Bahagian%20Keselamatan%20dan%20Ketenteraman%20Awam/AKTA/BAHAN%20KAKISAN/CORROSIVE%20AND%20EXPLOSIVE%20SUBSTANCES%20AND%20OFFENSIVE%20WEAPONS%20ACT%201958.pdf';
+export const FLAGS = {
+  blade: { name: 'Blade', text: 'A blade in a public place can be an offence. Carry one only where your law allows it.',
+    by: { MY: { text: 'Malaysia: carrying anything that is likely to cause hurt as a weapon, in a public place and with no lawful purpose, is an offence with 5 to 10 years in prison. The carrier must prove the purpose.', src: ['Act 357, section 6', ACT357] } } },
+  flight: { name: 'Flying', text: 'Carry-on only, at most two for each passenger, not recharged on board. Up to 100 Wh needs no approval.',
+    src: ['ICAO, power bank restrictions (2026)', 'https://www.icao.int/news/new-power-bank-restrictions-will-safeguard-international-aviation'] },
+  class: { name: 'Class', text: 'A tourniquet counts once a bleeding-control class is in date.' },
+  licence: { name: 'Licence', text: 'Use an amateur radio only with a licence. It counts once a radio licence is logged.' },
+  region: { name: 'Country', text: 'Which radios need no licence differs by country. Look for your country’s approval label.',
+    by: { MY: { text: 'Malaysia: PMR446 radios, on 446 MHz at up to 0.5 W, need no licence when they carry a SIRIM or MCMC label.', src: ['MCMC Class Assignment No. 2 of 2025, as a Malaysian operator sums it up', 'https://hamradio.my/2026/05/malaysias-license-free-walkie-talkie-frequencies-the-2025-mcmc-update-you-need-to-know/'] } } },
+  sat: { name: 'Satellite', text: 'Works only where its service covers. Check the maker’s list for your country before you buy.' },
+};
+/** The notes of a slot, in the order they are shown: [{ id, rungs }]. rungs: the rungs a note is about; none when it is about the whole slot. */
+export function flagsOf(id) {
+  const L = ladder(id), out = [];
+  if (!L) return out;
+  const put = (f, r) => { if (!f || !FLAGS[f]) return; let x = out.find(z => z.id === f); if (!x) out.push(x = { id: f, rungs: [] }); if (r) x.rungs.push(r); };
+  put(L.flag); put(L.needs);
+  for (const r of L.rungs) { put(r.needs, r.id); put(r.flag, r.id); }
+  return out;
+}
+/** A flag's line for a country: { text, src }, or null when the app has not read that country's rule. */
+export const flagNote = (flag, region) => ((FLAGS[flag] || {}).by || {})[String(region || '').toUpperCase()] || null;
+/** The airline's line for a power bank with no approval, in Wh, and how many a passenger may carry. */
+export const FLY_WH = 100, FLY_MOST = 2;
+/**
+ * How the power banks carried stand against the airline's line: { n, known, over, near, many }. A piece's cap is in Wh. It may be
+ * the figure printed on the label, or the app's estimate of what the pack gives, which is 0.85 of that. So a cap over the line is
+ * over; one at 0.85 of the line or less is under either way; and between the two only the label can say (near).
+ */
+export function flight(pieces) {
+  const all = (Array.isArray(pieces) ? pieces : []).filter(Boolean), caps = all.map(p => Number(p.cap)).filter(c => c > 0);
+  return { n: all.length, known: caps.length, over: caps.filter(c => c > FLY_WH).length, near: caps.filter(c => c > FLY_WH * 0.85 && c <= FLY_WH).length, many: all.length > FLY_MOST };
+}
+
 /** The eight core things. A set is made of these: every one of them at a tier, or at the top of its own ladder. */
 export const CORE = LADDERS.filter(x => x.core).map(x => x.id);
 /** A thing's ladder, or null. */

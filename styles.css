@@ -842,6 +842,7 @@ details.fig > summary { display: flex; align-items: center; gap: 12px; padding: 
 .lo-pane.t0 .lo-box { border-style: dashed; background: var(--surface); color: #55564a; }
 .lo-pane.s-lock .lo-box { border-color: #c9a24a; color: #c9a24a; }
 .lo-pane.s-ask .lo-box::after { content: "?"; position: absolute; right: 3px; top: 2px; font: 700 10px/1 var(--mono); color: var(--accent); }
+.lo-pane.s-warn .lo-box::before { content: "!"; position: absolute; left: 4px; top: 2px; font: 700 10px/1 var(--mono); color: var(--warn); }
 .lo-pane b { font: 500 9px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
 .lo-pane.sel .lo-box { border-style: solid; border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); } .lo-pane.sel b { color: var(--ink); }
 .lo-pane:focus-visible { outline: none; } .lo-pane:focus-visible .lo-box { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -868,6 +869,15 @@ details.fig > summary { display: flex; align-items: center; gap: 12px; padding: 
 .rg.next { border-color: var(--accent); }
 .rg.ref { opacity: .72; } .rg.ref.mine { opacity: 1; }
 .rg-t .mono em.rg-lock { color: var(--warn); background: none; box-shadow: inset 0 0 0 1px var(--warn); }
+.rg-t .mono em.rg-flag { color: var(--muted); background: none; box-shadow: inset 0 0 0 1px #55564a; }
+/* The notes of a slot: the law, a flight, a class, a licence, the country, satellite cover. */
+.slt-flags { display: grid; gap: 6px; }
+.fl { display: grid; gap: 3px; margin: 0; padding: 8px 10px; border: 1px solid var(--line); background: var(--bg); font-size: 12.5px; line-height: 1.45; color: var(--muted); }
+.fl > .mono { color: var(--ink); font-size: 9.5px; }
+.fl b { display: block; margin-top: 2px; font-weight: 500; color: var(--ink); } .fl i { display: block; margin-top: 2px; font-style: normal; }
+.fl a { display: block; margin-top: 2px; color: inherit; text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; } .fl .link { display: block; margin-top: 4px; }
+.fl.warn { border-color: var(--warn); } .fl.warn > .mono, .fl.warn b { color: var(--warn); }
+.fl.done > .mono { color: var(--t2); } .fl.law > .mono { color: var(--warn); }
 .slt-src { margin: 0; font-size: 12px; line-height: 1.45; } .slt-src a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .eq.s-on[class*=" t"] { border-color: var(--c); } .eq.s-on[class*=" t"] .eq-pic { border-color: var(--c); color: var(--c); } .eq.s-on[class*=" t"] .eq-k { color: var(--c); }
 .eqc-stats span.on[class*=" t"] { border-color: var(--c); color: var(--c); }

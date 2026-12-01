@@ -121,3 +121,13 @@ test('two days on the stores give the household its own litres a person a day', 
   assert.equal(P.perHead(P.drillOf('door'), 7, 2), null);
   assert.equal(P.DRILLS.every(x => x.how.length === 4 && x.fails.length >= 6 && x.safe), true);
 });
+
+test('a radio licence is logged with the classes, and is no first-aid training', () => {
+  const T = '2026-12-01';
+  assert.deepEqual(P.SKILLS.map(x => x.id), ['firstaid', 'cpr', 'bleed', 'radio', 'other']);
+  const p = P.saveSkill({}, { id: 'r', kind: 'radio', taken: '2026-01-10', until: '2031-01-09' });
+  assert.equal(p.skills.length, 1);
+  const r = P.read(p, 40, T);
+  assert.equal(r.skills[0].label, 'Radio licence'); assert.equal(r.skills[0].fresh, true); assert.equal(r.skills[0].aid, false); assert.equal(r.trained, false);
+  assert.equal(P.read(P.saveSkill({}, { id: 'r', kind: 'radio', taken: '2020-01-10', until: '2025-01-09' }), 40, T).skills[0].fresh, false);
+});

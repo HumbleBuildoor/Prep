@@ -40,8 +40,8 @@ export const DRILLS = [
     fails: ['Water ran short', 'Food nobody wanted to eat', 'Could not cook something', 'Nothing to open a tin with', 'Phone power ran short', 'Washing or the toilet was a problem', 'A pet ran short'] },
 ];
 
-/** The classes the app knows by name. Anything else is logged in the household's own words. */
-export const SKILLS = [{ id: 'firstaid', name: 'First aid' }, { id: 'cpr', name: 'CPR' }, { id: 'bleed', name: 'Bleeding control' }, { id: 'other', name: 'Another class' }];
+/** The classes the app knows by name. A radio licence is logged like one: a day it was given and a day it ends. Anything else is logged in the household's own words. */
+export const SKILLS = [{ id: 'firstaid', name: 'First aid' }, { id: 'cpr', name: 'CPR' }, { id: 'bleed', name: 'Bleeding control' }, { id: 'radio', name: 'Radio licence' }, { id: 'other', name: 'Another class' }];
 /** The classes that count as someone trained in first aid. */
 export const AID = ['firstaid', 'cpr', 'bleed'];
 /** Days after which a skill is worth practising again: hands-on first-aid skills fall off within about 90 days of a class (Anderson, Gaetz and Masse, 2011). */

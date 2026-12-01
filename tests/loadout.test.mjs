@@ -189,3 +189,36 @@ test('a set can be shown before it is owned, and every slot names its next rung'
   assert.equal(L.nextRung('light', 0).id, 'torch'); assert.equal(L.nextRung('light', 1).id, 'torch');   // never "improvise" as advice
   assert.equal(L.nextRung('light', 2).id, 'fl1'); assert.equal(L.nextRung('whistle', 3), null); assert.equal(L.nextRung('nothing', 0), null);
 });
+
+test('a slot carries its notes: the law, a flight, a class, a licence, the country, satellite cover', () => {
+  const ids = id => L.flagsOf(id).map(f => f.id);
+  assert.deepEqual(ids('tool'), ['blade']); assert.deepEqual(ids('power'), ['flight']); assert.deepEqual(ids('watch'), ['sat']);
+  assert.deepEqual(L.flagsOf('tq'), [{ id: 'class', rungs: ['tq', 'kit'] }]);
+  assert.deepEqual(L.flagsOf('radio'), [{ id: 'region', rungs: ['pair'] }, { id: 'licence', rungs: ['ham'] }, { id: 'sat', rungs: ['sat'] }]);
+  assert.deepEqual(ids('light'), []); assert.deepEqual(L.flagsOf('nothing'), []);
+  // every flag and every need a ladder or a rung names has its note, and every note is used
+  const used = new Set(L.LADDERS.flatMap(x => [x.flag, x.needs, ...x.rungs.flatMap(r => [r.flag, r.needs])]).filter(Boolean));
+  assert.deepEqual([...used].sort(), Object.keys(L.FLAGS).sort());
+  for (const [k, F] of Object.entries(L.FLAGS)) {
+    assert.equal(typeof F.name === 'string' && F.name.length <= 10 && F.text.length > 20, true, k);
+    assert.equal(!F.src || (F.src.length === 2 && /^https:\/\//.test(F.src[1])), true, k);
+    for (const [c, N] of Object.entries(F.by || {})) {                       // a country's own line always says where it was read
+      assert.equal(/^[A-Z]{2}$/.test(c) && N.text.length > 20 && N.src.length === 2 && /^https:\/\//.test(N.src[1]), true, k + ':' + c);
+    }
+  }
+  // a country with no line gets the words that hold anywhere; no country is assumed
+  assert.equal(L.flagNote('blade', 'MY').src[0], 'Act 357, section 6'); assert.equal(L.flagNote('blade', 'my').text.startsWith('Malaysia:'), true);
+  assert.equal(L.flagNote('blade', 'SG'), null); assert.equal(L.flagNote('blade', ''), null); assert.equal(L.flagNote('blade', undefined), null);
+  assert.equal(L.flagNote('flight', 'MY'), null); assert.equal(L.flagNote('nothing', 'MY'), null);
+  assert.equal(/Malaysia|Act 357|SIRIM/.test(Object.values(L.FLAGS).map(F => F.text).join(' ')), false);
+});
+
+test('power banks against the airline line: over, under, or only the label can say', () => {
+  assert.deepEqual([L.FLY_WH, L.FLY_MOST], [100, 2]);
+  assert.deepEqual(L.flight([]), { n: 0, known: 0, over: 0, near: 0, many: false });
+  assert.deepEqual(L.flight([{ cap: 31 }, { cap: 63 }]), { n: 2, known: 2, over: 0, near: 0, many: false });
+  assert.deepEqual(L.flight([{ cap: 85 }]), { n: 1, known: 1, over: 0, near: 0, many: false });           // 85 is under whether it is the label or the estimate
+  assert.deepEqual(L.flight([{ cap: 86 }, { cap: 100 }]), { n: 2, known: 2, over: 0, near: 2, many: false });
+  assert.deepEqual(L.flight([{ cap: 101 }, {}, { cap: null }]), { n: 3, known: 1, over: 1, near: 0, many: true });
+  assert.equal(L.flight(undefined).n, 0); assert.equal(L.flight([null, { cap: 'x' }]).known, 0);
+});
