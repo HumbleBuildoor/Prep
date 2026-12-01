@@ -1126,3 +1126,7 @@ body.tac .lvl-scan { align-items: flex-start; margin-top: 0; }
   .radar .sys .ico { animation: none; opacity: 1; } .radar .sys.lv-off .ico { opacity: .45; } .radar .sys .halo { animation: none; opacity: 0; }
 }
 .lvl-n, .lvl-rank { pointer-events: none; }
+
+/* 1.63: a count split over places */
+.splitrows { display: grid; gap: 6px; margin: 4px 0 8px; }
+.splitrows .cf-q { display: flex; align-items: center; justify-content: space-between; gap: 12px; }

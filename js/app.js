@@ -26,7 +26,7 @@ import * as FIG from './figure.js';
 import { GLYPH } from './glyphs.js';
 import * as IN from './intake.js';
 
-const APP_VERSION = '1.62.1';
+const APP_VERSION = '1.63.0';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -3262,6 +3262,35 @@ const loFits = (thing, it) => (thing === 'power' ? it.area === 'power' && it.typ
 const carryThing = it => { const L = LO.LADDERS.find(l => !LO.isTick(l.id) && loFits(l.id, it)); return L ? L.id : ''; };
 /** Who can carry a piece, as [value, label] for each adult. The one this phone belongs to, or the only one, reads "On me". */
 const carryOpts = () => Array.from({ length: adultsN() }, (_, i) => ['op:' + i, adultsN() === 1 || S.me === i ? 'On me' : `On ${opName(i)}`]);
+/**
+ * A count split over places, worked out for saving. parts: { place or 'op:<i>': how many }. Returns { total, base, moves, ops, list }:
+ * the lot is saved at base, moves go from there to the other places, and each adult in ops carries one. A carried piece is kept at
+ * home, so home is the base whenever anyone carries one. list is [value, n, label] of the parts that hold any, in the order shown.
+ */
+function splitPlan(parts, canCarry) {
+  const locs = S.settings.locations, labels = Object.fromEntries(carryOpts()), home = homeLoc();
+  const list = locs.map(l => [l, Math.max(0, Math.round(C.num((parts || {})[l]) || 0)), l])
+    .concat(canCarry ? carryOpts().map(([v]) => [v, Math.min(1, Math.max(0, Math.round(C.num((parts || {})[v]) || 0))), labels[v]]) : []).filter(p => p[1] > 0);
+  const ops = list.filter(p => carryOp(p[0]) !== null).map(p => carryOp(p[0])), at = list.filter(p => carryOp(p[0]) === null);
+  const base = ops.length || at.some(p => p[0] === home) ? home : at.length ? at[0][0] : home;
+  return { total: list.reduce((n, p) => n + p[1], 0), base, moves: at.filter(p => p[0] !== base).map(p => ({ to: p[0], qty: p[1] })), ops, list };
+}
+/** The steppers of a split: one row for each place, and one for each adult who could carry a piece. attr marks whose they are. */
+const splitHTML = (parts, canCarry, attr) => { const P = splitPlan(parts, canCarry), n = v => (P.list.find(p => p[0] === v) || [0, 0])[1];
+  return `<div class="splitrows">${S.settings.locations.map(l => [l, l]).concat(canCarry ? carryOpts() : []).map(([v, l]) => `<div class="cf-q"><span class="mono">${esc(l)}</span><div class="jstepper"><button class="btn" type="button" data-x="sless" data-v="${esc(v)}"${attr} aria-label="One fewer: ${esc(l)}">−</button><b>${n(v)}</b><button class="btn" type="button" data-x="smore" data-v="${esc(v)}"${attr} aria-label="One more: ${esc(l)}">+</button></div></div>`).join('')}
+    <p class="note">${P.total} in all. A step up takes one from ${esc((parts || {})._from || homeLoc())}.${canCarry ? ' A person carries one.' : ''}</p><div class="actions start"><button class="btn small" type="button" data-x="unsplit"${attr}>Keep them in one place</button></div></div>`; };
+/**
+ * One step of a split's stepper. The count stays what it was: a step up on a place takes one from the place the lot started in
+ * (parts._from), and a step down gives it back. On that place itself, or once it is empty, a step changes the count.
+ */
+const splitStep = (parts, v, up) => {
+  const n = k => Math.max(0, Math.round(C.num(parts[k]) || 0)), from = parts._from, cur = n(v), cap = carryOp(v) !== null ? 1 : Infinity;
+  if (up && cur >= cap) return parts;
+  if (!up && cur <= 0) return parts;
+  parts[v] = cur + (up ? 1 : -1);
+  if (from && v !== from) { if (up && n(from) > 0) parts[from] = n(from) - 1; else if (!up) parts[from] = n(from) + 1; }
+  return parts;
+};
 const carryOp = v => (/^op:\d+$/.test(String(v)) && Number(String(v).slice(3)) < adultsN() ? Number(String(v).slice(3)) : null);
 /** The pieces offered when a new one is added for a thing: { label, icon, set }. Two at most, the ones most often carried. */
 const loNew = thing => (thing === 'power' ? TEMPLATES.power.map(t => ({ label: t.label, icon: AREA_ICON.power, set: { area: 'power', ...t.set } })) : loTiles(thing).slice(0, 2).map(t => ({ label: t.label, icon: t.icon, set: t.set })));
@@ -5126,8 +5155,11 @@ function openIntake(file) {
     }
     // Everyday carry: the list's own words, or the person's choice here, put a piece on someone and in its slot of the loadout.
     for (const e of entries) {
-      delete e.op; delete e.lo;
+      delete e.op; delete e.lo; delete e.split;
       if (e.do !== 'add') continue;
+      // A count split over places by hand: the steppers are the count and the places, so neither is asked again.
+      const sp = (edits[e.i] || {}).split, P = sp ? splitPlan(sp, !!carryThing(e.item)) : null;
+      if (P && P.total > 0) { e.split = P; e.item.qty = P.total; e.item.location = P.base; e.ask = e.ask.filter(a => a !== 'place' && a !== 'qty'); continue; }
       const x = edits[e.i] || {}, thing = carryThing(e.item);
       if (!thing || (x.loc !== undefined && carryOp(x.loc) === null)) continue;
       const op = x.loc !== undefined ? carryOp(x.loc) : !e.carry ? null : adultsN() === 1 ? 0 : S.me !== null && S.me < adultsN() ? S.me : null;
@@ -5135,7 +5167,7 @@ function openIntake(file) {
       else if (e.carry && !e.ask.includes('place')) e.ask.push('place');      // carried, and the list does not say by whom
     }
   };
-  const whereOf = e => (e.op !== undefined ? carryOpts()[e.op][1] : e.item.location);
+  const whereOf = e => (e.split ? e.split.list.map(p => `${p[1]} ${p[2]}`).join(', ') : e.op !== undefined ? carryOpts()[e.op][1] : e.item.location);
   const take = r => {
     const at = IN.best(r.tables);
     if (at < 0) { err = 'No list was found in that. Each thing needs a name.'; stage = 'pick'; return paint(); }
@@ -5159,8 +5191,9 @@ function openIntake(file) {
   const titleOf = e => [e.item.brand, e.item.model].filter(Boolean).join(' ') || e.item.name || 'No name';
   const editor = e => `<li class="in-edit">${e.do === 'update' ? `<p class="note">Its name and figures go onto the one you logged before, so it is not counted twice.</p><div class="actions start"><button class="btn small" data-x="asnew" data-i="${e.i}">Add as a new item instead</button></div>`
     : `<label class="f">What it is<select data-e="what" data-i="${e.i}">${whatOpts(e.value)}</select></label>
-      <div class="grid2"><label class="f">Where it is kept<select data-e="where" data-i="${e.i}">${e.ask.includes('place') ? '<option value="" selected disabled>Choose where</option>' : ''}${s.locations.map(l => opt(l, l, e.op !== undefined || e.ask.includes('place') ? '' : e.item.location)).join('')}${carryThing(e.item) ? carryOpts().map(([v, l]) => opt(v, l, e.op !== undefined ? 'op:' + e.op : '')).join('') : ''}</select></label>
+      ${(edits[e.i] || {}).split ? splitHTML(edits[e.i].split, !!carryThing(e.item), ` data-i="${e.i}"`) : `<div class="grid2"><label class="f">Where it is kept<select data-e="where" data-i="${e.i}">${e.ask.includes('place') ? '<option value="" selected disabled>Choose where</option>' : ''}${s.locations.map(l => opt(l, l, e.op !== undefined || e.ask.includes('place') ? '' : e.item.location)).join('')}${carryThing(e.item) ? carryOpts().map(([v, l]) => opt(v, l, e.op !== undefined ? 'op:' + e.op : '')).join('') : ''}</select></label>
         <label class="f">How many<input data-e="qty" data-i="${e.i}" type="number" inputmode="decimal" min="0" step="1" value="${esc(e.item.qty)}"></label></div>
+      ${(C.num(e.item.qty) || 0) > 1 ? `<div class="actions start"><button class="btn small" type="button" data-x="split" data-i="${e.i}">Split between places</button></div>` : ''}`}
       ${GEAR.holdsWater(e.item) ? `<label class="f">Litres each<input data-e="litres" data-i="${e.i}" type="number" inputmode="decimal" min="0" step="any" value="${esc(val(e.item.holdsL))}"></label>` : ''}
       ${e.src.where ? `<p class="note">The list says: ${esc(e.src.where)}</p>` : ''}${e.item.notes ? `<p class="note in-notes">${esc(e.item.notes)}</p>` : ''}`}</li>`;
   const rowOf = e => {
@@ -5219,7 +5252,10 @@ function openIntake(file) {
         if (C.num(it.checkEveryMonths)) it.lastChecked = tdy;
         if (e.ask.length) { it.ask = e.ask.slice(); asks++; }
         await commit(it, 'IMPORT', it.qty); added++;
-        if (e.op !== undefined) {      // one is carried, in its slot; any others stay with the gear at home
+        if (e.split) {      // saved whole at its base, then shared out: so many to each other place, and one to each adult who carries it
+          await applyMoves(e.split.moves.map(m => ({ id: it.id, qty: m.qty, to: m.to })));
+          for (const op of e.split.ops) if (await equip(it.id, op, carryThing(it))) carried++;
+        } else if (e.op !== undefined) {      // one is carried, in its slot; any others stay with the gear at home
           const got = await equip(it.id, e.op, e.lo), mine = got && got !== it.id ? live().find(z => z.id === got) : null;
           if (mine && (mine.ask || !mine.confirmed)) { const n = { ...mine, confirmed: true, countedAt: tdy }; delete n.ask; await commit(n, 'EDIT', 0); }
           if (got) carried++;
@@ -5252,6 +5288,15 @@ function openIntake(file) {
       }
       if (x === 'open') { open = open === i ? -1 : i; return paint(); }
       if (x === 'asnew') { (edits[i] || (edits[i] = {})).asNew = true; build(); open = i; return paint(); }
+      if (x === 'split' || x === 'unsplit' || x === 'sless' || x === 'smore') {
+        const en = entries.find(q => q.i === i), ed = edits[i] || (edits[i] = {});
+        if (!en) return;
+        // It starts from where the row stands: one on the person who carries it, the rest at its place.
+        if (x === 'split') { const n = Math.max(1, Math.round(C.num(en.item.qty) || 1)); ed.split = en.op !== undefined ? { ['op:' + en.op]: 1, [homeLoc()]: n - 1, _from: homeLoc() } : { [en.item.location]: n, _from: en.item.location }; }
+        else if (x === 'unsplit') delete ed.split;
+        else if (ed.split) splitStep(ed.split, b.dataset.v, x === 'smore');
+        build(); open = i; return paint();
+      }
       if (x === 'group') {
         const mine = entries.filter(en => en.do !== 'out' && en.group === b.dataset.g), on = !mine.every(en => en.on);
         for (const en of mine) { (edits[en.i] || (edits[en.i] = {})).on = on; en.on = on; }
@@ -5288,7 +5333,7 @@ function openConfirm() {
   const list = toConfirm();
   if (!list.length) { toast('Nothing is waiting to be confirmed.'); return; }
   const locs = S.settings.locations, bags = bagLocs();
-  const st = new Map(list.map(it => [it.id, { loc: it.location, qty: C.num(it.qty) || 0, litres: C.num(it.holdsL), later: false, split: false }]));
+  const st = new Map(list.map(it => [it.id, { loc: it.location, qty: C.num(it.qty) || 0, litres: C.num(it.holdsL), later: false, split: false, parts: null }]));
   let busy = false;
   // A count that divides evenly over the grab bags may be one in each: two power banks, two bags.
   const each = x => (bags.length > 1 && x.qty >= bags.length && x.qty % bags.length === 0 ? x.qty / bags.length : 0);
@@ -5300,8 +5345,9 @@ function openConfirm() {
         return `<li class="cf${x.later ? ' off' : ''}" data-id="${esc(it.id)}"><div class="cf-h"><span class="thumb sm a-${esc(it.area)}">${it.area === 'kit' || GEAR.isGear(it) ? gearIcon(it) : areaIcon(it.area)}</span>
           <span class="row-text"><span class="nm">${esc(GEAR.isGear(it) ? GEAR.title(it) : it.name)}</span>${GEAR.isGear(it) && GEAR.identified(it) && it.name ? `<span class="mt">${esc(it.name)}</span>` : ''}</span>
           <button class="chip" data-x="later" aria-pressed="${x.later}">Later</button></div>
-          ${a.includes('place') ? `<div class="chiprow" role="group" aria-label="Where it is kept">${locs.map(l => `<button class="chip" data-x="loc" data-v="${esc(l)}" aria-pressed="${!x.split && x.loc === l}">${esc(l)}</button>`).join('')}${carryThing(it) && !isCarried(it) ? carryOpts().filter((_, k) => S.me === null || S.me >= adultsN() || S.me === k).map(([cv, cl]) => `<button class="chip" data-x="loc" data-v="${cv}" aria-pressed="${!x.split && x.loc === cv}">${esc(cl)}</button>`).join('') : ''}${per ? `<button class="chip" data-x="split" aria-pressed="${x.split}">${esc(n1(per))} in each bag</button>` : ''}</div>` : ''}
-          ${a.includes('qty') ? `<div class="cf-q"><span class="mono">How many</span><div class="jstepper"><button class="btn" type="button" data-x="less" aria-label="One fewer">−</button><b>${esc(n1(x.qty))}</b><button class="btn" type="button" data-x="more" aria-label="One more">+</button></div></div>` : ''}
+          ${x.parts ? splitHTML(x.parts, !!carryThing(it) && !isCarried(it), '') : ''}
+          ${a.includes('place') && !x.parts ? `<div class="chiprow" role="group" aria-label="Where it is kept">${locs.map(l => `<button class="chip" data-x="loc" data-v="${esc(l)}" aria-pressed="${!x.split && x.loc === l}">${esc(l)}</button>`).join('')}${carryThing(it) && !isCarried(it) ? carryOpts().filter((_, k) => S.me === null || S.me >= adultsN() || S.me === k).map(([cv, cl]) => `<button class="chip" data-x="loc" data-v="${cv}" aria-pressed="${!x.split && x.loc === cv}">${esc(cl)}</button>`).join('') : ''}${per ? `<button class="chip" data-x="split" aria-pressed="${x.split}">${esc(n1(per))} in each bag</button>` : ''}${x.qty > 1 ? '<button class="chip" data-x="parts">Split…</button>' : ''}</div>` : ''}
+          ${a.includes('qty') && !x.parts ? `<div class="cf-q"><span class="mono">How many</span><div class="jstepper"><button class="btn" type="button" data-x="less" aria-label="One fewer">−</button><b>${esc(n1(x.qty))}</b><button class="btn" type="button" data-x="more" aria-label="One more">+</button></div></div>` : ''}
           ${a.includes('litres') ? `<label class="cf-q"><span class="mono">Litres each</span><input class="cf-l" type="number" inputmode="decimal" min="0" step="any" value="${esc(val(x.litres))}" placeholder="?" aria-label="Litres one of them holds"></label>` : ''}</li>`; }).join('')}</ul>
       <div class="actions in-go"><button class="btn primary" data-x="confirm"${n && !busy ? '' : ' disabled'}>Confirm ${plural(n, 'item')}</button></div></div>`;
     dlg.scrollTop = y;
@@ -5316,6 +5362,9 @@ function openConfirm() {
       if (v && x === 'later') v.later = !v.later;
       else if (v && x === 'loc') { v.loc = b.dataset.v; v.split = false; v.later = false; }
       else if (v && x === 'split') { v.split = !v.split; v.later = false; }
+      else if (v && x === 'parts') { v.parts = (from => ({ [from]: Math.max(1, Math.round(v.qty)), _from: from }))(v.loc && carryOp(v.loc) === null ? v.loc : homeLoc()); v.split = false; v.later = false; }
+      else if (v && x === 'unsplit') v.parts = null;
+      else if (v && v.parts && (x === 'sless' || x === 'smore')) { splitStep(v.parts, b.dataset.v, x === 'smore'); v.later = false; }
       else if (v && (x === 'less' || x === 'more')) { v.qty = Math.max(0, round3(v.qty + (x === 'more' ? 1 : -1))); v.later = false; if (!each(v)) v.split = false; }
       else if (x === 'confirm' && !busy) {
         busy = true; paint();
@@ -5330,6 +5379,15 @@ function openConfirm() {
             if (a.includes('litres') && c.litres !== null && c.litres > 0) next.holdsL = round3(c.litres);
             if (a.includes('litres') && !(C.num(next.holdsL) > 0)) next.ask = ['litres']; else delete next.ask;
             if (a.includes('qty')) { next.qty = round3(c.qty); next.confirmed = true; next.countedAt = tdy; }
+            const P = a.includes('place') && c.parts ? splitPlan(c.parts, !!carryThing(cur) && !isCarried(cur)) : null;
+            if (P && P.total > 0) {      // split by hand: the steppers are the count and the places
+              Object.assign(next, { qty: P.total, location: P.base, confirmed: true, countedAt: tdy });
+              await commit(next, 'EDIT', P.total - had);
+              await applyMoves(P.moves.map(m => ({ id: next.id, qty: m.qty, to: m.to })));
+              for (const o of P.ops) await equip(next.id, o, carryThing(next));
+              if (next.ask) left++; else done++;
+              continue;
+            }
             const split = a.includes('place') && c.split && each({ qty: C.num(next.qty) || 0 }), op = a.includes('place') && !split ? carryOp(c.loc) : null;
             if (a.includes('place')) next.location = split ? bags[0] : op !== null ? homeLoc() : c.loc;
             await commit(next, 'EDIT', (C.num(next.qty) || 0) - had);
