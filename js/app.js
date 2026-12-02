@@ -31,8 +31,10 @@ import * as PO from './payoff.js';
 import * as WL from './waterladder.js';
 import * as OW from './overwatch.js';
 import * as CP from './compass.js';
+import * as GR from './grade.js';
+import * as PK from './picks.js';
 
-const APP_VERSION = '1.76.0';
+const APP_VERSION = '1.77.0';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -502,6 +504,7 @@ function rowHTML(it) {
     miss.length ? '<span class="pill p-draft">Needs details</span>' : '',
     isLow(it) ? `<span class="pill p-expired">${q === 0 ? 'Out' : 'Low'}</span>` : '',
     askOf(it).length ? '<span class="pill p-estimate">To confirm</span>' : '',
+    it.spec ? (g => (g && g.tier ? `<span class="pill p-tier t${g.tier}" title="Graded by its facts">${esc(GR.TIERS[g.tier])}</span>` : ''))(GR.gradeOf(it, gradeCtx())) : '',
     it.intelAt ? `<span class="pill p-intel" title="Looked up by Gear intel">AI looked up · ${esc(fdate(it.intelAt))}</span>` : '',
     it.area === 'food' && C.num(it.kcal) !== null && !['LABEL', 'ONLINE', 'GENERIC'].includes(it.source) ? '<span class="pill p-estimate">Estimate</span>' : '',
   ].join('');
@@ -2619,6 +2622,7 @@ function openItem(id, preset, startArea, opts) {
     }
     dlg.innerHTML = `<form class="dlg" id="item-form" novalidate>
       <div class="dlg-head"><h2>${isNew ? (preset && preset._batch ? 'New batch' : 'Add item') : 'Edit item'}</h2><button class="btn small" type="button" data-x="close">Close</button></div>
+      ${orig ? gradeHTML(orig) : ''}
       ${sweep ? `<div class="banner info" id="i-sweep"><span>${esc(sweepLine())}</span></div>` : '' /* in a cupboard sweep the count so far is in view, and the next pack is the main button */}
       ${SEL('i-area', 'Area', UI_AREAS.map(x => ({ id: x.id, label: x.name })), uiArea(v.area))}
       ${tpl.length ? `<div class="chiprow" role="group" aria-label="Quick fill">${tpl.map((t, i) => `<button class="chip" type="button" data-x="tpl" data-i="${i}">${esc(t.label)}</button>`).join('')}</div>` : ''}
@@ -3537,7 +3541,7 @@ function loadoutNow() {
   const ticks = tickLists(), rungs = tickRungs(), dates = tickDates();
   // What each adult holds, thing by thing: their pieces, and for cash, papers and medicine a stand-in that carries the tier chosen
   // and, where one was given, the day the thing is good until with the day that was said.
-  const held = gear.map((g, i) => { const mine = { ...g };
+  const held = gear.map((g, i) => { const mine = Object.fromEntries(Object.entries(g).map(([t, ps]) => [t, ps.map(p => { const e = GR.carried(t, p); return e.by === 'facts' ? { ...p, rung: e.rung.id } : p; })]));
     for (const t of LO.TICKS) if (ticks[i].includes(t)) { const d = dates[i][t]; mine[t] = [{ tick: true, rung: rungs[i][t] || '', ...(d ? { bestBefore: d.by, createdAt: d.at } : {}) }]; }
     return mine; });
   const kits = held.map((m, i) => LO.kit(ticks[i], m, { class: trained, licence: licensed }));
@@ -4708,7 +4712,7 @@ function openSlot(thing, i) {
     S.op.i = i; S.op.thing = thing; if (S.view === 'operator') render();
     dlgCleanup = () => { S.op.thing = ''; if (S.view === 'operator') render(); };
     const now = () => { const lo = loadoutNow(), pieces = tick ? [] : (lo.gear[i] || {})[thing] || [], ticked = tickLists()[i].includes(thing);
-      return { lo, pieces, ticked, kit: lo.kits[i], sl: lo.kits[i].slots.find(z => z.id === thing), held: tick ? (ticked ? [tickRungs()[i][thing] || ''] : []) : pieces.map(p => (LO.rungOf(thing, p.rung) || {}).id || '') }; };
+      return { lo, pieces, ticked, kit: lo.kits[i], sl: lo.kits[i].slots.find(z => z.id === thing), held: tick ? (ticked ? [tickRungs()[i][thing] || ''] : []) : pieces.map(p => (GR.carried(thing, p).rung || {}).id || '') }; };
     const paint = () => {
       const { lo, pieces, ticked, sl, held } = now(), nx = LO.nextRung(thing, sl.tier), can = tick || pieces.length <= 1, claim = !tick && ticked && !pieces.length;
       const own = !tick && !pieces.length ? loCands(thing) : [];      // an empty slot leads with what the household already owns that fits it
@@ -4719,9 +4723,9 @@ function openSlot(thing, i) {
         const inner = `<i></i><span class="rg-t"><span class="mono">${esc(LO.TIERS[r.tier])}${me ? ' · yours' : ''}${next ? '<em>Next</em>' : ''}${gate ? `<em class="rg-lock">Needs a ${r.needs}</em>` : ''}${tag ? `<em class="rg-flag">${tag}</em>` : ''}</span><b>${esc(r.name)}</b><small>${esc(r.test)}</small></span>`;
         return can && !r.none ? `<button class="rg t${r.tier}${me ? ' mine' : ''}${next ? ' next' : ''}" type="button" data-rung="${r.id}" aria-pressed="${me}" aria-label="${esc(LO.TIERS[r.tier])}: ${esc(r.name)}. ${esc(r.test)}.${me ? ' Yours.' : ''}${gate ? ` Counts once a ${r.needs} is logged.` : ''}${tag ? ` ${tag}: see the note below.` : ''}">${inner}</button>`
           : `<div class="rg ref t${r.tier}${me ? ' mine' : ''}${next ? ' next' : ''}">${inner}</div>`; };
-      const piece = it => { const r = LO.rungOf(thing, it.rung), u = { ...LO.upkeep(it, today()), it };
+      const piece = it => { const e = GR.carried(thing, it), r = e.rung, u = { ...LO.upkeep(it, today()), it };
         return `<button class="eq s-on t${r ? r.tier : LO.BASIC}" type="button" data-piece="${esc(it.id)}" aria-label="${esc(pieceTitle(it))}: ${r ? esc(LO.TIERS[r.tier]) : 'not graded yet'}. Open its card.">
-          <span class="eq-pic">${it.thumb ? `<img alt="" src="${esc(it.thumb)}">` : pieceIcon(it)}</span><span class="eq-t"><span class="mono eq-k">${r ? esc(LO.TIERS[r.tier]) : 'Not graded yet'}</span><b>${esc(pieceTitle(it))}</b><small>${esc(r ? r.name : 'It reads as Basic until you say which one it is')}</small>${u.kind ? `<small class="eq-up k-${u.state}">${esc(upWords(u))}</small>` : ''}</span><i aria-hidden="true">›</i></button>`; };
+          <span class="eq-pic">${it.thumb ? `<img alt="" src="${esc(it.thumb)}">` : pieceIcon(it)}</span><span class="eq-t"><span class="mono eq-k">${r ? esc(LO.TIERS[r.tier]) + (e.by === 'facts' ? ' · by its facts' : '') : 'Not graded yet'}</span><b>${esc(pieceTitle(it))}</b><small>${esc(r ? r.name : 'It reads as Basic until you say which one it is')}</small>${u.kind ? `<small class="eq-up k-${u.state}">${esc(upWords(u))}</small>` : ''}</span><i aria-hidden="true">›</i></button>`; };
       const day = tick && ticked && LO.DATED.includes(thing) ? tickDates()[i][thing] || null : null, du = day ? { ...LO.upkeep({ bestBefore: day.by, createdAt: day.at }, today()), it: { tick: true } } : null;
       const dated = tick && ticked && LO.DATED.includes(thing) ? `<label class="f slt-by">Good until<input id="slt-by" type="date" value="${esc(day ? day.by : '')}"><small>${du ? `<b class="eq-up k-${du.state}">${esc(upWords(du))}.</b> ` : ''}The earliest date on what you carry. The app never asks what it is.</small></label>` : '';
       const ask = tick ? 'Tap how you carry it' : claim ? 'Ticked before pieces could be picked. Tap the one you carry' : own.length ? 'Or tap a tier for a new piece' : !pieces.length ? 'Tap the one you carry' : pieces.length > 1 ? 'Each piece is graded on its own card' : LO.rungOf(thing, pieces[0].rung) ? 'Tap another tier to change it' : 'Which one is it? Tap it';
@@ -4880,13 +4884,14 @@ function openPiece(id) {
     const paint = () => {
       const it = live().find(z => z.id === id);
       if (!it || !isCarried(it)) return dlg.close();
-      const L = LO.ladder(it.lo), r = LO.rungOf(it.lo, it.rung), gear = GEAR.isGear(it), exact = gear && GEAR.identified(it), src = url || it.thumb, u = { ...LO.upkeep(it, today()), it };
+      const L = LO.ladder(it.lo), said = LO.rungOf(it.lo, it.rung), eff = GR.carried(it.lo, it), r = eff.rung, byFacts = (GR.gradeOf(it) || {}).tier || 0, gear = GEAR.isGear(it), exact = gear && GEAR.identified(it), src = url || it.thumb, u = { ...LO.upkeep(it, today()), it };
       dlg.innerHTML = `<div class="dlg eqc"><div class="dlg-head"><span class="mono">${esc(loPlace(L))} · ${esc(L.name)}</span><button class="btn small" type="button" data-x="back">Back</button></div>
         <div class="eqc-pic">${src ? `<img alt="" src="${esc(src)}">` : pieceIcon(it)}</div>
         <h2 class="eqc-name">${esc(pieceTitle(it))}</h2>
         <p class="eqc-kind mono">${esc(exact || !gear ? it.name : 'No brand or model yet')}</p>
-        <div class="eqc-stats" role="group" aria-label="What is known about it">${gear ? `<span class="${exact ? 'on' : ''}">${exact ? 'Known exactly' : 'Not known exactly'}</span><span class="${it.tested === true ? 'on' : ''}">${it.tested === true ? 'Tried' : 'Not tried yet'}</span>` : ''}<span class="${r ? `on t${r.tier}` : ''}">${r ? esc(LO.TIERS[r.tier]) : 'Not graded yet'}</span></div>
-        <label class="f eqc-grade">Which one is it?<select id="eqc-rung"><option value="">Not graded yet: it reads as Basic</option>${L.rungs.filter(z => !z.none).map(z => `<option value="${z.id}"${r && r.id === z.id ? ' selected' : ''}>${esc(LO.TIERS[z.tier])}: ${esc(z.name)}</option>`).join('')}</select></label>
+        <div class="eqc-stats" role="group" aria-label="What is known about it">${gear ? `<span class="${exact ? 'on' : ''}">${exact ? 'Known exactly' : 'Not known exactly'}</span><span class="${it.tested === true ? 'on' : ''}">${it.tested === true ? 'Tried' : 'Not tried yet'}</span>` : ''}<span class="${r ? `on t${r.tier}` : byFacts ? `on t${byFacts}` : ''}">${r ? esc(LO.TIERS[r.tier]) : byFacts ? esc(LO.TIERS[byFacts]) : 'Not graded yet'}</span></div>
+        ${gradeHTML(it)}
+        <label class="f eqc-grade">${eff.by === 'facts' ? 'Or say which one it is yourself' : 'Which one is it?'}<select id="eqc-rung"><option value="">${eff.by === 'facts' ? `Graded by its facts: ${esc(LO.TIERS[r.tier])}` : 'Not graded yet: it reads as Basic'}</option>${L.rungs.filter(z => !z.none).map(z => `<option value="${z.id}"${said && said.id === z.id ? ' selected' : ''}>${esc(LO.TIERS[z.tier])}: ${esc(z.name)}</option>`).join('')}</select></label>
         ${u.kind ? `<p class="eqc-up k-${u.state}"><span>${esc(upWords(u))}</span>${u.kind === 'check' ? `<button class="btn small" type="button" data-x="checked">${upAct(u)}</button>` : ''}</p>` : ''}
         <p class="note">Carried by ${esc(opName(it.op))}. It is kept with your gear at ${esc(it.location || 'home')}, and counts there too.</p>
         <div class="dlg-foot"><button class="btn small" type="button" data-x="off">Take off</button><button class="btn primary grow" type="button" data-x="edit" aria-label="${exact || !gear ? 'Details' : 'Add its brand, model and a photo'}">${exact || !gear ? 'Details' : 'Add details'}</button></div></div>`;
@@ -5869,12 +5874,32 @@ function openAdvisor(kind, resume) {
 // Looks a piece of gear up on the web through the online model (js/intel.js). What comes back is checked: the page must be one the
 // search returned, and a figure is read from the words quoted, in the unit asked for. What passes is a draft: nothing is filled
 // until it is ticked. Sent for a piece: its brand, its model and what kind of thing it is. Never where it is, how many, or a note.
+/** What grading needs to know of the household: the watts of its biggest mains device kept on at its level, and what it holds. */
+const gradeCtx = () => { const s = S.settings, at = C.KEEP.indexOf(WT.postureOf(s));
+  return { needW: (Array.isArray(s.devices) ? s.devices : []).filter(d => !d.usb && Math.max(0, C.KEEP.indexOf(d.keep)) <= at).reduce((m, d) => Math.max(m, C.num(d.w) || 0), 0), items: live() }; };
+/**
+ * Where a piece stands by its facts, as a block: its ladder as a track, the tier, what the next rung needs, what only the
+ * household can check, and whether the piece is enough for this household. plain: no button, for a piece shown in a list.
+ */
+function gradeHTML(it, o) {
+  const g = GR.gradeOf(it, gradeCtx());
+  if (!g) return '';
+  const said = g.where === 'lo' && it.lo === g.id ? LO.rungOf(g.id, it.rung) : null, up = w => w.replace(/^./, c => c.toUpperCase());
+  const fit = GR.fitOf(it, it.area === 'water' ? { drinkDay: waterCtx().D } : { whDay: C.powerFor(S.settings, false) });
+  const can = !(o && o.plain) && g.next && g.next.unknown && GEAR.isGear(it) && !GI.fresh(it, today()), more = !!said && said.tier > g.tier;
+  return `<div class="gr t${more ? said.tier : g.tier}" data-tier="${g.tier}">${loTrack(g.L, g.tier, g.next && g.next.rung)}
+    <p class="gr-top"><b class="gr-tier">${more ? esc(GR.TIERS[said.tier]) : g.tier ? esc(GR.TIERS[g.tier]) : 'Not graded yet'}</b><span class="mono">${more ? `you said · its facts show ${g.tier ? esc(GR.TIERS[g.tier]) : 'none yet'}` : g.tier ? 'by its facts' : ''}</span>${PK.pickOf(it, g, today()) ? '<span class="gr-pick mono">Operator’s pick</span>' : ''}</p>
+    ${g.next ? `<p class="gr-next"><span class="mono">Next · ${esc(GR.TIERS[g.next.rung.tier])}</span><b>${esc(up(g.next.miss.join(' · ')))}</b></p>` : '<p class="gr-next"><span class="mono">Top of its ladder</span></p>'}
+    ${g.you && !can ? `<p class="gr-you"><span class="mono">Only you can check</span>${esc(up(g.you))}</p>` : '' /* one thing first: what can be looked up leads */}
+    ${fit ? `<p class="gr-fit"><span class="mono">For you</span><b>${fit.unit === 'Wh' ? 'Gives' : 'Treats'} ${esc(n0(fit.have))} ${fit.unit} · ${esc(fmtDays(fit.days))} ${fit.days === 1 ? 'day' : 'days'} of your ${fit.unit === 'Wh' ? 'power' : 'drinking water'}</b><small>at ${esc(fit.perDay < 10 ? n1(fit.perDay) : n0(fit.perDay))} ${fit.unit} a day</small></p>` : ''}
+    ${can ? (GEAR.identified(it) ? '<button class="btn small" type="button" data-grade="intel">Look it up</button>' : '<p class="note">Add its brand and model, and Overwatch can look these up.</p>') : ''}</div>`;
+}
 const intelCands = () => GI.candidates(live(), { isGear: GEAR.isGear, identified: GEAR.identified }, today());
 const intelWhat = it => { const t = GEAR.tileOf(it); return (t && t.label) || (it.area === 'kit' ? GEAR.capLabel(GEAR.capOf(it)) : typeLabel(it.area, it.type)); };
 const INTEL_CHARS = 60000;      // a guess at what two searches put in front of the model, until a run on this phone says better
 const intelEst = n => BR.times(owEst('intel', { chars: INTEL_CHARS, searches: GI.MAX_SEARCH }), n);
 const INTEL_STATE = { none: 'no figure', estimate: 'estimate', ok: 'has a figure', plain: '' };
-const INTEL_DROP = { pack: 'depends on the size of your pack', key: 'not asked for', source: 'no page to show for it', quote: 'no words quoted', unit: 'the quoted words do not state it', range: 'not a believable figure', proof: 'no virus claim quoted', value: 'not checkable' };
+const INTEL_DROP = { pack: 'depends on the size of your pack', key: 'not asked for', source: 'no page to show for it', quote: 'no words quoted', unit: 'the quoted words do not state it', range: 'not a believable figure', proof: 'the quoted words do not show it', maker: 'the maker’s own page, not a test', value: 'not checkable' };
 function openIntel(resume) {
   const cands = intelCands(), byId = () => new Map(live().map(i => [i.id, i]));
   const fresh = cands.filter(c => !c.done), first = (fresh.some(c => c.state === 'none' || c.state === 'estimate') ? fresh.filter(c => c.state === 'none' || c.state === 'estimate') : fresh).slice(0, GI.MAX_PIECES);
@@ -5893,7 +5918,7 @@ function openIntel(resume) {
         <p class="note">Looks up what the maker says about a piece. You tick what to fill.</p>
         ${error ? `<div class="banner bad"><span>${esc(error)}</span></div>` : ''}
         ${cands.length ? `<div class="oi-list" role="group" aria-label="Pieces to look up">${cands.map(c => `<label class="oi-pick"><input type="checkbox" data-id="${esc(c.it.id)}"${sel.has(c.it.id) ? ' checked' : ''}>
-          <span class="oi-pt"><b>${esc(c.title)}${c.ids.length > 1 ? ` <i class="oi-x">×${c.ids.length}</i>` : ''}</b><small>${esc([...c.asks.map(k => GI.KEYS[k].label), 'other facts'].join(' · '))}</small></span>
+          <span class="oi-pt"><b>${esc(c.title)}${c.ids.length > 1 ? ` <i class="oi-x">×${c.ids.length}</i>` : ''}</b><small>${esc([...c.asks.filter(k => GI.KEYS[k].feeds).map(k => GI.KEYS[k].label), ...(c.asks.some(k => GI.KEYS[k].grade) ? ['its grade'] : []), 'other facts'].join(' · '))}</small></span>
           ${c.done ? `<i class="oi-st s-done">looked up ${esc(fdate(c.at))}</i>` : c.at ? `<i class="oi-st s-estimate">old · ${esc(fdate(c.at))}</i>` : INTEL_STATE[c.state] ? `<i class="oi-st s-${c.state}">${INTEL_STATE[c.state]}</i>` : ''}</label>`).join('')}</div>
         <div class="askmsg oi-gate"><span class="gate-row"><i>Sends</i><span>Each ticked piece as it is named above, and what kind of thing it is.</span></span><span class="gate-row"><i>Keeps</i><span>Where it is, how many, your notes, photos.</span></span></div>
         <div class="actions">${S.apiKey ? `<span class="mono ow-cost">${n ? esc(estText(est)) : `up to ${GI.MAX_PIECES} a run`}</span><button class="btn primary" type="button" data-x="go"${n ? '' : ' disabled'}>Look up ${plural(n, 'piece')}</button>` : '<button class="btn primary" type="button" data-x="key">Add a key to look pieces up</button>'}</div>`
@@ -5918,6 +5943,7 @@ function openIntel(resume) {
             ? `<span class="oi-src"><i class="oi-proof p-page">printed on your label</i>${f.web !== undefined ? `<i class="oi-proof">the web said ${esc(n0(f.web))} ${esc(f.unit)}</i>` : ''}</span>`
             : `<q>${esc(f.quote)}</q><span class="oi-src"><a href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">${esc(f.host)} ↗</a><i class="oi-proof p-${f.proof}">${f.proof === 'page' ? 'cited from the page' : 'the AI\'s quote · check the page'}</i></span>`}</span></label>`).join('')}
         ${d.facts.length || d.rename ? '' : `<p class="note">${d.match === 'none' ? 'The search did not find this product.' : 'Nothing it reported passed the checks.'}</p>`}
+        ${d.facts.length && d.match !== 'family' && d.match !== 'none' ? gradeHTML({ ...it, ...GI.patchOf(it, d.facts, today(), '').patch }, { plain: true }) : ''}
         <div class="actions start oi-acts"><button class="btn small" type="button" data-x="photo" data-d="${i}">${svg(CAMERA)}<span>${d.match === 'label' ? 'Photo again' : 'Not right? Photo the label'}</span></button>${d.rename ? `<button class="btn small" type="button" data-x="again" data-d="${i}">Look up as ${esc([d.rename.brand, d.rename.model].filter(Boolean).join(' '))}</button>` : ''}</div>
         ${d.dropped && d.dropped.length ? `<p class="note oi-drop">Left out: ${esc(d.dropped.map(x => `${(GI.KEYS[x.key] || { label: x.key === 'spec' ? 'a fact' : x.key }).label} (${INTEL_DROP[x.why] || x.why})`).join('; '))}.</p>` : ''}</section>`; }).join('')}
       ${shown.length ? '' : '<p class="note">Nothing is waiting.</p>'}
@@ -6385,6 +6411,8 @@ async function importBackup(file) {
 
 // ---------- page events ----------
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !pilBox.hidden) closePillars(true); });
+// "Look it up" on a piece's grade, wherever the grade is shown: the sheet it sits in closes, and Gear intel opens with its list.
+document.addEventListener('click', e => { if (!e.target.closest('[data-grade="intel"]')) return; e.preventDefault(); e.stopPropagation(); if (dlg.open) dlg.close(); openIntel(false); }, true);
 document.addEventListener('click', async e => {
   // The pillars close on a tap anywhere else, and on a tap on one of them: that tap then does what the pillar does.
   if (!pilBox.hidden && !e.target.closest('[data-act="pillars"]') && (!pilBox.contains(e.target) || e.target.closest('#pil [data-act]'))) closePillars();

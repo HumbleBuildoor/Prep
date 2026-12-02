@@ -1291,6 +1291,14 @@ body.tac .owm-halo { opacity: 0; }
 .hdg svg { width: 18px; height: 18px; } .hdg.on { color: var(--ink); border-color: var(--accent); } .hdg.on svg { color: var(--accent); } body.tac .hdg { align-self: flex-start; }
 body:not(.tac) .hdg { order: -1; align-self: flex-end; height: 40px; margin: 0 0 -54px; position: relative; z-index: 1; }      /* in the dial's empty top corner: it takes no room of its own */
 .pill.p-intel { border: 1px solid var(--line); color: var(--muted); background: none; }
+/* A piece's grade by its facts: the ladder as a track, the tier, what the next rung needs, what only the household can check. */
+.pill.p-tier { border: 1px solid var(--c); color: var(--c); background: none; font-family: var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+.gr { display: grid; gap: 8px; margin: 10px 0; padding: 12px 12px 10px; border: 1px solid var(--line); border-left: 3px solid var(--c); background: var(--surface); }
+.gr p { margin: 0; } .gr .mono { font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.gr-top { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; } .gr-tier { font: 700 15px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--c); }
+.gr.t0 .gr-tier { color: var(--muted); } .gr-pick { margin-left: auto; padding: 2px 8px; border: 1px solid var(--t5); color: var(--t5) !important; }
+.gr-next, .gr-you, .gr-fit { display: grid; gap: 2px; font-size: 14px; line-height: 1.35; } .gr-next b, .gr-fit b { font-weight: 600; } .gr-you { color: var(--muted); } .gr-fit small { color: var(--muted); }
+.gr .btn { justify-self: start; } .oi-piece .gr { margin: 8px 0 2px; }
 
 /* 1.73: the brain layer in the panel: the briefing, what waits, and this month's use */
 .owline.k-ai .owm { color: var(--accent); }

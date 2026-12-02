@@ -3,7 +3,7 @@
 // be checked, never a brand or a price. The first four things a rung asks are about the piece: does it do the whole job, how is
 // that proven, what does it depend on, will it still work. Whether it is enough for this household is worked out apart, from the
 // household's own figures, and is never part of a rung.
-// Pure data. Nothing grades a piece on these yet: the tests are written down first, from the gear ranking research.
+// Pure data. grade.js holds the checks of each rung.
 
 export const TIERS = ['', 'Improvised', 'Basic', 'Rated', 'Pro', 'Grail'];
 const rg = (tier, id, name, test) => ({ id, tier, name, test });

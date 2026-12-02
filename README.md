@@ -75,7 +75,9 @@ npm test                         # unit tests for the calculations (Node 22)
 | `js/levels.js`, `js/journey.js`, `js/situation.js` | The level ladder with its mission briefings, the first-run screens and each level's chapter, and the longer questionnaire. |
 | `js/ways.js` | Fallbacks: the six jobs, the ways of doing each, and the count of ways that fail differently. Pure functions, unit-tested. |
 | `js/proof.js` | Proof: the drills, the classes and their dates. Pure functions, unit-tested. |
-| `js/ladders.js` | Ladders of tests for pieces kept at home: a power station, a lantern, what makes water safe. Data only for now. |
+| `js/grade.js` | Grades a piece from its facts, on its ladder: the rung held, what the next one needs, what only the household can check, and whether the piece is enough for this household. Pure functions, unit-tested. |
+| `js/picks.js` | The slot for a curated pick mark, and the rule a piece earns it by. The list is empty. |
+| `js/ladders.js` | Ladders of tests for pieces kept at home: a power station, a lantern, what makes water safe. |
 | `js/loadout.js` | The loadout: the slots, the things that fill them, the steps, and the ladder of tiers of each thing. Pure functions, unit-tested. |
 | `js/figure.js`, `js/body.js`, `js/glyphs.js`, `img/` | The figure on the Operator's page: a real body, its zones, and a glyph for each slot. `body.js`, `glyphs.js` and the pictures are generated: see `tools/figure/README.md`. |
 | `js/live.js`, `js/todo.js` | Live mode steps and the To do list. Pure functions, unit-tested. |

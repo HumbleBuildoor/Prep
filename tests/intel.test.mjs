@@ -13,19 +13,25 @@ const page = 'https://www.voltar.example/trek-1000/', shop = 'https://shop.examp
 const reply = { results: [{ url: page, title: 'Trek 1000' }, { url: 'https://clearway.example/squeeze', title: 'Squeeze' }], cites: [{ url: 'https://voltar.example/trek-1000', text: 'The Trek 1000 stores 1,024Wh and delivers 1800W of AC output.' }] };
 
 test('what is asked depends on what the piece is, and where it stands is read from its own fields', () => {
-  assert.deepEqual(IN.asksOf(station), ['wh', 'out_w']); assert.deepEqual(IN.asksOf(bank), ['wh', 'mah']);
-  assert.deepEqual(IN.asksOf(filter), ['kind', 'litres']); assert.deepEqual(IN.asksOf(lamp), ['lumens', 'runtime']); assert.deepEqual(IN.asksOf(knife), []);
+  assert.deepEqual(IN.asksOf(station), ['wh', 'out_w', 'surge_w', 'cells', 'cycles', 'solar_w', 'car_in']); assert.deepEqual(IN.asksOf(bank), ['wh', 'mah', 'pd_w', 'two_out', 'ip', 'gives_pct']);
+  assert.deepEqual(IN.asksOf(filter), ['kind', 'litres', 'pore', 'std', 'backflush', 'eol', 'barrier']); assert.deepEqual(IN.asksOf({ ...filter, kind: '' }).includes('tab'), true); assert.deepEqual(IN.asksOf({ ...filter, kind: 'uv' }), ['kind', 'litres']);
+  assert.deepEqual(IN.asksOf(lamp), ['lumens', 'runtime', 'low_h', 'ip', 'regulated', 'dual', 'lock', 'usb_c', 'aa', 'drop_m']); assert.deepEqual(IN.asksOf({ ...lamp, kind: 'lantern' }), ['lumens', 'runtime', 'low_h', 'aa', 'crank', 'solar', 'usb_out']); assert.deepEqual(IN.asksOf(knife), []);
+  // every key a piece can be asked for is known, says what to find, and can be read out of quoted words
+  for (const it of [station, bank, filter, { ...filter, kind: '' }, lamp, { ...lamp, kind: 'lantern' }]) for (const k of IN.asksOf(it)) assert.ok(IN.KEYS[k] && IN.KEYS[k].say && (IN.KEYS[k].units || IN.KEYS[k].read || IN.KEYS[k].words), k);
+  assert.equal(IN.gradable(bank), true); assert.equal(IN.gradable(knife), false);
   assert.equal(IN.stateOf(station), 'none'); assert.equal(IN.stateOf(bank), 'estimate'); assert.equal(IN.stateOf(filter), 'none');
   assert.equal(IN.stateOf({ ...station, cap: 1024, basis: 'On the label.' }), 'ok'); assert.equal(IN.stateOf(knife), 'plain');
 });
 
 test('only gear with a brand or a model can be looked up; missing figures first, estimates next, looked-up pieces last', () => {
   const fns = { isGear: it => it.area !== 'food', identified: it => !!(it.brand || it.model) };
-  const items = [knife, { ...station, id: 's2', intelAt: '2026-12-01' }, bank, { id: 'x', area: 'kit', type: 'tools', name: 'Rope' }, { id: 'r', area: 'food', brand: 'B', name: 'Rice' }, filter, { ...station, deleted: true },
+  const items = [knife, { ...station, id: 's2', intelAt: '2026-12-01', spec: {} }, bank, { id: 'x', area: 'kit', type: 'tools', name: 'Rope' }, { id: 'r', area: 'food', brand: 'B', name: 'Rice' }, filter, { ...station, deleted: true },
     { ...bank, id: 'b2', cap: '', basis: '', location: 'Lee bag' }, lamp];
   const cs = IN.candidates(items, fns);
   assert.deepEqual(cs.map(c => [c.it.id, c.state, c.title]), [['f1', 'none', 'Clearway Squeeze'], ['b1', 'none', 'Voltar Slim 20'], ['k1', 'plain', 'Edge Field 4'], ['l1', 'plain', 'Lumo · Lumo camp lantern'], ['s2', 'none', 'Voltar Trek 1000']]);
-  assert.equal(IN.candidates([{ ...station, intelAt: '2026-12-01' }], fns, '2026-12-02')[0].done, true);
+  assert.equal(IN.candidates([{ ...station, intelAt: '2026-12-01', spec: {} }], fns, '2026-12-02')[0].done, true);
+  assert.equal(IN.candidates([{ ...station, intelAt: '2026-12-01' }], fns, '2026-12-02')[0].done, false);      // looked up before the ladder's facts were asked for: offered again
+  assert.equal(IN.candidates([{ ...knife, intelAt: '2026-12-01' }], fns, '2026-12-02')[0].done, true);         // a piece no ladder tests is done as before
   assert.equal(IN.candidates([{ ...station, intelAt: '2025-11-01' }], fns, '2026-12-02')[0].done, false);      // over a year old: offered again
   assert.deepEqual(cs[1].ids, ['b1', 'b2']);      // the same product in two places is one piece, and stands where its worst item stands
 });
@@ -99,7 +105,7 @@ test('a lookup is cleaned: unknown facts go, a second fact for a key goes, mAh g
   assert.equal(IN.clean({ match: 'probably', facts: [] }, station, reply).match, 'family'); assert.equal(IN.clean(null, station, reply).match, 'family');
   const tabs = IN.clean({ match: 'exact', facts: [{ key: 'kind', value: 'tablets', url: 'https://clearway.example/squeeze', quote: 'chlorine dioxide tablets' }, { key: 'litres', value: 1, url: 'https://clearway.example/squeeze', quote: 'one tablet treats 1 litre' }] }, filter, reply);
   assert.deepEqual(tabs.facts.map(f => f.key), ['kind']); assert.deepEqual(tabs.dropped, [{ key: 'litres', why: 'pack' }]);      // what a pack treats depends on the pack
-  assert.deepEqual(IN.asksOf({ ...filter, kind: 'tablets' }), ['kind']);
+  assert.deepEqual(IN.asksOf({ ...filter, kind: 'tablets' }), ['kind', 'tab']);
   const b = IN.clean({ match: 'exact', facts: [{ key: 'mah', value: 20000, url: page, quote: '20,000mAh' }] }, bank, reply);
   assert.deepEqual(b.facts.map(f => [f.key, f.value]), [['mah', 20000]]);
 });
@@ -116,10 +122,10 @@ test('what is ticked at first: an exact match that changes something; a family m
 
 test('ticked facts fill the item: a counted figure with its source, the rest as one line of notes', () => {
   const wh = { key: 'wh', label: 'Energy', value: 1024, unit: 'Wh', feeds: 'cap', host: 'voltar.example', quote: 'Capacity: 1,024Wh' };
-  const out = { key: 'out_w', label: 'Output', value: 1800, unit: 'W', feeds: null, host: 'voltar.example', quote: '1800W' }, spec = { key: 'spec', label: 'Charges in', value: '70 minutes', unit: '', feeds: null, host: 'shop.example', quote: '70 minutes' };
+  const out = { key: 'out_w', label: 'Output', value: 1800, unit: 'W', feeds: null, grade: true, host: 'voltar.example', quote: '1800W' }, spec = { key: 'spec', label: 'Charges in', value: '70 minutes', unit: '', feeds: null, host: 'shop.example', quote: '70 minutes' };
   const a = IN.patchOf({ ...station, notes: 'Bought used.\nGear intel 1 Nov 2026: Output 1,500 W (old.example)' }, [wh, out, spec], '2026-12-02', '2 Dec 2026');
   assert.deepEqual(a, { filled: 3, patch: { cap: 1024, basis: '1,024 Wh as the maker states it: "Capacity: 1,024Wh" (voltar.example, looked up 2 Dec 2026).',
-    notes: 'Bought used.\nGear intel 2 Dec 2026: Output 1,800 W · Charges in 70 minutes (voltar.example, shop.example)', intelAt: '2026-12-02' } });
+    notes: 'Bought used.\nGear intel 2 Dec 2026: Output 1,800 W · Charges in 70 minutes (voltar.example, shop.example)', intelAt: '2026-12-02', spec: { out_w: 1800 } } });      // a fact a ladder tests is kept on the piece too; a free fact is not
   const m = IN.patchOf(bank, [{ key: 'mah', label: 'Capacity', value: 10000, unit: 'mAh', feeds: 'cap', host: 'voltar.example', quote: '10,000mAh' }], '2026-12-02', '2 Dec 2026');
   assert.equal(m.patch.cap, 37); assert.match(m.patch.basis, /^10,000 mAh × 3\.7 V = 37 Wh stored \(estimate from the maker's mAh: /);
   const w = IN.patchOf(filter, [{ key: 'kind', label: 'Kind', value: 'filter', feeds: 'kind', host: 'clearway.example', quote: 'bacteria and protozoa' }, { key: 'litres', label: 'Treats', value: 1000, unit: 'L', feeds: 'cap', host: 'clearway.example', quote: '1,000 litres' }], '2026-12-02', '2 Dec 2026');
@@ -138,7 +144,7 @@ test('a photo of the label names the piece, and a figure printed on it stands in
   assert.deepEqual(IN.withLabel(null, bank, { mAh: 10000 }).facts.map(f => [f.key, f.value]), [['mah', 10000]]);
   assert.equal(IN.withLabel(web, bank, { brand: '', model: '', wattHours: null }), null); assert.equal(IN.withLabel(null, knife, { wattHours: 50 }), null);      // a knife is not asked for watt-hours
   const p = IN.patchOf(bank, [d.facts[0]], '2026-12-02', '2 Dec 2026');
-  assert.deepEqual(p.patch, { cap: 37, basis: '37 Wh as the maker states it: printed on its label (your photo, 2 Dec 2026).', intelAt: '2026-12-02' });
+  assert.deepEqual(p.patch, { cap: 37, basis: '37 Wh as the maker states it: printed on its label (your photo, 2 Dec 2026).', intelAt: '2026-12-02', spec: {} });      // looked up: it carries its list of facts, empty for now
 });
 
 test('an estimate can count searches, and a run of several pieces is the one estimate that many times', () => {
@@ -148,4 +154,36 @@ test('an estimate can count searches, and a run of several pieces is the one est
   const hist = BR.estimate({ model: 'claude-sonnet-5-5', searches: 2, history: [{ in: 30000, out: 2000, searches: 1 }, { in: 10000, out: 1000, searches: 3 }] });
   assert.deepEqual({ in: hist.in, out: hist.out, searches: hist.searches, unsure: hist.unsure }, { in: 20000, out: 1500, searches: 2, unsure: false });
   assert.equal(BR.times({ ...one, usd: null }, 3).usd, null);
+});
+
+test('facts a ladder tests: the app reads each out of the quoted words, and a quote that says no is not a yes', () => {
+  const lampPage = 'https://lumo.example/trail', rep = { results: [{ url: lampPage, title: 'Trail' }, { url: page, title: 'Trek' }], cites: [] };
+  const lookup = (it, facts) => IN.clean({ match: 'exact', facts: facts.map(([key, value, quote]) => ({ key, value, url: it === lamp ? lampPage : page, quote })) }, it, rep);
+  const l = lookup(lamp, [['ip', 'waterproof', 'Rated IP67 dust and water proof'], ['low_h', 120, 'Low: 5 lm for 120 h'], ['runtime', 4, 'High: 400 lm, 4 h'], ['lock', 'yes', 'Hold both buttons to lock it for travel'],
+    ['regulated', 'yes', 'Output is not regulated'], ['aa', 'yes', 'Runs on 3 AAA cells (not included)'], ['drop_m', 2, 'waterproof to 2 m'], ['usb_c', 'yes', 'Micro-USB charging'], ['dual', 'yes', 'Takes the rechargeable pack or 3 AAA cells']]);
+  assert.deepEqual(l.facts.map(f => [f.key, f.value, f.grade]), [['ip', 'IP67', true], ['low_h', 120, true], ['runtime', 4, true], ['lock', true, true], ['aa', true, true], ['dual', true, true]]);
+  assert.deepEqual(l.dropped, [{ key: 'regulated', why: 'proof' }, { key: 'drop_m', why: 'proof' }, { key: 'usb_c', why: 'proof' }]);      // "not regulated"; 2 m of water is not a drop; micro-USB is not USB-C
+  assert.deepEqual(lookup(lamp, [['low_h', 4, 'High: 400 lm, 4 h']]).dropped, [{ key: 'low_h', why: 'proof' }]);      // a run time with no word for the low setting beside it
+  assert.equal(IN.sayFact(l.facts[0]), 'Sealing IP67'); assert.equal(IN.sayFact(l.facts[3]), 'Has a lock'); assert.equal(IN.sayFact(l.facts[1]), 'Runs on low 120 h');
+  const s = lookup(station, [['cells', 'lithium', 'LiFePO4 battery rated for 3,000+ cycles to 80%'], ['cycles', 3000, 'LiFePO4 battery rated for 3,000+ cycles to 80%'], ['surge_w', 3600, '1800W output'], ['surge_w', 3600, '3600W surge'], ['solar_w', 600, 'up to 600W of solar'], ['car_in', 'yes', '12V car charging cable included']]);
+  assert.deepEqual(s.facts.map(f => [f.key, f.value]), [['cells', 'LFP'], ['cycles', 3000], ['surge_w', 3600], ['solar_w', 600], ['car_in', true]]);
+  const b = lookup(bank, [['pd_w', 30, '30W USB-C Power Delivery'], ['two_out', 'yes', 'charge two devices at once'], ['gives_pct', 95, '95% of buyers recommend it'], ['gives_pct', 88, 'we measured 88% of the rated energy delivered']]);
+  assert.deepEqual(b.facts.map(f => [f.key, f.value]), [['pd_w', 30], ['two_out', true]]); assert.deepEqual(b.dropped, [{ key: 'gives_pct', why: 'proof' }, { key: 'gives_pct', why: 'maker' }]);      // measured, but on the maker's own site
+  const test1 = 'https://tester.example/slim-20', b2 = IN.clean({ match: 'exact', facts: [{ key: 'gives_pct', value: 88, url: test1, quote: 'we measured 88% of the rated energy delivered' }] }, bank, { results: [{ url: test1, title: 'Tested' }], cites: [] });
+  assert.deepEqual(b2.facts.map(f => [f.key, f.value]), [['gives_pct', 88]]);
+  // a mention is not a yes: a panel sold apart, a 12 V socket that gives power out, two hours of output
+  const lan = { ...lamp, kind: 'lantern' }, no = lookup(lan, [['solar', 'yes', 'Works with our solar panel, sold separately'], ['usb_out', 'yes', 'USB output charges a phone'], ['crank', 'yes', 'One minute of cranking gives 10 minutes of light']]);
+  assert.deepEqual(no.facts.map(f => f.key), ['usb_out', 'crank']); assert.deepEqual(no.dropped, [{ key: 'solar', why: 'proof' }]);
+  assert.deepEqual(lookup(station, [['car_in', 'yes', '12V car port output, 10A']]).dropped, [{ key: 'car_in', why: 'proof' }]);
+  assert.deepEqual(lookup(bank, [['two_out', 'yes', '20W output for 2 hours of charging']]).dropped, [{ key: 'two_out', why: 'proof' }]);
+  assert.deepEqual(lookup(bank, [['two_out', 'yes', '2 USB-C ports and one USB-A']]).facts.map(f => f.value), [true]);
+  const t = lookup({ ...filter, kind: 'tablets' }, [['kind', 'tablets', 'water purification tablets'], ['tab', 'chlorine', 'each tablet releases chlorine dioxide']]);
+  assert.deepEqual(t.facts.map(f => [f.key, f.value, f.feeds]), [['kind', 'tablets', 'kind'], ['tab', 'clo2', 'chem']]); assert.equal(IN.sayFact(t.facts[1]), 'Chemical chlorine dioxide');      // read from the words, not from what the model called it
+  const w = lookup(filter, [['std', 'tested', 'meets NSF protocol P231 for microbiological purifiers'], ['pore', 0.02, '0.02 micron hollow fiber'], ['backflush', 'yes', 'backflush it with the syringe'], ['eol', 'yes', 'it stops flowing when the cartridge is spent'], ['barrier', 'yes', '0.02 micron hollow fiber']]);
+  assert.deepEqual(w.facts.map(f => [f.key, f.value]), [['std', 'NSF P231'], ['pore', 0.02], ['backflush', true], ['eol', true], ['barrier', true]]);
+  // ticked facts are kept on the piece, beside what an earlier lookup found; the chemical goes to its own field
+  const p = IN.patchOf({ ...lamp, spec: { lumens: 400 } }, l.facts, '2026-12-02', '2 Dec 2026').patch;
+  assert.deepEqual(p.spec, { lumens: 400, ip: 'IP67', low_h: 120, runtime: 4, lock: true, aa: true, dual: true }); assert.match(p.notes, /^Gear intel 2 Dec 2026: Sealing IP67 · Runs on low 120 h · /);
+  assert.equal(IN.patchOf({ ...filter, kind: 'tablets' }, t.facts, '2026-12-02', '2 Dec 2026').patch.chem, 'clo2');
+  assert.equal(IN.ticked({ match: 'exact' }, l.facts[0], lamp), true); assert.equal(IN.ticked({ match: 'exact' }, l.facts[0], { ...lamp, spec: { ip: 'IP67' } }), false);
 });

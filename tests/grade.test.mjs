@@ -1,0 +1,89 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as G from '../js/grade.js';
+import * as PK from '../js/picks.js';
+
+// Every piece, brand and site here is made up.
+const bank = o => ({ id: 'b', area: 'power', type: 'powerbank', qty: 1, cap: 74, basis: '74 Wh as the maker states it.', ...o });
+const torch = o => ({ id: 't', area: 'power', type: 'light', kind: 'torch', qty: 1, ...o });
+const station = o => ({ id: 's', area: 'power', type: 'station', qty: 1, ...o });
+const treat = o => ({ id: 'w', area: 'water', type: 'treatment', qty: 1, location: 'Home', ...o });
+const at = g => [g.tier, g.rung && g.rung.id, g.next && g.next.rung.id];
+
+test('a piece is graded on the ladder of what it is', () => {
+  assert.deepEqual(G.ladderFor(bank()), { where: 'lo', id: 'power' }); assert.deepEqual(G.ladderFor(torch()), { where: 'lo', id: 'light' });
+  assert.deepEqual(G.ladderFor(torch({ kind: 'lantern' })), { where: 'home', id: 'lantern' }); assert.deepEqual(G.ladderFor(station()), { where: 'home', id: 'station' });
+  assert.deepEqual(G.ladderFor(treat()), { where: 'home', id: 'treatment' }); assert.equal(G.ladderFor({ area: 'kit' }), null); assert.equal(G.gradeOf({ area: 'food' }), null); assert.equal(G.ladderFor(null), null);
+  assert.deepEqual([G.liquid('IPX7'), G.liquid('IP54'), G.liquid('IPX'), G.liquid('')], [7, 4, null, null]);
+});
+
+test('a power bank: each rung is held by facts, and the next one names what is missing', () => {
+  const est = G.gradeOf(bank({ cap: 63, basis: '20,000 mAh × 3.7 V × 0.85 = 63 Wh (estimate).' }));
+  assert.deepEqual(at(est), [2, 'bank', 'wh']); assert.deepEqual(est.next.miss, ['the Wh printed on its label']); assert.equal(est.looked, false);
+  const rated = G.gradeOf(bank());
+  assert.deepEqual(at(rated), [3, 'wh', 'fast']); assert.deepEqual(rated.next.miss, ['USB-C Power Delivery, with its watts', 'two devices at once']); assert.equal(rated.you, 'its model number against open recall lists');
+  const big = G.gradeOf(bank({ cap: 111 }));
+  assert.deepEqual(at(big), [2, 'bank', 'wh']); assert.deepEqual(big.next.fails, ['100 Wh or less']); assert.equal(big.next.unknown, false);      // over the airline's line: shown not to hold, not unknown
+  const pro = G.gradeOf(bank({ spec: { pd_w: 30, two_out: true, ip: 'IPX4' } }));
+  assert.deepEqual(at(pro), [4, 'fast', 'sealed']); assert.deepEqual(pro.next.miss, ['a rating against a dunking (IPX7 or better)', 'a measured run-down of 80% or more']); assert.deepEqual(pro.next.fails, ['a rating against a dunking (IPX7 or better)']);
+  const grail = G.gradeOf(bank({ spec: { pd_w: 30, two_out: true, ip: 'IP67', gives_pct: 88 } }));
+  assert.deepEqual(at(grail), [5, 'sealed', null]); assert.equal(grail.looked, true);
+  // a rung is held only with every rung below it: sealing alone does not lift a bank whose Wh is an estimate
+  assert.equal(G.gradeOf(bank({ cap: 63, basis: 'x (estimate)', spec: { pd_w: 30, two_out: true, ip: 'IP67', gives_pct: 88 } })).tier, 2);
+});
+
+test('a torch and a headlamp: hands-free is the piece itself, the rest is its spec', () => {
+  assert.deepEqual(at(G.gradeOf(torch())), [2, 'torch', 'fl1']);
+  const s = { lumens: 400, low_h: 120, ip: 'IPX4', usb_c: true, lock: true };
+  assert.deepEqual(at(G.gradeOf(torch({ spec: s }))), [3, 'fl1', 'headlamp']); assert.deepEqual(G.gradeOf(torch({ spec: s })).next.miss, ['hands-free: a headlamp, or a clip or stand']);
+  assert.deepEqual(at(G.gradeOf(torch({ kind: 'headlamp', spec: s }))), [4, 'headlamp', 'held']);
+  assert.deepEqual(at(G.gradeOf(torch({ kind: 'headlamp', spec: { ...s, regulated: true, dual: true, ip: 'IP67', drop_m: 1 } }))), [5, 'held', null]);
+  assert.equal(JSON.stringify(G.gradeOf(torch({ kind: 'headlamp', spec: { ...s, body: 'titanium' } }))).includes('itanium'), false);      // a fact no rung tests changes nothing
+});
+
+test('pieces kept at home: a station, a lantern, what makes water safe', () => {
+  assert.deepEqual(at(G.gradeOf(station())), [0, null, 'any']);
+  assert.deepEqual(at(G.gradeOf(station({ cap: 1024 }))), [2, 'any', 'stated']); assert.match(G.gradeOf(station({ cap: 1024 })).you, /try it once/); assert.equal(G.gradeOf(station({ cap: 1024, tested: true })).you, '');
+  const s = { out_w: 1800, cells: 'LFP', cycles: 3000, surge_w: 3600, solar_w: 600 };
+  assert.deepEqual(at(G.gradeOf(station({ cap: 1024, spec: s }))), [4, 'lfp', 'sun']); assert.equal(G.gradeOf(station({ cap: 1024, spec: s })).next.unknown, true);      // the sun rung cannot be checked yet, and says so
+  assert.deepEqual(at(G.gradeOf(station({ cap: 1024, spec: { ...s, cells: 'Li-ion' } }))), [3, 'stated', 'lfp']);
+  const small = G.gradeOf(station({ cap: 1024, spec: s }), { needW: 2000 });
+  assert.deepEqual(at(small), [3, 'stated', 'lfp']); assert.deepEqual(small.next.fails, ['steady output above your biggest kept-on device (2000 W)']);      // the household's own device, never a fixed figure
+  assert.deepEqual(at(G.gradeOf(torch({ kind: 'lantern', spec: { lumens: 600, low_h: 320, crank: true, usb_out: true } }))), [5, 'refills', null]);
+  assert.deepEqual(at(G.gradeOf(torch({ kind: 'lantern', spec: { lumens: 600, runtime: 3 } }))), [3, 'stated', 'lasts']);
+  // water: a filter alone stops two of three; with chlorine dioxide kept beside it, all three
+  const filter = treat({ kind: 'filter' }), clo2 = treat({ id: 'c', kind: 'tablets', chem: 'clo2' }), cl = treat({ id: 'd', kind: 'tablets', chem: 'chlorine' });
+  assert.deepEqual(at(G.gradeOf(treat({}))), [0, null, 'two']); assert.deepEqual(at(G.gradeOf(filter, { items: [filter, cl] })), [2, 'two', 'three']);
+  assert.deepEqual(at(G.gradeOf(filter, { items: [filter, clo2] })), [3, 'three', 'onestep']); assert.deepEqual(at(G.gradeOf(filter, { items: [filter, { ...clo2, location: 'Car' }] })), [2, 'two', 'three']);
+  assert.deepEqual(at(G.gradeOf(clo2, { items: [filter, clo2] })), [3, 'three', 'onestep']); assert.deepEqual(G.gradeOf(cl, { items: [filter, cl] }).next.fails, ['chlorine dioxide, and a filter kept with it']);
+  assert.deepEqual(at(G.gradeOf(treat({ kind: 'uv' }))), [3, 'three', 'onestep']); assert.deepEqual(at(G.gradeOf(treat({ kind: 'purifier' }))), [3, 'three', 'onestep']);
+  assert.deepEqual(at(G.gradeOf(treat({ kind: 'purifier', proof: 'maker' }))), [4, 'onestep', 'keeps']);
+  assert.deepEqual(at(G.gradeOf(treat({ kind: 'purifier', spec: { std: 'NSF P231', backflush: true, eol: true, barrier: true } }))), [5, 'keeps', null]);
+});
+
+test('what is carried stands on the better of what its owner said and what its facts show', () => {
+  const b = bank({ spec: { pd_w: 30, two_out: true } });
+  assert.deepEqual([G.carried('power', b).rung.id, G.carried('power', b).by], ['fast', 'facts']);
+  assert.deepEqual([G.carried('power', { ...b, rung: 'sealed' }).rung.id, G.carried('power', { ...b, rung: 'sealed' }).by], ['sealed', 'said']);      // its owner ran it down themselves
+  assert.deepEqual([G.carried('power', { ...b, rung: 'wh' }).rung.id, G.carried('power', { ...b, rung: 'wh' }).by], ['fast', 'facts']);
+  const plain = bank({ cap: 63, basis: 'x (estimate)' });
+  assert.deepEqual([G.carried('power', plain).rung, G.carried('power', plain).by], [null, '']);      // Basic by facts is what an ungraded piece reads as: the page still asks
+  assert.deepEqual(G.carried('light', b), { rung: null, by: '' });      // a bank's facts say nothing on the light's ladder
+});
+
+test('enough for you: the household\'s own days, and nothing when its figure is not known', () => {
+  assert.deepEqual(G.fitOf(bank({ qty: 2 }), { whDay: 28 }), { have: 126, unit: 'Wh', perDay: 28, days: 4.5 });      // 74 Wh stored gives 63
+  assert.deepEqual(G.fitOf(station({ cap: 1000 }), { whDay: 500 }), { have: 1000, unit: 'Wh', perDay: 500, days: 2 });
+  assert.deepEqual(G.fitOf(treat({ kind: 'filter', cap: 1000 }), { drinkDay: 8 }), { have: 1000, unit: 'L', perDay: 8, days: 125 });
+  assert.equal(G.fitOf(bank(), {}), null); assert.equal(G.fitOf(torch(), { whDay: 28 }), null); assert.equal(G.fitOf(bank({ qty: 0 }), { whDay: 28 }), null); assert.equal(G.fitOf(station(), { whDay: 28 }), null);
+});
+
+test('the pick mark: Pro or Grail by facts, two independent voices, checked within a year; the list here is empty', () => {
+  assert.deepEqual(PK.PICKS, []);
+  const it = bank({ brand: 'Voltar', model: 'Slim 20', spec: { pd_w: 30, two_out: true } }), g = G.gradeOf(it);
+  const entry = { brand: 'voltar', model: 'slim-20', at: '2026-06-01', sources: [['Tester One', 'https://one.example/a'], ['Tester Two', 'https://two.example/b']] };
+  assert.equal(PK.pickOf(it, g, '2026-12-02', [entry]), entry); assert.equal(PK.pickOf(it, g, '2026-12-02'), null);
+  assert.equal(PK.pickOf(it, G.gradeOf(bank({ brand: 'Voltar', model: 'Slim 20' })), '2026-12-02', [entry]), null);                                   // loved, but below Pro
+  assert.equal(PK.pickOf(it, g, '2026-12-02', [{ ...entry, sources: [['Tester One', 'https://one.example/a'], ['Tester One', 'https://one.example/b']] }]), null);   // one voice twice
+  assert.equal(PK.pickOf(it, g, '2027-07-01', [entry]), null); assert.equal(PK.pickOf({ ...it, model: '' }, g, '2026-12-02', [entry]), null);          // out of date; not named exactly
+});

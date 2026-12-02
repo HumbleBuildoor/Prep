@@ -19,19 +19,55 @@ const unit = (words, by = 1) => [new RegExp(NUMBER + '\\s*(?:' + words + ')' + R
  * What can be asked about a piece. say: what the model is told to find. units: how the app reads the figure out of the quoted
  * words, each with what to multiply by (a kilowatt-hour is exactly 1,000 watt-hours; nothing else is converted). feeds: the
  * item's own field the fact fills, for the facts the app's figures stand on. The rest go to the item's notes.
+ * grade: the fact is one a ladder tests, so it is also kept on the piece (its spec) for the app to grade it by (grade.js).
+ * also: words the quote must hold beside the figure, so that "4 h" is not read as the run time on low unless the quote says low.
+ * read: the app reads the value out of the quoted words itself, and takes nothing from the model: [[what to find, the value]].
+ * A flag is a read that is true when the words are there. A quote that says no, not or without is not taken as a yes.
  */
+const W = [unit('w\\b|watts?\\b')], HOURS = [unit('h\\b|hrs?\\b|hours?\\b')];
+const flag = (label, say, re, extra) => ({ label, say: 'whether ' + say + ', only if a page says so', grade: true, flag: true, read: [[re, true]], ...extra });
 export const KEYS = {
   wh: { label: 'Energy', unit: 'Wh', feeds: 'cap', lo: 1, hi: 100000, say: 'the rated energy in watt-hours, exactly as the maker states it',
     units: [unit('wh\\b|watt[- ]?hours?\\b'), unit('kwh\\b', 1000)] },
   mah: { label: 'Capacity', unit: 'mAh', feeds: 'cap', lo: 100, hi: 1000000, say: 'the rated capacity in mAh, only if the maker states no watt-hours',
     units: [unit('mah\\b')] },
-  out_w: { label: 'Output', unit: 'W', lo: 1, hi: 50000, say: 'the continuous AC output in watts', units: [unit('w\\b|watts?\\b')] },
+  out_w: { label: 'Output', unit: 'W', grade: true, lo: 1, hi: 50000, say: 'the continuous AC output in watts', units: W },
+  surge_w: { label: 'Surge', unit: 'W', grade: true, lo: 1, hi: 100000, say: 'the surge or peak AC output in watts, quoted with the word surge or peak', units: W, also: /surge|peak|start/i },
+  solar_w: { label: 'Solar input', unit: 'W', grade: true, lo: 1, hi: 20000, say: 'the most solar input it accepts in watts, quoted with the word solar', units: W, also: /solar|\bpv\b|panel/i },
+  cycles: { label: 'Cycle life', unit: 'cycles', grade: true, lo: 100, hi: 100000, say: 'the cycle life its maker claims, in cycles', units: [unit('\\+?\\s*(?:life\\s+|charge\\s+)?cycles?\\b')] },
+  cells: { label: 'Cells', grade: true, say: 'the kind of battery cell inside, in the page\'s own words (LiFePO4 or LFP, NMC, lithium-ion)',
+    read: [[/LiFePO4|\bLFP\b|lithium[- ]iron[- ]phosphate/i, 'LFP'], [/\bNMC\b|\bNCM\b|li(?:thium)?[- ]?ion|ternary/i, 'Li-ion']] },
+  car_in: flag('Charges from a car socket', 'it can be recharged from a car\'s 12 V socket', /\b(?:car|vehicle|cigarette)\b[^.;]{0,40}(?:charg|input|adapt|socket)|(?:charg|input)[^.;]{0,40}\b(?:car|vehicle|12\s?v|cigarette)\b/i, { not: /\boutputs?\b/i }),      // a 12 V socket that gives power out is not a way to refill it
+  pd_w: { label: 'USB-C output', unit: 'W', grade: true, lo: 5, hi: 500, say: 'the most watts one USB-C port gives, quoted with the words Power Delivery, PD or USB-C', units: W, also: /power delivery|\bPD\b|usb[- ]?c|type[- ]?c/i },
+  two_out: flag('Charges two devices at once', 'it can charge two or more devices at the same time', /\b(?:two|2|three|3|four|4|dual|multiple|several)[\s-]+(?:usb[- ]?[ac]?[\s-]+|output[\s-]+|charging[\s-]+)*(?:devices?|ports?|outputs?|phones?)\b|simultaneous|at (?:the same time|once)/i),
+  gives_pct: { label: 'Delivered', unit: '%', grade: true, lo: 30, hi: 100, say: 'the share of its rated energy an independent tester measured it to deliver, in percent; never the maker\'s own claim',
+    units: [unit('%|percent\\b')], also: /deliver|usable|measur|tested|efficien|actual/i },
+  ip: { label: 'Sealing', grade: true, say: 'its IP rating against water and dust, such as IPX4 or IP67', read: [[/\bIP\s?([X\d])\s?(\d)\b/i, m => `IP${m[1].toUpperCase()}${m[2]}`]] },
   litres: { label: 'Treats', unit: 'L', feeds: 'cap', lo: 0.1, hi: 10000000, say: 'how many litres one unit treats before it is spent or must be replaced (one cartridge, one tablet, one bottle of drops)',
     units: [unit('l\\b|litres?\\b|liters?\\b')] },
   kind: { label: 'Kind', feeds: 'kind', words: ['filter', 'purifier', 'tablets', 'uv'],
     say: 'which one it is by the maker\'s own claims: "filter" (bacteria and parasites, no claim for viruses), "purifier" (the maker claims viruses too), "tablets" (tablets or drops), "uv" (a UV light)' },
-  lumens: { label: 'Light', unit: 'lm', lo: 1, hi: 1000000, say: 'the brightest setting in lumens', units: [unit('lm\\b|lumens?\\b')] },
-  runtime: { label: 'Runs', unit: 'h', lo: 0.1, hi: 100000, say: 'the longest run time in hours', units: [unit('h\\b|hrs?\\b|hours?\\b')] },
+  tab: { label: 'Chemical', feeds: 'chem', names: { clo2: 'chlorine dioxide', chlorine: 'chlorine', iodine: 'iodine' }, say: 'for tablets or drops, which chemical they are: chlorine dioxide, chlorine (NaDCC and bleach are chlorine) or iodine',
+    read: [[/chlorine dioxide|\bClO2\b/i, 'clo2'], [/\biodine\b/i, 'iodine'], [/\bNaDCC\b|dichloroisocyanurate|troclosene|hypochlorite|\bchlorine\b|\bbleach\b/i, 'chlorine']] },
+  pore: { label: 'Pore size', unit: 'micron', grade: true, lo: 0.001, hi: 5, say: 'the pore size in microns', units: [unit('microns?\\b|µm|μm|um\\b')] },
+  std: { label: 'Tested to', grade: true, say: 'the named test for microbes it passed: NSF P231, NSF P248, the EPA guide standard, or the WHO scheme',
+    read: [[/\bP231\b/i, 'NSF P231'], [/\bP248\b/i, 'NSF P248'], [/\bEPA\b[^.;]{0,60}\b(?:guide|standard|protocol)/i, 'EPA guide standard'], [/\bWHO\b|World Health Organi[sz]ation/, 'WHO scheme']] },
+  backflush: flag('Can be cleaned in the field', 'it can be backflushed, or cleans itself', /back[- ]?flush|back[- ]?wash|self[- ]clean/i),
+  eol: flag('Shows or stops when spent', 'it stops flowing, or shows clearly, when its cartridge is spent', /stops? (?:flowing|pumping|working)|(?:will not|won\'t|no longer) (?:flow|pump)|fail[- ]?safe|end[- ]of[- ]life|indicator/i, { neg: false }),
+  barrier: flag('A barrier, not a medium', 'it filters through hollow fibre or a membrane', /hollow[- ]fib(?:er|re)|ultrafilt|membrane/i),
+  lumens: { label: 'Light', unit: 'lm', grade: true, lo: 1, hi: 1000000, say: 'the brightest setting in lumens', units: [unit('lm\\b|lumens?\\b')] },
+  runtime: { label: 'Runs', unit: 'h', grade: true, lo: 0.1, hi: 100000, say: 'the longest run time in hours', units: HOURS },
+  low_h: { label: 'Runs on low', unit: 'h', grade: true, lo: 0.1, hi: 100000, say: 'the run time on its lowest setting in hours, quoted with the name of that setting', units: HOURS, also: /\b(?:low|lowest|eco|moonlight|firefly|min(?:imum)?|dim)\b/i },
+  drop_m: { label: 'Drop rating', unit: 'm', grade: true, lo: 0.3, hi: 30, say: 'the height in metres it is rated to survive a drop from', units: [unit('m\\b|met(?:er|re)s?\\b')], also: /drop|impact|fall/i },
+  regulated: flag('Regulated output', 'its maker says the brightness is regulated or constant as the battery drains', /\b(?:regulated|constant (?:output|brightness|current|lumens?)|consistent brightness)\b/i),
+  dual: flag('Takes two kinds of cell', 'it runs on both a rechargeable pack and standard cells such as AA, AAA or CR123',
+    /(?:rechargeable|li-?ion|18650|21700)[^.;]{0,80}\b(?:AAA?|CR123A?|alkaline)\b|\b(?:AAA?|CR123A?|alkaline)\b[^.;]{0,80}(?:rechargeable|li-?ion|18650|21700)|dual[- ]fuel|hybrid/i),
+  lock: flag('Has a lock', 'it has a lock that stops it switching on in a bag', /\block(?:out|ing|s)?\b/i),
+  usb_c: flag('Charges by USB-C', 'it is recharged through a USB-C port', /\b(?:usb[- ]?c|type[- ]?c)\b/i),
+  aa: flag('Takes common cells', 'it runs on AA, AAA or D cells', /\bAAA?\b|\bD[- ](?:cells?|batter\w+)/),
+  crank: flag('Hand crank', 'it has a hand crank', /\bcrank/i),
+  solar: flag('Solar panel', 'it has a solar panel of its own', /\bsolar\b/i),
+  usb_out: flag('Charges a phone', 'it has a USB output that charges a phone', /\busb\b[^.;]{0,30}\bout(?:put)?\b|charges? (?:a |your |other |small )?(?:phones?|devices?)|power ?bank/i),
   burn: { label: 'Burns', unit: 'g/h', lo: 1, hi: 5000, say: 'the gas it burns at full flame, in grams an hour', units: [unit('g\\s*\\/\\s*h\\b')] },
 };
 /** A maker's claim that makes something a purifier: viruses named, or the purifier test standards. A filter standard alone is not one. */
@@ -47,9 +83,12 @@ const same = (a, b) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.a
 /** What is asked about a piece, by what kind of thing it is. A piece of plain kit is asked for other facts only. */
 export function asksOf(it) {
   if (!it) return [];
-  if (it.area === 'power') return it.type === 'light' ? ['lumens', 'runtime'] : it.type === 'station' ? ['wh', 'out_w'] : ['wh', 'mah'];
+  if (it.area === 'power' && it.type === 'light') return ['lantern', 'solarlight'].includes(it.kind) ? ['lumens', 'runtime', 'low_h', 'aa', 'crank', 'solar', 'usb_out']
+    : ['lumens', 'runtime', 'low_h', 'ip', 'regulated', 'dual', 'lock', 'usb_c', 'aa', 'drop_m'];
+  if (it.area === 'power') return it.type === 'station' ? ['wh', 'out_w', 'surge_w', 'cells', 'cycles', 'solar_w', 'car_in'] : ['wh', 'mah', 'pd_w', 'two_out', 'ip', 'gives_pct'];
   // Tablets and drops: what one pack treats depends on the pack the household has, so their litres are not asked for as a figure.
-  if (it.area === 'water' && it.type === 'treatment') return it.kind === 'tablets' ? ['kind'] : ['kind', 'litres'];
+  if (it.area === 'water' && it.type === 'treatment') return it.kind === 'tablets' ? ['kind', 'tab'] : it.kind === 'uv' ? ['kind', 'litres']
+    : ['kind', 'litres', ...(it.kind ? [] : ['tab']), 'pore', 'std', 'backflush', 'eol', 'barrier'];
   if (it.area === 'fuel' && it.type === 'stove') return ['burn'];
   return [];
 }
@@ -75,7 +114,9 @@ export const sentAs = it => (str(it.model) ? [str(it.brand), str(it.model)].filt
  */
 export const STALE_DAYS = 365;      // a lookup older than this is offered again: makers revise their products and their pages
 /** Whether a piece was looked up, and not so long ago that it should be looked up again. today: 'YYYY-MM-DD'. */
-export const fresh = (it, today) => !!it.intelAt && (!today || (Date.parse(today) - Date.parse(it.intelAt)) / 864e5 <= STALE_DAYS);
+export const fresh = (it, today) => !!it.intelAt && (!today || (Date.parse(today) - Date.parse(it.intelAt)) / 864e5 <= STALE_DAYS) && !(gradable(it) && !it.spec);
+/** Whether a ladder tests facts about this piece. One looked up before those facts were asked for is offered again. */
+export const gradable = it => asksOf(it).some(k => KEYS[k].grade);
 export function candidates(items, fns, today) {
   const groups = new Map();
   for (const it of (items || [])) {
@@ -135,6 +176,8 @@ function figures(key, text) {
   for (const [re, by] of KEYS[key].units || []) { re.lastIndex = 0; let m; while ((m = re.exec(String(text || '')))) { const v = Number(m[1].replace(/,/g, '')); if (Number.isFinite(v)) out.push({ raw: v, v: v * by }); } }
   return out;
 }
+// Words that turn a mention into something other than a yes: a denial, or a thing that is extra, apart or only fits.
+const NO = /\b(?:no|not|without|lacks?|isn['’]t|doesn['’]t|cannot|can['’]t|never|optional|separately|compatible with)\b/i;
 const numbersIn = s => (String(s || '').match(/\d[\d,]*(?:\.\d+)?/g) || []).map(x => x.replace(/,/g, '').replace(/\.0+$/, ''));
 const overlap = (a, b) => { const x = str(a).toLowerCase(), y = str(b).toLowerCase(); return x.length >= 12 && y.length >= 12 && (x.includes(y.slice(0, 40)) || y.includes(x.slice(0, 40))); };
 
@@ -157,6 +200,13 @@ export function checkFact(f, asks, reply) {
     if (!label || !value || !numbersIn(value).every(n => have.has(n))) return { drop: 'value' };
     return { ...base, label, value, unit: '', feeds: null, proof: mine.some(c => overlap(c.text, quote)) ? 'page' : 'quote' };
   }
+  if (K.read) {
+    if (K.flag && ((K.neg !== false && NO.test(quote.replace(/not included/gi, ''))) || (K.not && K.not.test(quote)))) return { drop: 'proof' };
+    let value;
+    for (const [re, v] of K.read) { const m = re.exec(quote); if (m) { value = typeof v === 'function' ? v(m) : v; break; } }
+    if (value === undefined) return { drop: 'proof' };
+    return { ...base, label: K.label, value, ...(K.names ? { text: K.names[value] } : {}), unit: '', feeds: K.feeds || null, grade: !!K.grade, proof: mine.some(c => overlap(c.text, quote)) ? 'page' : 'quote' };
+  }
   if (K.words) {
     const value = str(f.value).toLowerCase();
     if (!K.words.includes(value)) return { drop: 'value' };
@@ -165,8 +215,9 @@ export function checkFact(f, asks, reply) {
   }
   const said = numOf(f.value), found = figures(key, quote), hit = said === null ? null : found.find(x => same(x.v, said) || same(x.raw, said));
   if (!hit) return { drop: 'unit' };
+  if (K.also && !K.also.test(quote)) return { drop: 'proof' };
   if (!(hit.v >= K.lo && hit.v <= K.hi)) return { drop: 'range' };
-  return { ...base, label: K.label, value: hit.v, unit: K.unit, feeds: K.feeds || null, proof: mine.some(c => figures(key, c.text).some(x => same(x.v, hit.v))) ? 'page' : 'quote' };
+  return { ...base, label: K.label, value: hit.v, unit: K.unit, feeds: K.feeds || null, grade: !!K.grade, proof: mine.some(c => figures(key, c.text).some(x => same(x.v, hit.v))) ? 'page' : 'quote' };
 }
 
 /**
@@ -187,7 +238,10 @@ export function clean(json, it, reply) {
   // Found to be tablets or drops: a figure for one tablet says nothing about the pack, so it is not offered as the item's litres.
   const tabs = facts.some(f => f.key === 'kind' && f.value === 'tablets');
   if (tabs && seen.has('litres')) dropped.push({ key: 'litres', why: 'pack' });
-  const out = facts.filter(f => !(f.key === 'mah' && seen.has('wh')) && !(f.key === 'litres' && tabs));
+  // What a tester measured must come from a tester: a page on the maker's own site is the maker's claim, whatever it says.
+  const brand = str(it.brand).toLowerCase().replace(/[^a-z0-9]+/g, ''), own = f => f.key === 'gives_pct' && brand.length >= 3 && f.host.replace(/[^a-z0-9]+/g, '').includes(brand);
+  for (const f of facts) if (own(f)) dropped.push({ key: f.key, why: 'maker' });
+  const out = facts.filter(f => !(f.key === 'mah' && seen.has('wh')) && !(f.key === 'litres' && tabs) && !own(f));
   const quoted = new Set(out.flatMap(f => numbersIn(f.quote))), note = str(j.note).slice(0, 160);
   return { id: it.id, match, product: str(j.product).slice(0, 80), note: note && numbersIn(note).every(n => quoted.has(n)) ? note : '', facts: out, dropped };
 }
@@ -217,12 +271,14 @@ export function ticked(draft, f, it) {
   // A maker's watt-hours also take the place of an estimate that happens to agree: the figure stays, its footing changes.
   if (f.feeds === 'cap') { const v = f.key === 'mah' ? whOfMah(f.value) : f.value, cur = it.area === 'power' ? whStored(it) : numOf(it.cap); return cur === null || !same(cur, v) || (f.key === 'wh' && /estimate/i.test(str(it.basis))); }
   if (f.feeds === 'kind') return str(it.kind) !== f.value;
+  if (f.feeds === 'chem') return str(it.chem) !== f.value;
+  if (f.grade) return !it.spec || it.spec[f.key] !== f.value;
   return true;
 }
 
 const fig = v => (Number.isInteger(v) ? v.toLocaleString('en-US') : String(v));
 /** How a fact reads in a line: "Energy 1,024 Wh", "Kind purifier", "Takes 3 × AAA". */
-export const sayFact = f => `${f.label} ${typeof f.value === 'number' ? fig(f.value) : f.value}${f.unit ? ' ' + f.unit : ''}`;
+export const sayFact = f => (f.value === true ? f.label : `${f.label} ${typeof f.value === 'number' ? fig(f.value) : f.text || f.value}${f.unit ? ' ' + f.unit : ''}`);
 
 /**
  * What the ticked facts change on the item: { patch, filled }. iso: the day it was looked up; day: that date as the app writes dates.
@@ -232,11 +288,12 @@ export const sayFact = f => `${f.label} ${typeof f.value === 'number' ? fig(f.va
 export function patchOf(it, facts, iso, day) {
   const patch = {}, picked = (facts || []).filter(Boolean), by = k => picked.find(f => f.key === k), basis = [];
   const src = f => (f.from === 'label' ? `printed on its label (your photo, ${day})` : `"${f.quote}" (${f.host}, looked up ${day})`);
-  const wh = by('wh'), mah = by('mah'), litres = by('litres'), kind = by('kind');
+  const wh = by('wh'), mah = by('mah'), litres = by('litres'), kind = by('kind'), tab = by('tab');
   if (wh) { patch.cap = wh.value; basis.push(`${fig(wh.value)} Wh as the maker states it: ${src(wh)}.`); }
   else if (mah) { patch.cap = whOfMah(mah.value); basis.push(`${fig(mah.value)} mAh × ${MAH_VOLTS} V = ${patch.cap} Wh stored (estimate from the maker's mAh: ${src(mah)}).`); }
   if (litres) { patch.cap = litres.value; basis.push(`One unit treats ${fig(litres.value)} L: ${src(litres)}.`); }
   if (kind) { patch.kind = kind.value; basis.push(`Kind "${kind.value}" by the maker's own claims: ${src(kind)}.`); }
+  if (tab) { patch.chem = tab.value; basis.push(`Chemical "${tab.text || tab.value}": ${src(tab)}.`); }
   if (basis.length) patch.basis = basis.join(' ');
   const rest = picked.filter(f => !f.feeds);
   if (rest.length) {
@@ -244,7 +301,11 @@ export function patchOf(it, facts, iso, day) {
     const old = String(it.notes || '').split('\n').filter(l => !/^Gear intel /.test(l.trim()) && l.trim());
     patch.notes = [...old, line].join('\n');
   }
-  const filled = (wh || mah ? 1 : 0) + (litres ? 1 : 0) + (kind ? 1 : 0) + rest.length;
+  const filled = (wh || mah ? 1 : 0) + (litres ? 1 : 0) + (kind ? 1 : 0) + (tab ? 1 : 0) + rest.length;
   if (filled) patch.intelAt = iso;
+  // The facts a ladder tests are kept on the piece, each under its key, beside the ones an earlier lookup found. A piece that
+  // was looked up carries the list even when it is empty: that is how the app knows the facts were asked for.
+  const graded = picked.filter(f => f.grade && f.key !== 'spec');
+  if (filled && (graded.length || gradable({ ...it, ...patch }))) patch.spec = { ...(it.spec || {}), ...Object.fromEntries(graded.map(f => [f.key, f.value])) };
   return { patch, filled };
 }
