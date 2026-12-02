@@ -35,6 +35,19 @@ export const TREAT_KINDS = [
   ['purifier', 'Purifier, tested for viruses too', 'Covers bacteria, viruses and parasites.', 'Counts on its own. Only if it is tested for all three: NSF P231, or 2 or 3 stars from the WHO.'],
   ['uv', 'UV pen', 'Covers bacteria, viruses and parasites, in clear water.', 'Counts on its own. Strain cloudy water through cloth first, and keep its batteries charged.'],
 ];
+/** The lengths a store of water is read against, in days: the rungs of the ladder that are a length of time. */
+export const MARKS = [3, 7, 14, 30, 90, 365];
+/**
+ * How a number of days sits in a tank. The tank's top is the first of 14, 30, 90 and 365 days still ahead, so two weeks, the
+ * essentials line, stays in view until it is passed. Returns { days, top, marks: the three highest marks the tank shows,
+ * fill: 0 to 1, next: the first mark still ahead (null past a year), prev: the mark behind it (0 at the start),
+ * pct: the share of the way from prev to next, 0 to 100 }.
+ */
+export function tank(days) {
+  const d = Math.max(0, num(days) || 0), top = [14, 30, 90, 365].find(m => m > d + 1e-9) || 365;
+  const next = MARKS.find(m => m > d + 1e-9) ?? null, prev = next === null ? 365 : MARKS[MARKS.indexOf(next) - 1] || 0;
+  return { days: d, top, marks: MARKS.filter(m => m <= top).slice(-3), fill: Math.min(1, d / top), next, prev, pct: next === null ? 100 : Math.floor(100 * (d - prev) / (next - prev) + 1e-9) };
+}
 /** What a treatment item is: one of the kinds above, or '' when it has not been said. */
 export const treatKind = it => (it && TREAT_KINDS.some(k => k[0] === it.kind) ? it.kind : '');
 /**

@@ -26,7 +26,7 @@ import * as FIG from './figure.js';
 import { GLYPH } from './glyphs.js';
 import * as IN from './intake.js';
 
-const APP_VERSION = '1.63.0';
+const APP_VERSION = '1.64.0';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -72,6 +72,7 @@ function amount(v, unit) {
 const S = {
   items: [], events: [], settings: { ...DEFAULT_SETTINGS }, scenarios: DEFAULT_SCENARIOS.map(x => ({ ...x })), live: null,
   view: 'ready', f: { q: '', area: '', loc: '', st: '', sort: 'due', act: '' },
+  wp: { posture: 'basic' },      // the Water page: the yardstick its day and its days are shown at
   op: { i: null, thing: '', flash: '', view: 'armoury' },      // the Operator page: which adult is shown, the slot whose sheet is open, the slot a piece has just gone into, and which view of the loadout is up: 'armoury' or 'field'
   sync: { code: '', since: 0, pushed: new Set(), status: '', error: '', lastAt: '', settingsAt: '', scenariosAt: '', liveAt: '', show: false },
   apiKey: '', deviceId: '', lastBackupAt: '', persisted: null, installEvt: null, swReg: null, updateReady: false, updateRequested: false, error: '',
@@ -1193,8 +1194,90 @@ function supplyBoard(area) {
         : own ? `Phones and one light alone${fd === null ? ' are not covered yet' : ` would last ${readDays(fd)} days`}.` : 'List what you would run in a cut, and the days follow it.';
       return `<button class="usebtn" type="button" data-act="poweruse" aria-label="Daily use: ${n0(use)} Wh a day, ${what}. Change it."><span class="mono">Daily use</span><b>${n0(use)} Wh</b><small>${devs.length ? plural(devs.length, 'device') : own ? 'yours' : 'phones and one light'}</small><i aria-hidden="true">›</i></button>
         <p class="note sbnote">${note}</p>`; })() : ''}
+    ${area === 'water' ? `<button class="usebtn" type="button" data-act="go" data-v="#water" aria-label="Open the Water page: the days, a day's water and the four parts."><span class="mono">Water</span><b>The page</b><small>days, a day, four parts</small><i aria-hidden="true">›</i></button>` : ''}
     ${area === 'food' && all.length ? `<button class="usebtn" type="button" data-act="meals" aria-label="Plan meals from the food you hold."><span class="mono">Meals</span><b>Plan meals</b><small>from what you hold</small><i aria-hidden="true">›</i></button>` : ''}
     ${by.length ? `<div class="chiprow" role="group" aria-label="Where it is kept"><button class="chip" data-act="sloc" data-v="" aria-pressed="${!loc}">All<b>${all.length}</b></button>${by.map(x => `<button class="chip" data-act="sloc" data-v="${esc(x.l)}" aria-pressed="${loc === x.l}">${esc(x.l)}<b>${x.n}</b></button>`).join('')}</div>` : ''}`;
+}
+
+// ---------- view: Water ----------
+// Water has a page of its own, in the loadout's pattern: one number first, then the parts that make it. The number is the days of
+// drinking water at home with the taps and the power off, which is what the ranks measure, read against the lengths the ladder asks
+// for. Under it: what a day here takes, the four parts (what is stored, what could be filled, what makes water safe, what could be
+// fetched), and the four ways a tap stops. Each part's ladder, and the field view, come in later steps.
+const MARK_NAME = { 3: 'Three days', 7: 'A week', 14: 'Two weeks', 30: 'A month', 90: 'Three months', 365: 'A year' };
+const WP_ICON = { stored: (GEAR.CATALOG.water.find(t => t.key === 'bottle') || {}).icon, fill: (GEAR.CATALOG.water.find(t => t.key === 'bucket') || {}).icon,
+  safe: GEAR.CATALOG.water[0].icon, fetch: (GEAR.CATALOG.water.find(t => t.key === 'jerry') || {}).icon };
+/** The first check of the ladder that still asks for drinking water at home: { n: its level, c: the check, key }. Null when none does. */
+function waterNext() {
+  const all = levelChecks();
+  for (const n of Object.keys(all).map(Number).sort((x, y) => x - y)) { const c = (all[n] || []).find(x => x.id === 'water' && !x.ok); if (c) return { n, c, key: `${n}:water` }; }
+  return null;
+}
+/**
+ * What the Water page shows, at one yardstick. days: drinking water at home with taps and power off (null with nothing logged).
+ * wash: the days washing and cooking are covered, when they are counted. D, W, T: a day's litres to drink, to wash and cook, to flush.
+ * cases: the four ways a tap stops, each with its days of drinking water.
+ */
+function waterNow(posture) {
+  const ys = yardSettings(posture), items = live(), mine = (S.settings.situation || {}).answers || {};
+  const scn = (id, over) => ({ id, name: '', place: 'home', grid: false, tap: false, shops: false, days: READ_MAX, ration: 'household', ...over });
+  const water = (sc, set) => C.evaluate(sc, items, set, today(), typeLabel).needs.find(n => n.id === 'water');
+  const daysOf = n => (!n || !n.logged ? null : Math.min(READ_MAX, C.cover(n, READ_MAX)));
+  const off = water(scn('wp-off'), ys), p = (off && off.info) || {}, wl = off ? off.lines.find(l => l.key === 'wash') : null;
+  // A warned cut is the one where there is time to fill: the household's own containers and tub count, as if warning were sure.
+  const warned = { ...ys, situation: { ...(ys.situation || {}), answers: { ...((ys.situation || {}).answers || {}), containersL: mine.containersL, tubL: mine.tubL, warning: 'usually' } } };
+  const cases = [['warned', 'Warned', water(scn('wp-warned', { grid: true }), warned)], ['sudden', 'Sudden', water(scn('wp-sudden', { grid: true }), ys)],
+    ['power', 'Power cut', water(scn('wp-power', { tap: true }), ys)], ['unsafe', 'Unsafe tap', water(scn('wp-unsafe', { grid: true, tapState: 'unsafe' }), ys)]]
+    .map(([id, name, n]) => ({ id, name, days: !n ? READ_MAX : daysOf(n) }));
+  return { posture, days: daysOf(off), wash: wl ? Math.min(READ_MAX, wl.days) : null, D: p.D || 0, W: p.W || 0, T: p.T || 0, toilet: p.toilet || null, stock: p.stock || {}, cases };
+}
+/** The tank: its water to the level of the days, the marks it is read against, and a tick on each one passed. */
+function tankSVG(t, logged) {
+  const X = 10, Y = 10, Wd = 58, H = 196, y = d => Y + H - H * Math.min(1, d / t.top), top = y(t.days), wave = logged && t.days > 0.02;
+  const ticks = Array.from({ length: 21 }, (_, k) => `<path class="tk" d="M${X + Wd - (k % 5 ? 6 : 10)} ${(Y + H * k / 20).toFixed(1)}h${k % 5 ? 6 : 10}"/>`).join('');
+  const marks = t.marks.map(m => { const my = y(m).toFixed(1), hit = logged && t.days >= m - 1e-9;
+    return `<g class="mk${hit ? ' hit' : ''}${m === 14 ? ' ess' : ''}"><path d="M${X - 4} ${my}H${X + Wd + 12}"/><text x="${X + Wd + 18}" y="${(Number(my) + 2).toFixed(1)}">${m} D${hit ? ' ✓' : ''}</text><text class="nm" x="${X + Wd + 18}" y="${(Number(my) + 14).toFixed(1)}">${esc((m === 14 ? 'Essentials' : MARK_NAME[m]).toUpperCase())}</text></g>`; }).join('');
+  return `<svg class="wp-tank" viewBox="0 0 168 216" aria-hidden="true"><defs><clipPath id="wp-clip"><rect x="${X}" y="${Y}" width="${Wd}" height="${H}" rx="9"/></clipPath></defs>
+    <g clip-path="url(#wp-clip)"><rect class="gl" x="${X}" y="${Y}" width="${Wd}" height="${H}"/>${wave ? `<path class="wt" d="M${X} ${top.toFixed(1)}q${Wd / 8} -5 ${Wd / 4} 0t${Wd / 4} 0t${Wd / 4} 0t${Wd / 4} 0V${Y + H}H${X}z"/>` : ''}${ticks}</g>
+    <rect class="rim" x="${X}" y="${Y}" width="${Wd}" height="${H}" rx="9"/>${marks}</svg>`;
+}
+function viewWater() {
+  const wp = S.wp, w = waterNow(wp.posture), a = (S.settings.situation || {}).answers || {}, logged = w.days !== null, t = WT.tank(w.days || 0), nx = waterNext();
+  const pName = (WT.POSTURES.find(p => p[0] === wp.posture) || WT.POSTURES[1])[1], dayL = w.D + w.W + w.T;
+  const dn = d => (d === null ? '–' : d >= READ_MAX ? READ_MAX + '+' : fmtDays(d)), L = v => (v >= 100 || Math.abs(v - Math.round(v)) < 0.05 ? n0(v) : n1(v));
+  const washShort = logged && w.wash !== null && w.wash < w.days - 0.05;
+  const hero = `<section class="wp-hero" aria-label="${logged ? `${dn(w.days)} days of drinking water at home with the taps and the power off. ${t.next ? `${t.pct}% of the way to ${MARK_NAME[t.next].toLowerCase()}` : 'Past a year'}.${w.wash !== null ? ` Washing and cooking are covered for ${dn(w.wash)} days at ${pName}.` : ''}` : 'No drinking water logged at home yet.'}">
+      ${tankSVG(t, logged)}
+      <div class="wp-fig"><span class="mono">Taps and power off</span>
+        <div class="wp-n"><b>${dn(w.days)}</b><span>${w.days !== null && Math.abs(w.days - 1) < 0.05 ? 'day' : 'days'}</span></div>
+        ${logged ? `<span class="wp-bar" aria-hidden="true"><i style="width:${t.pct}%"></i></span><p class="wp-to">${t.next ? `<b>${t.pct}%</b> to ${esc(MARK_NAME[t.next])}` : 'Past a year'}</p>` : '<p class="wp-to">Nothing logged yet</p>'}
+        ${w.wash !== null && logged ? `<p class="wp-sub${washShort ? ' short' : ''}"><i class="dot w" aria-hidden="true"></i>Wash, cook <b>${dn(w.wash)} d</b></p>` : ''}</div></section>`;
+  // A day here: what the household drinks, what washing and cooking take at the yardstick chosen, and the toilet by its own plan.
+  const tl = w.toilet || { plan: '', open: true }, seg = (cls, v, label) => (v > 0 ? `<i class="${cls}" style="flex:${v}">${label}</i>` : '');
+  const toiletSaid = tl.plan === 'dry' ? 'Toilet: dry, 0 L' : w.T > 0 ? `Toilet ${L(w.T)} L` : tl.plan === 'flush' ? 'Toilet: say your flush' : 'Toilet: no plan yet';
+  const day = `<section class="wp-day" aria-label="A day here at ${pName}: ${L(w.D)} litres to drink, ${L(w.W)} litres to wash and cook${w.T > 0 ? `, ${L(w.T)} litres to flush` : ''}. ${L(dayL)} litres in all.">
+      <div class="wp-day-h"><span class="mono">A day here</span><b>${L(dayL)} L</b></div>
+      <div class="wp-daybar" aria-hidden="true">${seg('d', w.D, L(w.D))}${seg('w', w.W, L(w.W))}${w.T > 0 ? seg('t', w.T, L(w.T)) : tl.plan === 'dry' ? '' : '<i class="t ask" style="flex:0 0 18%">?</i>'}</div>
+      <div class="wp-legend"><span><i class="dot d" aria-hidden="true"></i>Drink</span><span><i class="dot w" aria-hidden="true"></i>Wash, cook</span>${tl.plan === 'dry' || w.T > 0 ? `<span><i class="dot t" aria-hidden="true"></i>${toiletSaid}</span>` : `<button class="wp-tlink" type="button" data-act="wp-ask" data-v="toilet"><i class="dot t" aria-hidden="true"></i>${toiletSaid}</button>`}</div>
+      <div class="lo-seg wp-post" role="group" aria-label="The yardstick for a day">${WT.POSTURES.map(([id, nm]) => `<button type="button" data-act="wp-posture" data-v="${id}" aria-pressed="${id === wp.posture}">${id === 'bare' ? 'Bare' : id === 'comfort' ? 'Comfort' : esc(nm)}</button>`).join('')}</div></section>`;
+  // The four parts. Each shows its own figure and one next step. Their ladders come with the next step of the build.
+  const st = w.stock, drinkL = (st.sealed || 0) + (st.filled || 0), hold = HOLD.read(S.settings), fl = fillLeft(hold.fill), fillL = fl.drink + fl.wash;
+  const ways = (waysNow().jobs || []).find(j => j.id === 'treat') || { n: 0, ways: [], next: null }, safe = WT.safeOf(live().filter(i => i.area === 'water' && C.atHome(i, S.settings)));
+  const whole = ways.ways.some(x => x.have), germ = [['Bacteria', whole || safe.has.filter || safe.has.tablets], ['Viruses', whole || safe.has.tablets], ['Parasites', whole || safe.has.filter]];
+  const src = [].concat(a.source || []).filter(x => ['pool', 'river', 'rain'].includes(x)), SRC = { pool: 'A pool', river: 'River or lake', rain: 'Rain' };
+  const tile = (id, name, act, v, fig, small, next, on, extra = '') => `<button class="wp-tile${on ? ' on' : ''}" type="button" data-act="${act}"${v ? ` data-v="${v}"` : ''} aria-label="${name}: ${esc(fig)} ${esc(small)}. ${esc(String(next).replace(/<[^>]+>/g, ''))}. Open it.">
+      <span class="wp-t-h">${svg(WP_ICON[id])}<span class="mono">${name}</span></span><span class="wp-t-n"><b>${esc(fig)}</b><small>${esc(small)}</small></span>${extra}<span class="wp-t-x">${next}</span></button>`;
+  const tiles = `<div class="wp-tiles">
+      ${tile('stored', 'Stored', 'wp-items', '', `${L(drinkL)} L`, st.wash > 0 ? `to drink · ${L(st.wash)} L to wash` : 'to drink', nx ? `Next: <b>${esc(nx.c.add || nx.c.label)}</b>` : logged ? 'Nothing more asked for' : 'Next: <b>log your water</b>', drinkL > 0)}
+      ${tile('fill', 'Fill', 'hold', '', hold.fill === null ? 'Not said' : `${L(fillL)} L`, hold.fill === null ? '' : 'empty, ready', hold.fill === null ? 'Next: <b>say what you could fill</b>' : fillL > 0 && w.D > 0 ? `Warned: <b>+${fmtDays(fl.drink / w.D)} d</b> to drink` : 'Next: <b>containers to fill</b>', fillL > 0)}
+      ${tile('safe', 'Make safe', 'ways', 'treat', String(ways.n), ways.n === 1 ? 'way to do it' : 'ways to do it', ways.next && ways.next.tip ? `Next: <b>${esc(ways.next.tip)}</b>` : 'Nothing more asked for', ways.n > 0,
+        `<span class="wp-germ" aria-hidden="true">${germ.map(([g, ok]) => `<i class="${ok ? 'ok' : ''}">${g}</i>`).join('')}</span>`)}
+      ${tile('fetch', 'Fetch', 'wp-ask', 'water', src.length ? src.map(x => SRC[x]).join(', ') : a.source === undefined || (Array.isArray(a.source) && !a.source.length) ? 'Not said' : 'Nothing near', '', src.length ? (C.num(a.carryL) > 0 ? `<b>${L(C.num(a.carryL))} L</b> a day by hand` : 'Next: <b>say what you could carry</b>') : 'Next: <b>find water near you</b>', src.length > 0)}</div>`;
+  const cases = `<section class="wp-cases" aria-label="When the tap stops"><span class="mono">When the tap stops · days to drink</span><div class="wp-case-row">${w.cases.map(c => `<div class="wp-case" role="img" aria-label="${c.name}: ${c.days === null ? 'nothing logged' : c.days >= READ_MAX ? 'covered for as long as it lasts' : `${dn(c.days)} days`}">${c.days !== null && c.days >= READ_MAX ? `<b class="ok">${svg('<path d="m5 12.5 4.500 4.500L19 7.500"/>')}</b>` : `<b>${dn(c.days)}</b>`}<span class="mono">${c.name}</span></div>`).join('')}</div></section>`;
+  const lvName = nx ? (LVL.LEVELS.find(x => x.n === nx.n) || { name: '' }).name : '', ctaText = nx ? (nx.c.add ? nx.c.add.replace(/^\+ /, 'Add ') : 'Next step') : '';
+  const cta = nx ? `<button class="wp-cta" type="button" data-act="wp-next"><b>${esc(ctaText)}</b><span>${ctaText.startsWith(lvName) ? '' : esc(lvName) + ' '}›</span></button>` : '';
+  return `<div class="wpage"><div class="wp-head"><h1>Water</h1><div class="lo-seg" role="group" aria-label="Which view of water"><button type="button" aria-pressed="true">Reserve</button><button type="button" data-act="wp-items" aria-pressed="false">Items</button></div></div>
+    ${hero}${day}${tiles}${cases}${cta}</div>`;
 }
 
 function viewSupplies() {
@@ -1884,7 +1967,7 @@ function viewMore() {
 }
 
 // State is a tab in both modes: in Prep it is what the app knows about the household, in Live it is what is working now.
-const VIEWS = { ready: viewReady, scenarios: viewScenarios, supplies: viewSupplies, gear: viewGear, operator: viewOperator, todo: viewTodo, log: viewLog, more: viewMore, now: viewNow, state: () => (isLive() ? viewState() : viewYou()) };
+const VIEWS = { ready: viewReady, scenarios: viewScenarios, supplies: viewSupplies, gear: viewGear, operator: viewOperator, water: viewWater, todo: viewTodo, log: viewLog, more: viewMore, now: viewNow, state: () => (isLive() ? viewState() : viewYou()) };
 const NAV_ICON = {
   ready: '<path d="M12 3 5 6v6c0 4.4 3 7.6 7 9 4-1.4 7-4.6 7-9V6z"/><path d="m9 12 2 2 4-4"/>',
   supplies: '<path d="M3.5 8 12 3.5 20.5 8v8L12 20.5 3.5 16z"/><path d="M3.5 8 12 12.5 20.5 8M12 12.5v8"/>',
@@ -1901,7 +1984,7 @@ NAV_ICON.pillars = '<path d="M3 9.500 12 4l9 5.500z"/><path d="M5.500 9.500V18M1
 // pillars, the map of what a household prepares, and the pages reached from it (an operator, all the gear) light it.
 const TABS = { prep: [['ready', 'Home'], ['supplies', 'Supplies'], ['pillars', 'Pillars'], ['todo', 'To do'], ['state', 'State']], live: [['now', 'Now'], ['state', 'State'], ['supplies', 'Supplies'], ['gear', 'Gear'], ['log', 'Log']] };
 // Settings and the log are opened from State, and the scenarios from Home: each lights its parent's tab.
-const tabOf = (view, mode) => (TABS[mode].some(t => t[0] === view) ? view : view === 'log' || view === 'more' ? 'state' : view === 'scenarios' ? 'ready' : view === 'gear' || view === 'operator' ? 'pillars' : view);
+const tabOf = (view, mode) => (TABS[mode].some(t => t[0] === view) ? view : view === 'log' || view === 'more' ? 'state' : view === 'scenarios' ? 'ready' : view === 'gear' || view === 'operator' || view === 'water' ? 'pillars' : view);
 const navLink = ([k, label]) => (k === 'pillars'
   ? `<button class="nav-pil" type="button" data-act="pillars" aria-haspopup="true" aria-expanded="false" aria-controls="pil" aria-label="Pillars: water, food, power, the operator and the rest">${svg(NAV_ICON.pillars)}<span>${label}</span></button>`
   : `<a href="#${k}">${svg(NAV_ICON[k])}<span>${label}</span></a>`);
@@ -3843,7 +3926,7 @@ function levelCard() {
       <span class="lvl-rank"><span class="mono">${v.passed >= LVL.ESSENTIAL ? `<b class="ess">Essentials covered</b>${R.nxt && v.built ? ` · ${R.pct}% to ${esc(R.nxt.name)}` : ''}` : R.nxt ? `<b>${R.pct}%</b> to ${esc(R.nxt.name)}` : 'Top rank'}</span></span></span></button>
     <button class="lvl-scan" type="button" data-act="monitor" aria-label="Command centre. ${esc(mw.said)}. Open it."><span class="sc-line sc-${mw.sys.cls}"><i aria-hidden="true"></i>${esc(mw.sys.line)}</span><span class="sc-line sc-${mw.out.cls}"><i aria-hidden="true"></i>${esc(mw.out.line)}</span></button>`;
   h += `<div class="reads-top mono">If everything stopped today<span>Bare minimum</span></div><div class="reads">${stops.map((r, i) => { const d = r.days, x = held ? Math.max(0, (held[i].days ?? 0) - (d ?? 0)) : 0, cls = d === null ? 'none' : d < 1 ? 'bad' : d < 3 ? 'low' : 'ok';
-      return `<button class="read r-${cls}" type="button" data-act="board" data-v="${r.id}" aria-label="${r.label}: ${d === null ? 'not logged' : `${readDays(d)} days`}${x >= 0.05 ? `, and ${fmtDays(x)} more held back in the grab bags` : ''}. Open the ${r.label.toLowerCase()} board."><span class="mono">${areaIcon(r.id)}${r.label}</span><span class="read-n"><b>${readDays(d)}</b><small>${d === null ? 'not logged' : r.id === 'power' && ownUse() ? 'days at your use' : 'days'}</small></span><span class="bar${x >= 0.05 ? ' has-res' : ''}"><i style="width:${d === null ? 0 : Math.round(Math.min(1, d / 14) * 100)}%;animation-delay:${0.4 + i * 0.15}s"></i>${x >= 0.05 ? `<i class="res" style="width:${Math.max(2, Math.round(Math.min(1, x / 14) * 100))}%"></i>` : ''}</span></button>`; }).join('')}</div>${held && stops.some((r, i) => (held[i].days ?? 0) - (r.days ?? 0) >= 0.05) ? '<button class="reads-res mono" type="button" data-act="reserve"><i></i>more in the grab bags, held back for leaving</button>' : ''}`;
+      return `<button class="read r-${cls}" type="button" data-act="board" data-v="${r.id}" aria-label="${r.label}: ${d === null ? 'not logged' : `${readDays(d)} days`}${x >= 0.05 ? `, and ${fmtDays(x)} more held back in the grab bags` : ''}. Open the ${r.label.toLowerCase()} ${r.id === 'water' ? 'page' : 'board'}."><span class="mono">${areaIcon(r.id)}${r.label}</span><span class="read-n"><b>${readDays(d)}</b><small>${d === null ? 'not logged' : r.id === 'power' && ownUse() ? 'days at your use' : 'days'}</small></span><span class="bar${x >= 0.05 ? ' has-res' : ''}"><i style="width:${d === null ? 0 : Math.round(Math.min(1, d / 14) * 100)}%;animation-delay:${0.4 + i * 0.15}s"></i>${x >= 0.05 ? `<i class="res" style="width:${Math.max(2, Math.round(Math.min(1, x / 14) * 100))}%"></i>` : ''}</span></button>`; }).join('')}</div>${held && stops.some((r, i) => (held[i].days ?? 0) - (r.days ?? 0) >= 0.05) ? '<button class="reads-res mono" type="button" data-act="reserve"><i></i>more in the grab bags, held back for leaving</button>' : ''}`;
   if (m) {
     const first = v.next ? ms.filter(x => !x.c.ok).map(x => x.b.title).join(', ') : '';
     const note = m.off ? 'All skipped for now. This is still first.' : m.c.opt ? 'A side mission. Your rank does not wait for it.' : v.next && m.n > v.next.n ? `Counts toward ${LVL.rankOf(m.n).name}. First: ${first}.` : '';
@@ -3956,7 +4039,7 @@ function openMission(key) {
 // is to hold its supplies, its gear, its plan and its fallbacks together. Today three open the boards that exist, the operator has a
 // page of its own and leaving opens the places. The others are named so that the map is whole: they are not built yet.
 const PILLARS = [
-  { id: 'water', name: 'Water', act: 'board', v: 'water' }, { id: 'food', name: 'Food', act: 'board', v: 'food' }, { id: 'power', name: 'Power', act: 'board', v: 'power' },
+  { id: 'water', name: 'Water', act: 'go', v: '#water', days: true }, { id: 'food', name: 'Food', act: 'board', v: 'food', days: true }, { id: 'power', name: 'Power', act: 'board', v: 'power', days: true },
   { id: 'health', name: 'Health', wait: 'next' }, { id: 'shelter', name: 'Shelter', wait: 'soon' }, { id: 'comms', name: 'Comms', wait: 'soon' },
   { id: 'leaving', name: 'Leaving', act: 'places' }, { id: 'operator', name: 'Operator', act: 'go', v: '#operator' }, { id: 'security', name: 'Security', wait: 'later' },
 ];
@@ -3965,8 +4048,8 @@ const pillarIcon = id => ({ water: AREA_ICON.water, food: AREA_ICON.food, power:
 /** Opens the pillars above the bar. Each one that is built carries its own figure: days at home, the loadout's set, the places listed. */
 function openPillars() {
   const pil = pilBox, btn = $('#nav .nav-pil'), stops = stopDays(), lo = loadoutNow(), kit = lo.kits[S.me ?? -1] || lo.kits[lo.least], set = LO.setName(kit.grade.set), places = PLACE_KINDS.reduce((x, k) => x + locsOf(k).length, 0);
-  const fig = p => { if (p.wait) return p.wait; if (p.act === 'board') { const d = (stops.find(r => r.id === p.id) || {}).days; return d === null || d === undefined ? 'not logged' : `${readDays(d)} d`; } return p.id === 'operator' ? set || 'No set yet' : plural(places, 'place'); };
-  const said = p => (p.wait ? 'not built yet' : p.act === 'board' ? (fig(p) === 'not logged' ? 'nothing logged' : `${fig(p).replace(' d', '')} days at home`) : p.id === 'operator' ? `${set || 'no set yet'}, ${kit.coverage.filled} of ${kit.coverage.of} slots filled` : `${plural(places, 'place')} listed`);
+  const fig = p => { if (p.wait) return p.wait; if (p.days) { const d = (stops.find(r => r.id === p.id) || {}).days; return d === null || d === undefined ? 'not logged' : `${readDays(d)} d`; } return p.id === 'operator' ? set || 'No set yet' : plural(places, 'place'); };
+  const said = p => (p.wait ? 'not built yet' : p.days ? (fig(p) === 'not logged' ? 'nothing logged' : `${fig(p).replace(' d', '')} days at home`) : p.id === 'operator' ? `${set || 'no set yet'}, ${kit.coverage.filled} of ${kit.coverage.of} slots filled` : `${plural(places, 'place')} listed`);
   pil.innerHTML = `<div class="pil-grid" role="menu" aria-label="Pillars">${PILLARS.map(p => `<button class="pil-t" type="button" role="menuitem" ${p.wait ? 'aria-disabled="true" tabindex="-1"' : `data-act="${p.act}"${p.v ? ` data-v="${p.v}"` : ''}`} data-p="${p.id}" aria-label="${p.name}: ${esc(said(p))}">${svg(pillarIcon(p.id))}<b>${p.name}</b><small class="mono">${esc(fig(p))}</small></button>`).join('')}</div>
     <button class="pil-all" type="button" role="menuitem" data-act="go" data-v="#gear">${svg(NAV_ICON.gear)}<span>All gear</span><i aria-hidden="true">›</i></button>`;
   pil.hidden = false;
@@ -5551,7 +5634,13 @@ document.addEventListener('click', async e => {
       try { if (await refreshWatch(true)) refresh(); }
       catch (err) { toast(err && err.code === 1 ? 'Location is switched off for this app. Allow it in your browser settings.' : 'Could not read the forecast. Try again with a connection.'); }
       break;
-    case 'board': Object.assign(S.f, { area: b.dataset.v, loc: '', q: '', st: '' }); if (S.view === 'supplies') { render(); main.scrollTop = 0; } else location.hash = '#supplies'; break;
+    case 'board':      // water has a page of its own; food and power open their board above the list
+      if (b.dataset.v === 'water') { location.hash = '#water'; break; }
+      Object.assign(S.f, { area: b.dataset.v, loc: '', q: '', st: '' }); if (S.view === 'supplies') { render(); main.scrollTop = 0; } else location.hash = '#supplies'; break;
+    case 'wp-items': Object.assign(S.f, { area: 'water', loc: '', q: '', st: '' }); location.hash = '#supplies'; break;
+    case 'wp-posture': S.wp.posture = WT.POSTURES.some(p => p[0] === b.dataset.v) ? b.dataset.v : 'basic'; render(); break;
+    case 'wp-ask': openSituation(SIT.SECTIONS.findIndex(x => x.id === (b.dataset.v === 'toilet' ? 'toilet' : 'water')) + 1); break;
+    case 'wp-next': { const n = waterNext(); if (n) goAct(n.c.act, n.key); break; }
     case 'gearstep': openJourney('g-' + b.dataset.v, { chapter: 45 }); break;
     case 'chapter': openJourney(undefined, { chapter: Number(b.dataset.v) }); break;
     case 'mission': openMission(b.dataset.k); break;

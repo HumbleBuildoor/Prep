@@ -1130,3 +1130,46 @@ body.tac .lvl-scan { align-items: flex-start; margin-top: 0; }
 /* 1.63: a count split over places */
 .splitrows { display: grid; gap: 6px; margin: 4px 0 8px; }
 .splitrows .cf-q { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+
+/* 1.64: the Water page */
+.wpage { display: grid; gap: 12px; --wd: #62a8e8; --ww: #58c9b9; --wt: #c9a66b; }
+.wp-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.wp-head h1 { font-size: 30px; }
+.wp-hero, .wp-day, .wp-cases { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 14px; }
+.wp-hero { display: grid; grid-template-columns: minmax(132px, 44%) 1fr; gap: 6px; align-items: center; }
+.wp-tank { width: 100%; max-width: 190px; height: auto; display: block; }
+.wp-tank .gl { fill: var(--bg); } .wp-tank .rim { fill: none; stroke: var(--line); stroke-width: 1.5; }
+.wp-tank .wt { fill: var(--wd); opacity: .85; } .wp-tank .tk { stroke: var(--muted); stroke-width: 1; opacity: .5; fill: none; }
+.wp-tank .mk path { stroke: var(--muted); stroke-width: 1.2; stroke-dasharray: 4 3; fill: none; }
+.wp-tank .mk text { font: 600 9.5px var(--mono); letter-spacing: .1em; fill: var(--ink); } .wp-tank .mk text.nm { font-size: 7.5px; fill: var(--muted); }
+.wp-tank .mk.ess path { stroke: var(--soon); } .wp-tank .mk.ess text { fill: var(--soon); }
+.wp-tank .mk.hit path { stroke: var(--ok); stroke-dasharray: none; } .wp-tank .mk.hit text { fill: var(--ok); }
+.wp-fig { display: grid; gap: 6px; min-width: 0; }
+.wp-n { display: flex; align-items: baseline; gap: 8px; } .wp-n b { font: 700 68px/0.9 var(--display); letter-spacing: -.01em; } .wp-n span { font: 600 20px var(--display); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.wp-bar { display: block; height: 6px; border-radius: 3px; background: var(--bg); overflow: hidden; } .wp-bar i { display: block; height: 100%; background: var(--wd); border-radius: 3px; }
+.wp-to { margin: 0; font-size: 15px; color: var(--muted); } .wp-to b { color: var(--ink); }
+.wp-sub { margin: 2px 0 0; font-size: 13.5px; color: var(--muted); display: flex; align-items: center; gap: 6px; } .wp-sub b { color: var(--ink); font-weight: 600; } .wp-sub.short b { color: var(--warn); }
+.wpage .dot { width: 9px; height: 9px; border-radius: 2px; display: inline-block; flex: none; } .dot.d { background: var(--wd); } .dot.w { background: var(--ww); } .dot.t { background: var(--wt); }
+.wp-day { display: grid; gap: 10px; }
+.wp-day-h { display: flex; align-items: baseline; justify-content: space-between; } .wp-day-h b { font: 700 24px var(--display); }
+.wp-daybar { display: flex; gap: 2px; height: 34px; border-radius: 6px; overflow: hidden; }
+.wp-daybar i { display: grid; place-items: center; min-width: 30px; font: 600 12px var(--mono); font-style: normal; color: #08201f; }
+.wp-daybar .d { background: var(--wd); } .wp-daybar .w { background: var(--ww); } .wp-daybar .t { background: var(--wt); }
+.wp-daybar .t.ask { background: repeating-linear-gradient(135deg, var(--line) 0 6px, transparent 6px 12px); color: var(--muted); border: 1px dashed var(--muted); border-radius: 0 6px 6px 0; }
+.wp-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13.5px; color: var(--muted); align-items: center; } .wp-legend span, .wp-tlink { display: inline-flex; align-items: center; gap: 6px; }
+.wp-tlink { border: 0; background: none; padding: 0; min-height: 28px; font: inherit; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.wp-post { justify-self: start; } .wp-post button { min-height: 40px; }
+.wp-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.wp-tile { display: grid; gap: 6px; align-content: start; text-align: left; padding: 12px; min-height: 132px; background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--line); border-radius: var(--r); color: var(--ink); font: inherit; cursor: pointer; }
+.wp-tile.on { border-left-color: var(--ok); } .wp-tile:focus-visible, .wp-cta:focus-visible, .wp-tlink:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.wp-t-h { display: flex; align-items: center; gap: 8px; } .wp-t-h svg { width: 22px; height: 22px; color: var(--muted); } .wp-tile.on .wp-t-h svg { color: var(--ok); } .wp-t-h .mono { color: var(--ink); font-size: 11.5px; }
+.wp-t-n { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; } .wp-t-n b { font: 700 24px/1.05 var(--display); } .wp-t-n small { font-size: 13px; color: var(--muted); }
+.wp-t-x { border-top: 1px solid var(--line); padding-top: 6px; font-size: 13.5px; color: var(--muted); overflow-wrap: anywhere; } .wp-t-x b { color: var(--ink); font-weight: 600; }
+.wp-germ { display: flex; flex-wrap: wrap; gap: 4px 8px; } .wp-germ i { font: 500 11.5px var(--body); font-style: normal; color: var(--muted); display: inline-flex; align-items: center; gap: 4px; }
+.wp-germ i::before { content: ""; width: 7px; height: 7px; border-radius: 50%; border: 1px solid var(--muted); } .wp-germ i.ok { color: var(--ink); } .wp-germ i.ok::before { background: var(--ok); border-color: var(--ok); }
+.wp-cases { display: grid; gap: 8px; } .wp-case-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.wp-case { display: grid; gap: 2px; justify-items: center; text-align: center; padding: 10px 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+.wp-case b { font: 700 24px/1 var(--display); } .wp-case b.ok { color: var(--ok); } .wp-case b.ok svg { width: 24px; height: 24px; } .wp-case .mono { font-size: 8.5px; letter-spacing: .08em; }
+.wp-cta { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 56px; padding: 0 16px; border: 0; border-radius: var(--r); background: var(--ink); color: var(--bg); font: 600 17px var(--body); cursor: pointer; }
+.wp-cta span { font-weight: 500; white-space: nowrap; }
+@media (max-width: 350px) { .wp-n b { font-size: 54px; } .wp-case b { font-size: 20px; } }

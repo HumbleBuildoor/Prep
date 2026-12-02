@@ -512,6 +512,19 @@ test('making water safe: only what covers bacteria, viruses and parasites counts
   near(WT.plan(OFF, [wi('washing', 5, 20), wi('treatment', 1, 1000, 'filter')], WS, {}, { pets: 3, target: 14, boil: 30 }).drinkDays, 30 / 8.9);
 });
 
+test('a tank of days: read against the lengths the ladder asks for', () => {
+  assert.deepEqual(WT.MARKS, [3, 7, 14, 30, 90, 365]);
+  const t = d => { const x = WT.tank(d); return [x.top, x.marks, x.next, x.prev, x.pct]; };
+  assert.deepEqual(t(0), [14, [3, 7, 14], 3, 0, 0]);
+  assert.deepEqual(t(1.5), [14, [3, 7, 14], 3, 0, 50]);
+  assert.deepEqual(t(4), [14, [3, 7, 14], 7, 3, 25]);                 // a quarter of the way from three days to a week
+  assert.deepEqual(t(7), [14, [3, 7, 14], 14, 7, 0]);                 // a mark reached is passed: the next one starts
+  assert.deepEqual(t(14), [30, [7, 14, 30], 30, 14, 0]);              // the tank grows once two weeks are passed
+  assert.deepEqual(t(60), [90, [14, 30, 90], 90, 30, 50]);
+  assert.deepEqual(t(400), [365, [30, 90, 365], null, 365, 100]);
+  near(WT.tank(4).fill, 4 / 14); assert.equal(WT.tank(400).fill, 1); assert.equal(WT.tank(null).days, 0); assert.equal(WT.tank(-2).fill, 0);
+});
+
 test('the toilet: counted from the household\'s own bucket test, after washing, and never from drinking water', () => {
   const flush = { toiletPlan: 'flush', flushL: 4, flushes: 2 }, sealed = wi('drinking', 40, 1.5), tubs = wi('washing', 2, 20);
   const p = wplan(WCUT, [sealed, tubs], flush);
