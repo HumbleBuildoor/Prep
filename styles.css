@@ -1334,3 +1334,7 @@ div.askmsg { display: grid; gap: 8px; margin-bottom: 14px; }
 .oi-proof { font-style: normal; color: var(--muted); } .oi-proof.p-page { color: var(--ok); }
 .oi-drop { font-size: 12.5px; }
 .oi-x { font-style: normal; font-weight: 500; color: var(--muted); font-size: 13px; }
+
+/* 1.75: a photo of the label, when the web is not right */
+.oi-piece.m-label { border-color: var(--ok); } .m-label .oi-match { color: var(--ok); }
+.oi-acts { padding-top: 8px; border-top: 1px solid var(--line); } .oi-acts .btn { display: inline-flex; align-items: center; gap: 6px; } .oi-acts svg { width: 16px; height: 16px; }

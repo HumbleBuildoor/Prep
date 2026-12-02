@@ -191,9 +191,28 @@ export function clean(json, it, reply) {
   return { id: it.id, match, product: str(j.product).slice(0, 80), note: note && numbersIn(note).every(n => quoted.has(n)) ? note : '', facts: out, dropped };
 }
 
-/** Whether a fact is ticked when it is first shown: an exact match, and it changes something. A family match waits for a look. */
+/**
+ * What a photo of the piece's own label adds to its draft. out: what the label reader returned ({ brand, model, wattHours, mAh,
+ * litresPerUnit }). The label names the piece, so the draft's name is offered as read; a figure printed on the label is offered
+ * in place of the web's figure for the same thing, which is kept beside it to be seen. Web facts about other things stay.
+ * Returns the new draft, or null when the label gave nothing.
+ */
+export function withLabel(draft, it, out) {
+  const o = out || {}, asks = asksOf(it), facts = [], n = k => { const v = numOf(o[k]); return v !== null && v > 0 ? v : null; };
+  const add = (key, value) => { const K = KEYS[key]; if (asks.includes(key) && value !== null && value >= K.lo && value <= K.hi) facts.push({ key, label: K.label, value, unit: K.unit, feeds: K.feeds || null, from: 'label', host: '', url: '', quote: '', proof: 'label' }); };
+  add('wh', n('wattHours')); if (!facts.length) add('mah', n('mAh'));
+  add('litres', n('litresPerUnit'));
+  const brand = str(o.brand), model = str(o.model), rename = (brand || model) && (brand !== str(it.brand) || model !== str(it.model)) ? { brand: brand || str(it.brand), model: model || str(it.model) } : null;
+  if (!facts.length && !rename) return null;
+  const keys = new Set(facts.map(f => f.key)), old = (draft && draft.facts) || [];
+  if (keys.has('wh')) keys.add('mah');      // watt-hours on the label: an estimate from the web's mAh must not stand beside them
+  for (const f of facts) { const w = old.find(x => x.key === f.key && x.from !== 'label'); if (w && !same(w.value, f.value)) f.web = w.value; }
+  return { ...(draft || { id: it.id, dropped: [] }), match: 'label', product: [brand || str(it.brand), model || str(it.model)].filter(Boolean).join(' '), note: '', rename, facts: [...facts, ...old.filter(f => f.from !== 'label' && !keys.has(f.key))] };
+}
+
+/** Whether a fact is ticked when it is first shown: an exact match or the piece's own label, and it changes something. A family match waits for a look. */
 export function ticked(draft, f, it) {
-  if (draft.match !== 'exact') return false;
+  if (draft.match !== 'exact' && f.from !== 'label') return false;
   if (f.feeds === 'cap') { const v = f.key === 'mah' ? whOfMah(f.value) : f.value, cur = numOf(it.cap); return cur === null || !same(cur, v); }
   if (f.feeds === 'kind') return str(it.kind) !== f.value;
   return true;
@@ -210,7 +229,7 @@ export const sayFact = f => `${f.label} ${typeof f.value === 'number' ? fig(f.va
  */
 export function patchOf(it, facts, iso, day) {
   const patch = {}, picked = (facts || []).filter(Boolean), by = k => picked.find(f => f.key === k), basis = [];
-  const src = f => `"${f.quote}" (${f.host}, looked up ${day})`;
+  const src = f => (f.from === 'label' ? `printed on its label (your photo, ${day})` : `"${f.quote}" (${f.host}, looked up ${day})`);
   const wh = by('wh'), mah = by('mah'), litres = by('litres'), kind = by('kind');
   if (wh) { patch.cap = wh.value; basis.push(`${fig(wh.value)} Wh as the maker states it: ${src(wh)}.`); }
   else if (mah) { patch.cap = whOfMah(mah.value); basis.push(`${fig(mah.value)} mAh × ${MAH_VOLTS} V × ${MAH_USABLE} = ${patch.cap} Wh (estimate from the maker's mAh: ${src(mah)}).`); }
@@ -219,7 +238,7 @@ export function patchOf(it, facts, iso, day) {
   if (basis.length) patch.basis = basis.join(' ');
   const rest = picked.filter(f => !f.feeds);
   if (rest.length) {
-    const line = `Gear intel ${day}: ${rest.map(sayFact).join(' · ')} (${[...new Set(rest.map(f => f.host))].join(', ')})`;
+    const line = `Gear intel ${day}: ${rest.map(sayFact).join(' · ')} (${[...new Set(rest.map(f => f.host).filter(Boolean))].join(', ')})`;
     const old = String(it.notes || '').split('\n').filter(l => !/^Gear intel /.test(l.trim()) && l.trim());
     patch.notes = [...old, line].join('\n');
   }

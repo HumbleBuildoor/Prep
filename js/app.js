@@ -32,7 +32,7 @@ import * as WL from './waterladder.js';
 import * as OW from './overwatch.js';
 import * as CP from './compass.js';
 
-const APP_VERSION = '1.74.1';
+const APP_VERSION = '1.75.0';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -5872,10 +5872,10 @@ function openIntel(resume) {
   const cands = intelCands(), byId = () => new Map(live().map(i => [i.id, i]));
   const fresh = cands.filter(c => !c.done), first = (fresh.some(c => c.state === 'none' || c.state === 'estimate') ? fresh.filter(c => c.state === 'none' || c.state === 'estimate') : fresh).slice(0, GI.MAX_PIECES);
   const sel = new Set(first.map(c => c.it.id));
-  let stage = 'pick', alive = true, error = '', stop = false, done = 0, of = 0, now = '', fails = [], halted = '';
+  let stage = 'pick', alive = true, error = '', stop = false, done = 0, of = 0, now = '', fails = [], halted = '', photoFor = -1;
   let drafts = (owKept().find(x => x.kind === 'intel') || { drafts: [] }).drafts;
   if (resume && drafts.length) stage = 'result';
-  const save = () => { const left = drafts.filter(d => d.facts.length); owSet('keep', { ...owGet('keep', {}), intel: left.length ? { at: nowISO(), drafts: left } : undefined }); };      // a piece with nothing to tick does not wait
+  const save = () => { const left = drafts.filter(d => d.facts.length || d.rename); owSet('keep', { ...owGet('keep', {}), intel: left.length ? { at: nowISO(), drafts: left } : undefined }); };      // a piece with nothing to tick does not wait
   const head = '<div class="dlg-head"><h2>Gear intel</h2><button class="btn small" type="button" data-x="close">Close</button></div>';
   const fig = f => (f.key === 'mah' ? `${GI.sayFact(f)} → ${GI.whOfMah(f.value)} Wh (estimate)` : GI.sayFact(f));
   const nowOf = (f, it) => (f.feeds === 'cap' && C.num(it.cap) !== null ? `now ${n0(C.num(it.cap))} ${areaOf(it.area).capUnit || ''}`.trim() : f.feeds === 'kind' && it.kind ? `now ${it.kind}` : '');
@@ -5903,18 +5903,45 @@ function openIntel(resume) {
     dlg.innerHTML = `<div class="dlg ow oi">${head}
       ${error ? `<div class="banner bad"><span>${esc(error)}</span></div>` : ''}${halted ? `<div class="banner info"><span>${esc(halted)}</span></div>` : ''}
       ${fails.length ? `<p class="note">Not looked up: ${esc(fails.map(f => `${f.title} (${f.why})`).join('; '))}.</p>` : ''}
-      ${shown.map((d, i) => { const it = first(d); return `<section class="oi-piece m-${d.match}"><div class="oi-ph"><b>${esc(d.title)}</b><i class="oi-match">${d.match === 'exact' ? 'Exact match' : d.match === 'none' ? 'Not found' : 'Check the version'}</i></div>
+      ${shown.map((d, i) => { const it = first(d); return `<section class="oi-piece m-${d.match}"><div class="oi-ph"><b>${esc(d.title)}</b><i class="oi-match">${d.match === 'exact' ? 'Exact match' : d.match === 'label' ? 'From your label' : d.match === 'none' ? 'Not found' : 'Check the version'}</i></div>
+        ${d.rename ? `<label class="oi-fact"><input type="checkbox" data-d="${i}" data-r="1" checked><span class="oi-fv"><b>Name ${esc([d.rename.brand, d.rename.model].filter(Boolean).join(' '))}</b><small>now ${esc(GEAR.title(it))}</small><span class="oi-src"><i class="oi-proof p-page">read from your label · check it</i></span></span></label>` : ''}
         ${d.product && d.match !== 'none' ? `<small class="oi-prod">${esc(d.product)}</small>` : ''}${d.note ? `<p class="oi-note">${esc(d.note)}</p>` : ''}
         ${d.facts.map((f, j) => `<label class="oi-fact"><input type="checkbox" data-d="${i}" data-f="${j}"${GI.ticked(d, f, it) ? ' checked' : ''}>
-          <span class="oi-fv"><b>${esc(fig(f))}</b>${nowOf(f, it) ? `<small>${esc(nowOf(f, it))}</small>` : ''}<q>${esc(f.quote)}</q>
-          <span class="oi-src"><a href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">${esc(f.host)} ↗</a><i class="oi-proof p-${f.proof}">${f.proof === 'page' ? 'cited from the page' : 'the AI\'s quote · check the page'}</i></span></span></label>`).join('')}
-        ${d.facts.length ? '' : `<p class="note">${d.match === 'none' ? 'The search did not find this product.' : 'Nothing it reported passed the checks.'}</p>`}
+          <span class="oi-fv"><b>${esc(fig(f))}</b>${nowOf(f, it) ? `<small>${esc(nowOf(f, it))}</small>` : ''}${f.from === 'label'
+            ? `<span class="oi-src"><i class="oi-proof p-page">printed on your label</i>${f.web !== undefined ? `<i class="oi-proof">the web said ${esc(n0(f.web))} ${esc(f.unit)}</i>` : ''}</span>`
+            : `<q>${esc(f.quote)}</q><span class="oi-src"><a href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">${esc(f.host)} ↗</a><i class="oi-proof p-${f.proof}">${f.proof === 'page' ? 'cited from the page' : 'the AI\'s quote · check the page'}</i></span>`}</span></label>`).join('')}
+        ${d.facts.length || d.rename ? '' : `<p class="note">${d.match === 'none' ? 'The search did not find this product.' : 'Nothing it reported passed the checks.'}</p>`}
+        <div class="actions start oi-acts"><button class="btn small" type="button" data-x="photo" data-d="${i}">${svg(CAMERA)}<span>${d.match === 'label' ? 'Photo again' : 'Not right? Photo the label'}</span></button>${d.rename ? `<button class="btn small" type="button" data-x="again" data-d="${i}">Look up as ${esc([d.rename.brand, d.rename.model].filter(Boolean).join(' '))}</button>` : ''}</div>
         ${d.dropped && d.dropped.length ? `<p class="note oi-drop">Left out: ${esc(d.dropped.map(x => `${(GI.KEYS[x.key] || { label: x.key === 'spec' ? 'a fact' : x.key }).label} (${INTEL_DROP[x.why] || x.why})`).join('; '))}.</p>` : ''}</section>`; }).join('')}
       ${shown.length ? '' : '<p class="note">Nothing is waiting.</p>'}
-      <div class="dlg-foot"><button class="btn small" type="button" data-x="clear">Clear</button>${cands.length ? '<button class="btn small" type="button" data-x="more">More pieces</button>' : ''}${any ? '<button class="btn primary grow" type="button" data-x="apply">Fill ticked</button>' : ''}</div></div>`;
+      <input id="oi-file" type="file" accept="image/*" capture="environment" hidden>
+      <div class="dlg-foot"><button class="btn small" type="button" data-x="clear">Clear</button>${cands.length ? '<button class="btn small" type="button" data-x="more">More pieces</button>' : ''}${any || shown.some(d => d.rename) ? '<button class="btn primary grow" type="button" data-x="apply">Fill ticked</button>' : ''}</div></div>`;
   };
-  const run = async () => {
-    const picks = cands.filter(c => sel.has(c.it.id)).slice(0, GI.MAX_PIECES);
+  /** Puts a name read from the label on every item of the piece. */
+  const rename = async d => { const items = byId(); for (const id of (d.ids || [d.id])) { const it = items.get(id); if (it) await commit({ ...it, brand: d.rename.brand, model: d.rename.model }, 'EDIT', 0); } };
+  /**
+   * A photo of the piece's own label, when what the web returned is not right: the label is read for the exact brand and model and
+   * for any figure printed on it. Asked for like any label read. What it gives joins the piece's draft, to be ticked.
+   */
+  const labelPhoto = async (d, file) => {
+    const it = (d.ids || [d.id]).map(id => byId().get(id)).find(Boolean);
+    if (!it) return;
+    if (!navigator.onLine) return toast('You are offline. Reading a label needs a connection.');
+    let blob;
+    try { blob = await shrink(file, 1568); } catch (e) { return toast('That photo could not be opened.'); }
+    toast('Reading the label…');
+    let out;
+    try { out = await viaBrain('label', { images: 1, chars: 4000, sends: 'This photo of the piece.' }, () => readLabel({ apiKey: S.apiKey, model: S.settings.apiModel, blobs: [blob], area: it.area, categories: S.settings.foodCategories, region: { order: packOrder() }, types: READ_TYPES, areas: ACTIVE })); }
+    catch (x) { return toast(x && x.userMessage ? x.userMessage : 'The label could not be read. Try a sharper, closer photo.'); }
+    if (out === undefined) return toast('Nothing was sent.');
+    const nd = GI.withLabel(d, it, out);
+    if (!nd) return toast('No name or figure could be read from that photo. Try the side with the small print.');
+    if (!it.thumb) { const thumb = await thumbOf(blob); await guard(() => commit({ ...byId().get(it.id), thumb }, 'EDIT', 0)); }      // a piece with no picture keeps this one
+    drafts = drafts.map(x => (x === d ? { ...nd, ids: d.ids, title: d.title } : x)); save();
+    if (alive) { const top = dlg.scrollTop; paint(); dlg.scrollTop = top; toast('Read from your label. Check it, then fill.'); }
+  };
+  const run = async only => {
+    const picks = only || cands.filter(c => sel.has(c.it.id)).slice(0, GI.MAX_PIECES);
     if (!picks.length) return toast('Tick at least one piece.');
     error = ''; halted = ''; fails = [];
     if (!navigator.onLine) { error = 'You are offline. A lookup needs a connection.'; return paint(); }
@@ -5939,16 +5966,19 @@ function openIntel(resume) {
       }
       done++;
     }
-    const ids = new Set(found.map(d => d.id));
-    drafts = [...found, ...drafts.filter(d => !ids.has(d.id))]; save();      // what was paid for is kept, even if the sheet was closed meanwhile
+    // A piece looked up again under the name on its label keeps what the label itself printed.
+    const lab = d => { const o = drafts.find(x => x.id === d.id), mine = o ? o.facts.filter(f => f.from === 'label') : [], ks = new Set(mine.map(f => f.key)); if (ks.has('wh')) ks.add('mah'); return mine.length ? { ...d, match: 'label', facts: [...mine.map(f => { const w = d.facts.find(x => x.key === f.key); return w && w.value !== f.value ? { ...f, web: w.value } : f; }), ...d.facts.filter(f => !ks.has(f.key))] } : d; };
+    const got = found.map(lab), ids = new Set(got.map(d => d.id));
+    drafts = [...got, ...drafts.filter(d => !ids.has(d.id))]; save();      // what was paid for is kept, even if the sheet was closed meanwhile
     if (!alive) return;
     stage = 'result'; paint();
   };
   openDlg(() => {
     dlgCleanup = () => { alive = false; stop = true; };
     paint();
-    dlg.onchange = e => {
+    dlg.onchange = async e => {
       const t = e.target;
+      if (t.id === 'oi-file') { const f = t.files && t.files[0], d = drafts.filter(x => (x.ids || [x.id]).some(id => byId().has(id)))[photoFor]; t.value = ''; if (f && d) await labelPhoto(d, f); return; }
       if (!t.dataset.id) return;
       if (t.checked && sel.size >= GI.MAX_PIECES) { t.checked = false; return toast(`${GI.MAX_PIECES} pieces a run. Untick one first.`); }
       if (t.checked) sel.add(t.dataset.id); else sel.delete(t.dataset.id);
@@ -5965,18 +5995,30 @@ function openIntel(resume) {
       if (x === 'go') return run();
       if (x === 'stop') { stop = true; return paint(); }
       if (x === 'more') { stage = 'pick'; error = ''; return paint(); }
+      if (x === 'photo') { if (!S.apiKey) return toast('Add a key in Settings to have a label read.'); photoFor = +b.dataset.d; const f = dlg.querySelector('#oi-file'); if (f) f.click(); return; }
+      if (x === 'again') {
+        const d = drafts.filter(q => (q.ids || [q.id]).some(id => byId().has(id)))[+b.dataset.d];
+        if (!d || !d.rename) return;
+        b.disabled = true;
+        if (!(await guard(() => rename(d)))) { b.disabled = false; return; }
+        const it = (d.ids || [d.id]).map(id => byId().get(id)).find(Boolean), title = GI.sentAs(it);
+        drafts = drafts.map(q => (q === d ? { ...d, rename: null, title } : q)); save();
+        return run([{ it, ids: d.ids || [d.id], asks: GI.asksOf(it), title }]);      // this button is the yes for one more lookup
+      }
       if (x === 'clear') { drafts = []; save(); dlg.close(); return toast('Cleared.'); }
       if (x === 'apply') {
         const items = byId(), all = d => (d.ids || [d.id]).map(id => items.get(id)).filter(Boolean), shown = drafts.filter(d => all(d).length), picked = new Map();
-        dlg.querySelectorAll('.oi-fact input:checked').forEach(c => { const d = shown[+c.dataset.d]; if (d) picked.set(d, [...(picked.get(d) || []), d.facts[+c.dataset.f]]); });
+        const names = new Set();
+        dlg.querySelectorAll('.oi-fact input:checked').forEach(c => { const d = shown[+c.dataset.d]; if (!d) return; if (c.dataset.r) { names.add(d); if (!picked.has(d)) picked.set(d, []); } else picked.set(d, [...(picked.get(d) || []), d.facts[+c.dataset.f]]); });
         if (!picked.size) return toast('Tick at least one fact.');
         b.disabled = true;
         let facts = 0;
         const ok = await guard(async () => {
-          for (const [d, fs] of picked) { let n = 0; for (const it of all(d)) { const p = GI.patchOf(it, fs, today(), fdate(today())); if (p.filled) { await commit({ ...it, ...p.patch }, 'EDIT', 0); n = p.filled; } } facts += n; }      // every item of the same product is filled; the facts are counted once
+          for (const d of names) { await rename(d); facts++; }
+          for (const [d, fs] of picked) { let n = 0; for (const it of (d.ids || [d.id]).map(id => byId().get(id)).filter(Boolean)) { const p = GI.patchOf(it, fs, today(), fdate(today())); if (p.filled) { await commit({ ...it, ...p.patch }, 'EDIT', 0); n = p.filled; } } facts += n; }      // every item of the same product is filled; the facts are counted once
         });
         if (!ok) { b.disabled = false; return; }
-        drafts = drafts.map(d => (picked.has(d) ? { ...d, facts: d.facts.filter(f => !picked.get(d).includes(f)) } : d)).filter(d => !picked.has(shown.find(s => s.id === d.id)) || d.facts.length);
+        drafts = drafts.map(d => (picked.has(d) ? { ...d, rename: names.has(d) ? null : d.rename, facts: d.facts.filter(f => !picked.get(d).includes(f)) } : d)).filter(d => !picked.has(shown.find(s => s.id === d.id)) || d.facts.length || d.rename);
         save(); dlg.close(); refresh(); toast(`Filled ${plural(facts, 'fact')} on ${plural(picked.size, 'piece')}.`);
       }
     };

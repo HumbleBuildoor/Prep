@@ -125,6 +125,20 @@ test('ticked facts fill the item: a counted figure with its source, the rest as 
   assert.deepEqual(IN.patchOf(station, [], '2026-12-02', '2 Dec 2026'), { patch: {}, filled: 0 });
 });
 
+test('a photo of the label names the piece, and a figure printed on it stands in place of the web\'s', () => {
+  const web = { id: 'b1', match: 'family', product: 'Voltar Slim', note: 'Two sizes.', dropped: [], facts: [{ key: 'wh', value: 74, unit: 'Wh', feeds: 'cap', url: page, host: 'voltar.example', quote: '74Wh', proof: 'quote' },
+    { key: 'mah', value: 20000, unit: 'mAh', feeds: 'cap', url: page, host: 'voltar.example', quote: '20,000mAh', proof: 'quote' }, { key: 'spec', label: 'Charges by', value: 'USB-C', feeds: null, url: page, host: 'voltar.example', quote: 'USB-C', proof: 'quote' }] };
+  const d = IN.withLabel(web, bank, { brand: 'Voltar', model: 'Slim 10', wattHours: 37, mAh: 10000 });
+  assert.equal(d.match, 'label'); assert.deepEqual(d.rename, { brand: 'Voltar', model: 'Slim 10' }); assert.equal(d.note, '');
+  assert.deepEqual(d.facts.map(f => [f.key, f.value, f.from || 'web', f.web]), [['wh', 37, 'label', 74], ['spec', 'USB-C', 'web', undefined]]);      // the web's mAh goes with its watt-hours
+  assert.equal(IN.ticked(d, d.facts[0], bank), true); assert.equal(IN.ticked(d, d.facts[1], bank), false);                      // what the web said about another version waits
+  assert.equal(IN.withLabel(null, bank, { brand: 'Voltar', model: 'Slim 20', mAh: 20000 }).rename, null);                        // the same name: nothing to rename
+  assert.deepEqual(IN.withLabel(null, bank, { mAh: 10000 }).facts.map(f => [f.key, f.value]), [['mah', 10000]]);
+  assert.equal(IN.withLabel(web, bank, { brand: '', model: '', wattHours: null }), null); assert.equal(IN.withLabel(null, knife, { wattHours: 50 }), null);      // a knife is not asked for watt-hours
+  const p = IN.patchOf(bank, [d.facts[0]], '2026-12-02', '2 Dec 2026');
+  assert.deepEqual(p.patch, { cap: 37, basis: '37 Wh as the maker states it: printed on its label (your photo, 2 Dec 2026).', intelAt: '2026-12-02' });
+});
+
 test('an estimate can count searches, and a run of several pieces is the one estimate that many times', () => {
   const one = BR.estimate({ model: 'claude-sonnet-5-5', chars: 60000, searches: 2, typicalOut: 3000 });
   assert.equal(one.searches, 2); assert.equal(one.unsure, true); assert.equal(one.usd, (20000 * 2 + 3000 * 10) / 1e6 + 0.02);
