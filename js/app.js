@@ -3,7 +3,8 @@
 import * as C from './calc.js';
 import { AREAS, ACTIVE, UI_AREAS, uiArea, areaOf, typeLabel, TEMPLATES, MODELS, DEFAULT_SETTINGS, DEFAULT_SCENARIOS, SOURCES, RELAY_URL } from './defaults.js';
 import * as DB from './db.js';
-import { readLabel, testKey, askJson } from './reader.js';
+import { readLabel, testKey, askJson, setBrain } from './reader.js';
+import * as BR from './brain.js';
 import * as ADV from './advisor.js';
 import * as SY from './sync.js';
 import * as SIT from './situation.js';
@@ -30,7 +31,7 @@ import * as WL from './waterladder.js';
 import * as OW from './overwatch.js';
 import * as CP from './compass.js';
 
-const APP_VERSION = '1.72.0';
+const APP_VERSION = '1.73.0';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -130,9 +131,9 @@ function ask(message, okLabel, danger) {
 }
 
 /** Offers a few choices. Resolves to the value picked, or null when cancelled. options: [[value, label], …] */
-function choose(message, options) {
+function choose(message, options, card) {
   return new Promise(resolve => {
-    askDlg.innerHTML = `<div class="dlg"><p class="askmsg">${esc(message)}</p><div class="choices">${options.map(o => `<button class="btn" data-v="${esc(o[0])}">${esc(o[1])}</button>`).join('')}</div>
+    askDlg.innerHTML = `<div class="dlg">${card ? `<div class="askmsg">${card}</div>` : `<p class="askmsg">${esc(message)}</p>`}<div class="choices">${options.map(o => `<button class="btn" data-v="${esc(o[0])}">${esc(o[1])}</button>`).join('')}</div>
       <div class="actions"><button class="btn" data-v="">Cancel</button></div></div>`;
     askDlg.onclick = e => { const b = e.target.closest('[data-v]'); if (b) { askDlg.close(); resolve(b.dataset.v || null); } };
     askDlg.oncancel = () => resolve(null);
@@ -704,6 +705,7 @@ function viewReady() {
   // The first screen is the rank, the three figures and one mission. The rest is one tap down: the level of each thing, the ranks,
   // fallbacks and proof, the scenarios, and what the command centre watches.
   const more = {}, strips = sureStrips();
+  owAuto();
   let h = payCard() + (S.now ? nowStrip() : '') + levelCard(more);
   const scn = `<a class="scnlink h-${sc.cls}" href="#scenarios" aria-label="Scenarios: ${sc.covered} of ${S.scenarios.length} covered. Open them."><span class="scn-n"><b>${sc.covered}</b><small>/${S.scenarios.length}</small></span>
       <span class="scn-t"><span class="mono">Scenarios covered</span><span>${weakLine(sc.weak)}</span></span><i aria-hidden="true">›</i></a>`;
@@ -2755,8 +2757,10 @@ function openItem(id, preset, startArea, opts) {
     if (reading) { readAgain = true; return; }             // a photo was added mid-read: read once more when this one ends
     reading = true; paintPhotos();
     try {
-      const out = await readLabel({ apiKey: S.apiKey, model: s.apiModel, blobs, area: areaTouched ? v.area : null, categories: s.foodCategories, region: { order: packOrder() }, types: READ_TYPES, areas: ACTIVE });
-      collect(); applyRead(out);
+      const out = await viaBrain('label', { images: blobs.length, chars: 4000, sends: `${plural(blobs.length, 'photo')} of this pack.` },
+        () => readLabel({ apiKey: S.apiKey, model: s.apiModel, blobs, area: areaTouched ? v.area : null, categories: s.foodCategories, region: { order: packOrder() }, types: READ_TYPES, areas: ACTIVE }));
+      collect();
+      if (out === undefined) note = { cls: 'bad', text: 'Nothing was sent. Type the details in, or tap Read label again.' }; else applyRead(out);
     } catch (e) {
       collect();
       note = { cls: 'bad', text: e && e.userMessage ? e.userMessage : 'The photos could not be read. Try a sharper, closer photo, or type the details in.' };
@@ -4213,9 +4217,9 @@ function levelCard(more = {}) {
   const need = mon.list.filter(x => ['warn', 'watch'].includes(mon.states[x.id].level)).sort((p, q) => (mon.states[q.id].level === 'warn') - (mon.states[p.id].level === 'warn'));
   if (need.length) h += `<div class="needs" role="group" aria-label="Needs attention">${need.slice(0, 4).map(x => `<button class="need lv-${mon.states[x.id].level}" type="button" data-act="levels" data-sys="${x.id}" aria-label="${esc(x.name)}: ${mon.states[x.id].level === 'warn' ? 'red' : 'to watch'}. Open it."><i aria-hidden="true"></i>${esc(x.name)}</button>`).join('')}${need.length > 4 ? `<button class="need more" type="button" data-act="monitor" aria-label="And ${need.length - 4} more. Open the command centre.">+${need.length - 4}</button>` : ''}</div>`;
   // Overwatch speaks under the dial: one line, the weightiest thing, from the app's own rules. Muted, the mark alone stays.
-  const ow = owMoves(all, mw)[0];
+  const ow0 = owMoves(all, mw)[0], brief = ow0.kind === 'warn' || ow0.kind === 'watch' || owMuted() ? null : owBriefNow(all), ow = brief && brief.fresh ? { kind: 'ai', text: brief.line } : ow0;      // a warning from the rules, at home or outside, is never covered by a briefing
   h += owMuted() ? `<button class="owline quiet" type="button" data-act="overwatch" aria-label="Overwatch AI. Its words are off. Open it.">${OW_MARK}<span class="mono">Overwatch AI</span></button>`
-    : `<button class="owline k-${ow.kind}" type="button" data-act="overwatch" aria-label="Overwatch AI: ${esc(OW.line([ow]))} Open it.">${OW_MARK}<span class="ow-t"><span class="mono">Overwatch AI</span><b>${esc(OW.line([ow]))}</b></span><i aria-hidden="true">›</i></button>`;
+    : `<button class="owline k-${ow.kind}" type="button" data-act="overwatch" aria-label="Overwatch AI: ${esc(OW.line([ow]))} Open it.">${OW_MARK}<span class="ow-t"><span class="mono">Overwatch AI${ow.kind === 'ai' ? ' · briefing' : ''}</span><b>${esc(OW.line([ow]))}</b></span><i aria-hidden="true">›</i></button>`;
   h += `<div class="reads-top mono">If everything stopped today<button class="whyb" type="button" data-act="explain" aria-label="Why these numbers? Overwatch explains.">Why ›</button></div><div class="reads">${stops.map((r, i) => { const d = r.days, x = held ? Math.max(0, (held[i].days ?? 0) - (d ?? 0)) : 0, cls = d === null ? 'none' : d < 1 ? 'bad' : d < 3 ? 'low' : 'ok';
       return `<button class="read r-${cls}" type="button" data-act="board" data-v="${r.id}" aria-label="${r.label}: ${d === null ? 'not logged' : `${readDays(d)} days`}${x >= 0.05 ? `, and ${fmtDays(x)} more held back in the grab bags` : ''}. Open the ${r.label.toLowerCase()} ${r.id === 'water' ? 'page' : 'board'}."><span class="mono">${areaIcon(r.id)}${r.label}</span><span class="read-n"><b>${readDays(d)}</b><small>${d === null ? 'not logged' : r.id === 'power' && ownUse() ? 'days at your use' : 'days'}</small></span><span class="bar${x >= 0.05 ? ' has-res' : ''}"><i style="width:${d === null ? 0 : Math.round(Math.min(1, d / 14) * 100)}%;animation-delay:${0.4 + i * 0.15}s"></i>${x >= 0.05 ? `<i class="res" style="width:${Math.max(2, Math.round(Math.min(1, x / 14) * 100))}%"></i>` : ''}</span></button>`; }).join('')}</div>${held && stops.some((r, i) => (held[i].days ?? 0) - (r.days ?? 0) >= 0.05) ? '<button class="reads-res mono" type="button" data-act="reserve"><i></i>more in the grab bags, held back for leaving</button>' : ''}`;
   if (m) {
@@ -4244,6 +4248,94 @@ function levelCard(more = {}) {
   return h + '</section>';
 }
 
+// ---------- the brain layer ----------
+// Every call to a model goes through viaBrain: the cap, the household's allowance, a confirmation that says what is sent and what
+// it is likely to cost, then the count of what it did cost. The figures are kept on this phone only, beside the key.
+const owGet = (k, d) => { try { const v = JSON.parse(localStorage.getItem('prep.ow.' + k) || 'null'); return v === null ? d : v; } catch (e) { return d; } };
+const owSet = (k, v) => { try { if (v === null) localStorage.removeItem('prep.ow.' + k); else localStorage.setItem('prep.ow.' + k, JSON.stringify(v)); } catch (e) { /* storage blocked: it lasts until the app is closed */ } };
+const owCtl = () => { const c = { mode: 'ask', daily: false, cap: 5, ...owGet('ctl', {}) }; return { mode: c.mode === 'small' ? 'small' : 'ask', daily: c.daily === true, cap: Math.max(0, C.num(c.cap) ?? 5) }; };
+const owLedger = () => { const L = owGet('led', null), ym = BR.monthOf(nowISO()); return L && L.ym === ym ? L : BR.emptyLedger(ym); };
+const owLog = () => { const l = owGet('log', []); return Array.isArray(l) ? l : []; };
+const agoWords = iso => { const t = agoText(iso); return t === 'now' ? 'just now' : t; };
+const modelName = id => ((MODELS.find(m => m.id === id) || { label: id || 'no model' }).label || '').replace(/ \(.*$/, '');
+const JOB_NAME = { label: 'Read a label', place: 'Placement', review: 'Review', brief: 'Briefing', test: 'Key test' };
+const BRAIN = { permits: [], auto: false, paint: false };
+setBrain({
+  allow: () => BRAIN.permits.length > 0,
+  used: (model, usage) => {
+    const u = BR.usageOf(usage), e = { at: nowISO(), job: (BRAIN.permits[BRAIN.permits.length - 1] || {}).job || '', model, ...u, usd: BR.cost(model, u) };
+    const before = owLedger(), after = BR.addUse(before, e), cap = owCtl().cap;
+    owSet('led', after); owSet('log', [e, ...owLog()].slice(0, 100));
+    if (BR.crossed(before.usd, after.usd, cap)) toast(`Online AI: ${BR.usd(after.usd)} of this month's ${BR.usd(cap)} cap is used.`);
+  },
+});
+/** What a job is likely to use, from this phone's own last runs of it where there are any. */
+const owEst = (job, { chars = 0, images = 0 } = {}) => { const model = S.settings.apiModel; return BR.estimate({ model, chars, images, history: owLog().filter(x => x.job === job && x.model === model) }); };
+const estText = e => `≈ ${n0(e.tokens >= 1000 ? Math.round(e.tokens / 100) * 100 : e.tokens)} tokens · ${e.usd !== null ? BR.usd(e.usd) : 'no price for this model'}${e.unsure ? ' · more with photos, unknown until the first read' : ''}`;
+/**
+ * Runs one job on the online model, if it may go. sends: what leaves the phone, in words. confirmed: the job's own screen has a
+ * button that says so, and it was pressed. single: one call, not a batch. quiet: nobody is there to ask (a background refresh).
+ * Returns what fn returns, or undefined when nothing was sent. An error from the call itself is thrown, as before.
+ */
+async function viaBrain(job, { chars = 0, images = 0, sends = '', keeps = '', confirmed = false, single = true, quiet = false }, fn) {
+  if (!S.apiKey) { if (!quiet) toast('Add a key in Settings to use the online AI.'); return undefined; }
+  const ctl = owCtl(), est = owEst(job, { chars, images }), g = BR.gate({ ledger: owLedger(), cap: ctl.cap, est, mode: ctl.mode, single, confirmed, ym: BR.monthOf(nowISO()) });
+  if (!g.ok) { if (!quiet) toast(`${g.why === 'cap' ? `This month's cap of ${BR.usd(ctl.cap)} is reached` : `This would pass this month's cap of ${BR.usd(ctl.cap)}`}, so nothing was sent. The cap is in Overwatch.`); return undefined; }
+  if (g.ask) {
+    if (quiet) return undefined;
+    const always = single && est.tokens <= BR.SMALL && !est.unsure && ctl.mode !== 'small';
+    const v = await choose('', [['go', 'Send'], ...(always ? [['always', 'Send · stop asking for small calls']] : [])],
+      `<span class="mono gate-k">Send to the online AI?</span><b class="gate-job">${esc(JOB_NAME[job] || job)}</b>
+       <span class="gate-chips"><span>${esc(modelName(S.settings.apiModel))}</span><span class="mono">${esc(estText(est))}</span></span>
+       <span class="gate-row"><i>Sends</i><span>${esc(sends)}</span></span>${keeps ? `<span class="gate-row"><i>Keeps</i><span>${esc(keeps)}</span></span>` : ''}`);
+    if (!v) return undefined;
+    if (v === 'always') owSet('ctl', { ...owGet('ctl', {}), mode: 'small' });
+  }
+  BRAIN.permits.push({ job });
+  try { return await fn(); } finally { BRAIN.permits.pop(); }
+}
+/** The household's places as stand-ins, for anything sent to a model. */
+const placeAliases = () => BR.aliasMap(S.settings.locations, kindOf);
+/**
+ * What a briefing is made from: the rank, the three readings, the mission, what the rules raise, what the answers flag. No item
+ * names and no photos; place names are swapped for stand-ins before it is sent.
+ */
+function owFacts(all) {
+  const r = all || stopEval(), R = rankNow(), am = activeMission(), m = todoModel(), ms = owMoves(r);
+  return [`Household: ${whoText(S.settings)}.`, `Rank: ${R.cur.name}${R.nxt ? `, ${R.pct}% of the way to ${R.nxt.name}` : ''}.`,
+    `If taps, power and shops all stopped today, at the bare minimum: ${stopDays(null, r).map(x => `${x.label} ${x.days === null ? 'nothing logged' : readDays(x.days) + ' days'}`).join('; ')}.`,
+    am ? `Active mission: ${am.b.title}${am.c.add ? ` (${am.c.add}${am.c.hint ? ', ' + am.c.hint : ''})` : ''}.` : 'No mission is open.',
+    `What the app's own rules raise, weightiest first: ${ms.map(x => x.text + (x.sub ? ` (${x.sub})` : '')).join('; ')}.`,
+    m.flags.length ? `Flagged by their own answers: ${m.flags.slice(0, 5).map(x => x.f.text).join(' ')}` : '',
+    `Things the app cannot count until a question is answered: ${m.finds.length}. Dated things that run out within 30 days: ${m.dates.d30.length}.`].filter(Boolean).join('\n');
+}
+/** The last briefing from the online model, with whether what it was made from still stands. null when there is none. */
+function owBriefNow(all) { const b = owGet('brief', null); return b && b.line ? { ...b, fresh: b.mark === BR.mark(owFacts(all)) } : null; }
+/** Asks the online model for a briefing, checks it, and keeps it. quiet: the daily refresh the household switched on. */
+async function owBrief(quiet) {
+  if (!navigator.onLine) { if (!quiet) toast('You are offline. A briefing needs a connection.'); return false; }
+  const facts = owFacts(), A = placeAliases(), sent = BR.swap(facts, A.out);
+  let json;
+  try {
+    json = await viaBrain('brief', { chars: sent.length + BR.BRIEF_SYSTEM.length, quiet, confirmed: quiet, sends: 'Rank, days of water, food and power, your mission, what the app flags.', keeps: 'Item names, place names, photos.' },
+      () => askJson({ apiKey: S.apiKey, model: S.settings.apiModel, system: BR.BRIEF_SYSTEM, prompt: sent }));
+  } catch (x) { if (!quiet) toast(x && x.userMessage ? x.userMessage : 'The briefing did not come. Try again.'); return false; }
+  if (json === undefined) return false;
+  const b = BR.cleanBrief(json, sent);
+  if (!b) { if (!quiet) toast('The answer quoted a figure the app never gave it, so it was not kept.'); return false; }
+  owSet('brief', { at: nowISO(), mark: BR.mark(facts), model: S.settings.apiModel, line: BR.swap(b.line, A.back), points: b.points.map(p => BR.swap(p, A.back)) });
+  return true;
+}
+/** The daily briefing, when the household has switched it on: once a day at most, never when muted, offline or over the cap. */
+function owAuto() {
+  const ctl = owCtl(), day = today();
+  if (!ctl.daily || BRAIN.auto || owMuted() || !S.apiKey || navigator.onLine === false || isLive() || owGet('try', '') === day) return;
+  const b = owGet('brief', null);
+  if (b && String(b.at || '').slice(0, 10) === new Date().toISOString().slice(0, 10) && b.mark === BR.mark(owFacts())) return;
+  BRAIN.auto = true; owSet('try', day);
+  owBrief(true).then(ok => { BRAIN.auto = false; if (ok && S.view === 'ready' && !dlg.open) render(); }).catch(() => { BRAIN.auto = false; });
+}
+
 // ---------- Overwatch ----------
 // One panel for everything the app works out or asks a model about. Step one is rules only: what matters most today, the watch
 // outside, and the ways into the jobs. Nothing here calls a model unless a button that says so is pressed.
@@ -4266,6 +4358,41 @@ function owBrains() {
   return `<div class="ow-brains" role="group" aria-label="What Overwatch thinks with: the rules engine is live, the online AI is ${key ? 'ready, with Claude' : 'waiting for a key'}, a local model is coming.">${B.map(([st, nm, say]) => `<span class="ow-b b-${st}"><i aria-hidden="true"></i><b>${nm}</b><small>${say}</small></span>`).join('')}</div>
     <p class="note ow-what">A hybrid mind. It reads your whole setup on this phone and answers at once; it calls an online AI for deeper analysis when you ask; and a model on your own machine can take over when the internet is gone.</p>`;
 }
+/** The briefing from the online model, as the panel shows it: when it was made, by what, and whether things have changed since. */
+function owBriefHTML(all) {
+  const b = owBriefNow(all), key = !!S.apiKey;
+  return `<span class="mono ow-sec">Briefing · online AI</span>
+    ${b ? `<div class="ow-brief${b.fresh ? '' : ' old'}"><span class="mono">${esc(modelName(b.model))} · ${esc(agoWords(b.at))}${b.fresh ? '' : ' · from before your last change'}</span><b>${esc(b.line)}</b>${b.points.length ? `<ul>${b.points.map(p => `<li>${esc(p)}</li>`).join('')}</ul>` : ''}</div>` : ''}
+    <div class="actions start">${key ? `<button class="btn small" type="button" data-x="brief">${b ? 'Brief me again' : 'Brief me'}</button><span class="mono ow-cost">${estText(owEst('brief', { chars: 1600 }))}</span>` : '<button class="btn small" type="button" data-x="key">Add a key to be briefed</button>'}</div>`;
+}
+/** What the online model last proposed and the household has not dealt with yet: moves to tick, a review to read. */
+function owKept() {
+  const k = owGet('keep', {}), ids = new Map(live().map(i => [i.id, i])), out = [];
+  const moves = k.place && k.place.result ? (k.place.result.moves || []).filter(m => { const it = ids.get(m.id); return it && (it.location || '') === m.from && (C.num(it.qty) || 0) >= m.qty && S.settings.locations.includes(m.to); }) : [];
+  if (moves.length) out.push({ kind: 'place', at: k.place.at, n: moves.length, moves });
+  if (k.review && k.review.result) out.push({ kind: 'review', at: k.review.at, n: (k.review.result.findings || []).length });
+  return out;
+}
+function owKeptHTML() {
+  const k = owKept();
+  return k.length ? `<span class="mono ow-sec">Waiting for you</span>${k.map(x => `<button class="ow-tray" type="button" data-x="kept" data-v="${x.kind}"><span><b>${x.kind === 'place' ? `${plural(x.n, 'move')} to tick` : `Review: ${plural(x.n, 'finding')}`}</b><small>proposed ${esc(agoWords(x.at))}</small></span><i aria-hidden="true">›</i></button>`).join('')}` : '';
+}
+/** This month's use of the online model on this phone, the allowance, the cap, and the last calls. */
+function owUsageHTML() {
+  const L = owLedger(), c = owCtl(), log = owLog().slice(0, 20), pct = c.cap > 0 ? Math.min(100, Math.round(L.usd / c.cap * 100)) : 0;
+  const when = iso => new Date(iso).toLocaleString(LOC, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+  return `<span class="mono ow-sec">Online AI use · this month · this phone</span>
+    <div class="ow-use" role="img" aria-label="${BR.usd(L.usd)} used this month${c.cap > 0 ? ` of a cap of ${BR.usd(c.cap)}` : ', with no cap'}. ${plural(L.calls, 'call')}, ${n0(L.in + L.out)} tokens.">
+      <div class="ow-use-n"><b>${BR.usd(L.usd)}</b><span>${c.cap > 0 ? `of ${BR.usd(c.cap)}` : 'no cap'}</span><small>${plural(L.calls, 'call')} · ${n0(L.in + L.out)} tokens${L.unpriced ? ` · ${L.unpriced} with no price` : ''}</small></div>
+      <span class="ow-use-bar${pct >= 100 ? ' full' : pct >= 80 ? ' near' : ''}" aria-hidden="true"><i style="width:${pct}%"></i></span></div>
+    <div class="ow-ctl" role="group" aria-label="Before a call">
+      <label class="c"><input type="radio" name="ow-mode" value="ask"${c.mode === 'ask' ? ' checked' : ''}><span>Ask before every call</span></label>
+      <label class="c"><input type="radio" name="ow-mode" value="small"${c.mode === 'small' ? ' checked' : ''}><span>Allow small calls without asking <small>single calls under ${n0(BR.SMALL)} tokens; a batch always asks</small></span></label>
+      <label class="c"><input id="ow-daily" type="checkbox"${c.daily ? ' checked' : ''}><span>Fetch a briefing once a day <small>without asking, while a key is saved and Home's words are on</small></span></label>
+      <label class="f ow-cap">Monthly cap, USD<input id="ow-cap" type="number" inputmode="decimal" min="0" step="0.5" value="${esc(String(c.cap))}"><small>At the cap nothing more is sent. 0 is no cap.</small></label></div>
+    <details class="why ow-log"><summary class="mono">The last calls · ${log.length}</summary>${log.length ? `<ul class="plain">${log.map(e => `<li><span class="ow-lj"><b>${esc(JOB_NAME[e.job] || e.job || 'Call')}</b><b class="mono">${e.usd !== null && e.usd !== undefined ? BR.usd(e.usd) : 'no price'}</b></span><small>${esc(when(e.at))} · ${esc(modelName(e.model).replace(/^Claude /, ''))} · ${n0(e.in)} in · ${n0(e.out)} out${e.searches ? ` · ${e.searches} searches` : ''}</small></li>`).join('')}</ul>` : '<p class="note">No call has been made from this phone yet.</p>'}</details>
+    <details class="why ow-how"><summary class="mono">How this is counted</summary><p class="note">On this phone, from what each reply reports, at the prices published on ${esc(fdate(BR.PRICES_AT))}. Your real bill is in your provider's console: set a spend limit on the key there too. The cap stops the next call, so one call can end a little over it.</p></details>`;
+}
 function openOverwatch() {
   openDlg(() => {
     const GO = { watch: 'Open', todo: 'To do', mission: 'Start' };
@@ -4276,6 +4403,8 @@ function openOverwatch() {
         ${owBrains()}
         <span class="mono ow-sec">Today</span>
         <div class="ow-moves">${ms.map((x, i) => `<div class="ow-move k-${x.kind}"><span class="ow-n" aria-hidden="true">${i + 1}</span><span class="ow-mt"><b>${esc(x.text)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span>${x.go ? `<button class="btn small" type="button" data-go="${esc(x.go)}">${GO[x.go] || 'Open'}</button>` : ''}</div>`).join('')}</div>
+        ${owBriefHTML(all)}
+        ${owKeptHTML()}
         <span class="mono ow-sec">Watch</span>
         <button class="lvl-scan" type="button" data-x="monitor" aria-label="Command centre. ${esc(mw.said)}. Open it."><span class="sc-line sc-${mw.sys.cls}"><i aria-hidden="true"></i>${esc(mw.sys.line)}</span><span class="sc-line sc-${mw.out.cls}"><i aria-hidden="true"></i>${esc(mw.out.line)}</span></button>
         <span class="mono ow-sec">Jobs</span>
@@ -4285,10 +4414,21 @@ function openOverwatch() {
           ${job('', '<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.500"/>', 'Gear intel', 'Coming', false)}
           ${job('explain', '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.500 2.300c-.7.4-1 .9-1 1.700M12 17h0"/>', 'Explain', 'Why a number is what it is')}</div>
         <p class="note">The online AI is Claude today, with your own key. Placement and Review send it your list, never photos, and only after you press the button on their own screen.</p>
+        ${owUsageHTML()}
         <div class="ow-foot"><label class="c"><input id="ow-mute" type="checkbox"${muted ? '' : ' checked'}><span>Say it on Home</span></label></div></div>`;
     };
     paint();
     dlg.onchange = e => {
+      const t = e.target;
+      if (t.name === 'ow-mode' || t.id === 'ow-daily' || t.id === 'ow-cap') {      // the household's allowance, kept on this phone
+        if (BRAIN.paint) return;      // a field that loses focus as the panel is redrawn reports its change a second time
+        const c = owGet('ctl', {}), capv = t.id === 'ow-cap' ? C.num(t.value) : 0;
+        if (capv === null || capv < 0) { t.value = String(owCtl().cap); return toast('Type an amount. 0 is no cap.'); }      // an emptied field is not a wish for no cap
+        if (t.name === 'ow-mode') c.mode = t.value === 'small' ? 'small' : 'ask'; else if (t.id === 'ow-daily') c.daily = t.checked; else c.cap = capv;
+        owSet('ctl', c); const top = dlg.scrollTop; BRAIN.paint = true; try { paint(); } finally { BRAIN.paint = false; } dlg.scrollTop = top;
+        toast(t.id === 'ow-cap' ? (owCtl().cap > 0 ? `Cap: ${BR.usd(owCtl().cap)} a month.` : 'No cap is set.') : t.id === 'ow-daily' ? (t.checked ? 'A briefing may be fetched once a day, without asking.' : 'No briefing is fetched unless you ask.') : c.mode === 'small' ? 'Small single calls go without asking.' : 'Every call asks first.');
+        return;
+      }
       if (e.target.id !== 'ow-mute') return;
       try { if (e.target.checked) localStorage.removeItem('prep.ow.mute'); else localStorage.setItem('prep.ow.mute', '1'); } catch (err) { /* storage blocked: the choice lasts until the app is closed */ }
       if (S.view === 'ready') render();
@@ -4302,6 +4442,9 @@ function openOverwatch() {
       if (x === 'intake') return openIntake();
       if (x === 'place' || x === 'review') return openAdvisor(x);
       if (x === 'explain') return openExplain('');
+      if (x === 'kept') return openAdvisor(b.dataset.v, true);
+      if (x === 'key') { dlg.close(); OPEN.add('key'); location.hash = '#more'; return; }
+      if (x === 'brief') { b.disabled = true; b.textContent = 'Asking…'; return owBrief(false).then(ok => { if (dlg.querySelector('.dlg.ow')) { const top = dlg.scrollTop; paint(); dlg.scrollTop = top; } if (ok) { toast('Briefed.'); if (S.view === 'ready') render(); } }); }
       if (!go) return;
       dlg.close();
       if (go === 'watch') openMonitor();
@@ -5216,11 +5359,12 @@ function openJourney(at, opts) {
     if (S.apiKey && navigator.onLine) {
       busy = true; toast('Reading the label…');
       try {
-        const out = await readLabel({ apiKey: S.apiKey, model: s.apiModel, blobs: [blob], area: it.area, categories: s.foodCategories, region: { order: packOrder() }, types: READ_TYPES, areas: ACTIVE });
-        if (out.brand) patch.brand = out.brand;
-        if (out.model) patch.model = out.model;
-        if (it.area === 'water' && it.type === 'treatment' && C.num(it.cap) === null && out.litresPerUnit !== null) patch.cap = out.litresPerUnit;
-        toast(out.brand || out.model ? `Read: ${[out.brand, out.model].filter(Boolean).join(' ')}. Check it against the label.` : 'No brand or model could be read. Type them in.');
+        const out = (await viaBrain('label', { images: 1, chars: 4000, sends: 'This photo of the piece.' },
+          () => readLabel({ apiKey: S.apiKey, model: s.apiModel, blobs: [blob], area: it.area, categories: s.foodCategories, region: { order: packOrder() }, types: READ_TYPES, areas: ACTIVE }))) || null;
+        if (out && out.brand) patch.brand = out.brand;
+        if (out && out.model) patch.model = out.model;
+        if (out && it.area === 'water' && it.type === 'treatment' && C.num(it.cap) === null && out.litresPerUnit !== null) patch.cap = out.litresPerUnit;
+        toast(!out ? 'Photo kept. The label was not read.' : out.brand || out.model ? `Read: ${[out.brand, out.model].filter(Boolean).join(' ')}. Check it against the label.` : 'No brand or model could be read. Type them in.');
       } catch (e) { toast(e && e.userMessage ? e.userMessage : 'The label could not be read. Type the brand and model.'); }
       busy = false;
     } else toast(S.apiKey ? 'Photo kept. You are offline, so type the brand and model.' : 'Photo kept. Type the brand and model, or add an API key in Settings to have labels read.');
@@ -5586,11 +5730,14 @@ async function applyMoves(moves) {
   return done;
 }
 
-function openAdvisor(kind) {
+function openAdvisor(kind, resume) {
   const s = S.settings, place = kind === 'place';
   const title = place ? 'Where things should go' : 'Review my stockpile';
   const items = live().filter(i => (C.num(i.qty) || 0) > 0 || i.area === 'kit');
-  let stage = 'intro', result = null, error = '', alive = true;
+  let stage = 'intro', result = null, error = '', alive = true, keptAt = '';
+  // What was paid for is kept until it is dealt with: the moves not yet made, or the last review.
+  const keep = r => owSet('keep', { ...owGet('keep', {}), [kind]: r ? { at: nowISO(), result: r } : undefined });
+  if (resume) { const k = owKept().find(x => x.kind === kind), saved = (owGet('keep', {})[kind] || {}).result; if (k && saved) { result = place ? { ...saved, moves: k.moves } : saved; keptAt = k.at; stage = 'result'; } }
   const head = `<div class="dlg-head"><h2>${title}</h2><button class="btn small" type="button" data-x="close">Close</button></div>`;
   const paint = () => {
     if (!S.apiKey) {
@@ -5599,10 +5746,10 @@ function openAdvisor(kind) {
       dlg.innerHTML = `<div class="dlg">${head}
         <p class="note">${place ? 'Claude looks at everything you have and every location, and proposes what to move where. You choose which moves to apply.' : 'Claude reads your whole list and tells you what most needs attention.'}</p>
         <label class="f">Tell Claude about your locations and situation (saved on this phone)<textarea id="a-note" rows="4" placeholder="For example: the car is parked in a hot basement. The two grab bags stay by the door.">${esc(s.adviceNote || '')}</textarea></label>
-        <div class="banner info"><span>Sends ${plural(items.length, 'item')} (names, amounts, dates, locations), your household figures, your situation answers and this note to Anthropic with your key. No photos.</span></div>
+        <div class="banner info"><span>Sends ${plural(items.length, 'item')} (names, amounts, dates), your household figures, your answers and this note, with your key. Place names go as stand-ins such as Bag 1. No photos.</span></div>
         ${SIT.progress((s.situation || {}).answers, (s.situation || {}).other).done ? '' : '<p class="note">Tip: answering the situation questions in Settings gives Claude far more to work with.</p>'}
         ${error ? `<div class="banner bad"><span>${esc(error)}</span></div>` : ''}
-        <div class="actions"><button class="btn primary" data-x="go">Ask Claude</button></div></div>`;
+        <div class="actions"><span class="mono ow-cost">${estText(owEst(kind, { chars: items.length * 150 + 7000 }))}</span><button class="btn primary" data-x="go">Ask Claude</button></div></div>`;
     } else if (stage === 'loading') {
       dlg.innerHTML = `<div class="dlg">${head}<p class="empty">Claude is working on it. This can take up to a minute.</p></div>`;
     } else if (place) {
@@ -5612,12 +5759,14 @@ function openAdvisor(kind) {
           <small>${esc(m.from || 'no location')} → ${esc(m.to)}</small><small>${esc(m.why)}</small></span></label></li>`).join('')}</ul>` : '<p class="note">No moves suggested.</p>'}
         ${r.cautions.map(c => `<div class="banner warn"><span>${esc(c)}</span></div>`).join('')}
         <p class="note">These are suggestions from Claude. Check them against what you know before applying.</p>
-        ${r.moves.length ? '<div class="dlg-foot"><button class="btn primary grow" data-x="apply">Apply the ticked moves</button></div>' : ''}</div>`;
+        ${keptAt ? `<p class="note">Proposed ${esc(agoWords(keptAt))}. Moves already made, or no longer possible, are left out.</p>` : ''}
+        <div class="dlg-foot"><button class="btn small" type="button" data-x="clear">Clear</button>${r.moves.length ? '<button class="btn primary grow" data-x="apply">Apply the ticked moves</button>' : ''}</div></div>`;
     } else {
       const r = result;
       dlg.innerHTML = `<div class="dlg">${head}${r.summary ? `<p>${esc(r.summary)}</p>` : ''}
         ${r.findings.length ? `<ul class="finds">${r.findings.map(f => `<li class="f-${f.priority}"><b>${esc(f.title)}</b>${f.detail ? `<span>${esc(f.detail)}</span>` : ''}${f.action ? `<span class="todo">${esc(f.action)}</span>` : ''}</li>`).join('')}</ul>` : '<p class="note">Nothing flagged.</p>'}
-        <p class="note">These are suggestions from Claude, based only on what you have logged. Check them against what you know.</p></div>`;
+        <p class="note">These are suggestions from Claude, based only on what you have logged. Check them against what you know.${keptAt ? ` Written ${esc(agoWords(keptAt))}.` : ''}</p>
+        <div class="dlg-foot"><button class="btn small" type="button" data-x="clear">Clear</button><button class="btn small" type="button" data-x="again">Ask again</button></div></div>`;
     }
   };
   const run = async () => {
@@ -5642,10 +5791,16 @@ function openAdvisor(kind) {
     const prompt = ADV.context({ settings: s, locations: s.locations, scenarioLines, note, today: today(), plan }) +
       (sitText ? '\n\nTheir answers to a questionnaire about their situation (anything not listed was left unanswered, so do not assume it):\n' + sitText : '') + '\n\nItems:\n' +
       ADV.itemLines(items.map(it => ({ ...it, capUnit: areaOf(it.area).capUnit })), kindOf);
+    // The household's place names stay on the phone: the model sees stand-ins, and its answer is turned back before it is shown.
+    const A = placeAliases(), sent = BR.swap(prompt, A.out), sys = place ? ADV.PLACE_SYSTEM : ADV.REVIEW_SYSTEM, back = t => BR.swap(t, A.back);
     try {
-      const json = await askJson({ apiKey: S.apiKey, model: s.apiModel, system: place ? ADV.PLACE_SYSTEM : ADV.REVIEW_SYSTEM, prompt });
+      const json = await viaBrain(kind, { chars: sent.length + sys.length, confirmed: true }, () => askJson({ apiKey: S.apiKey, model: s.apiModel, system: sys, prompt: sent }));      // this screen's own button is the yes
       if (!alive) return;
-      result = place ? ADV.cleanMoves(json, items, s.locations) : ADV.cleanReview(json);
+      if (json === undefined) { stage = 'intro'; error = 'Nothing was sent.'; paint(); return; }
+      if (place) { const r = ADV.cleanMoves(json, items.map(it => ({ ...it, location: A.of[it.location] || it.location })), s.locations.map(l => A.of[l] || l)), real = Object.fromEntries(A.back);
+        result = { summary: back(r.summary), cautions: r.cautions.map(back), moves: r.moves.map(m => ({ ...m, from: real[m.from] || m.from, to: real[m.to] || m.to, why: back(m.why) })) }; }
+      else { const r = ADV.cleanReview(json); result = { ...r, summary: back(r.summary), findings: r.findings.map(f => ({ ...f, title: back(f.title), detail: back(f.detail), action: back(f.action) })) }; }
+      keep(result); keptAt = '';
       stage = 'result';
     } catch (x) {
       if (!alive) return;
@@ -5662,13 +5817,15 @@ function openAdvisor(kind) {
       const x = b.dataset.x;
       if (x === 'close') return dlg.close();
       if (x === 'go') return run();
+      if (x === 'again') { stage = 'intro'; keptAt = ''; return paint(); }
+      if (x === 'clear') { keep(null); dlg.close(); return toast('Cleared.'); }
       if (x === 'apply') {
         const picked = result.moves.filter((m, i) => { const c = dlg.querySelector(`input[data-i="${i}"]`); return c && c.checked; });
         if (!picked.length) { toast('Tick at least one move.'); return; }
         b.disabled = true;
         let n = 0;
         const ok = await guard(async () => { n = await applyMoves(picked); });
-        if (ok) { dlg.close(); refresh(); toast(`Moved ${plural(n, 'item')}. Now move them for real.`); } else b.disabled = false;
+        if (ok) { const left = result.moves.filter(m => !picked.includes(m)); keep(left.length ? { ...result, moves: left } : null); dlg.close(); refresh(); toast(`Moved ${plural(n, 'item')}. Now move them for real.`); } else b.disabled = false;
       }
     };
   });
@@ -6207,7 +6364,7 @@ document.addEventListener('click', async e => {
       break;
     case 'key-test':
       b.disabled = true; b.textContent = 'Testing…';
-      try { await testKey(S.apiKey, S.settings.apiModel); toast('The key works.'); } catch (x) { toast(x && x.userMessage ? x.userMessage : 'The test failed.'); }
+      try { if ((await viaBrain('test', { chars: 60, confirmed: true }, () => testKey(S.apiKey, S.settings.apiModel))) !== undefined) toast('The key works.'); } catch (x) { toast(x && x.userMessage ? x.userMessage : 'The test failed.'); }
       render(); break;
     case 'install': if (S.installEvt) { S.installEvt.prompt(); S.installEvt = null; render(); } break;
     case 'update': b.disabled = true; await checkUpdate(true); b.disabled = false; break;
@@ -6286,7 +6443,7 @@ main.addEventListener('submit', async e => {
       if (!key) toast('Saved.');
       else {
         toast('Key saved. Testing it…');
-        try { await testKey(S.apiKey, S.settings.apiModel); toast('Key saved and working.'); }
+        try { if ((await viaBrain('test', { chars: 60, confirmed: true }, () => testKey(S.apiKey, S.settings.apiModel))) !== undefined) toast('Key saved and working.'); }
         catch (x) { toast('Key saved, but the test failed. ' + (x && x.userMessage ? x.userMessage : 'Check your connection and tap Test.')); }
       }
     }

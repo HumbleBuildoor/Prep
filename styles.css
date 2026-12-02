@@ -1288,3 +1288,21 @@ body.tac .owm-halo { opacity: 0; }
 .gauge .north path { fill: currentColor; stroke: none; } .gauge .north .hit { fill: transparent; stroke: none; pointer-events: all; }
 .north text { fill: currentColor; font: 700 12px var(--mono, ui-monospace, Menlo, monospace); letter-spacing: .05em; }
 .hdg { display: none; } body.tac .hdg { display: block; align-self: flex-start; padding: 8px 0; border: 0; background: none; color: var(--ink); font-size: 13px; letter-spacing: .14em; text-transform: uppercase; }
+
+/* 1.73: the brain layer in the panel: the briefing, what waits, and this month's use */
+.owline.k-ai .owm { color: var(--accent); }
+.ow-brief { display: grid; gap: 6px; padding: 12px 14px; border: 1px solid var(--accent); border-radius: 12px; } .ow-brief .mono { font-size: 10px; letter-spacing: .14em; color: var(--muted); } .ow-brief b { font-weight: 600; font-size: 15.5px; line-height: 1.35; }
+.ow-brief ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 14px; color: var(--muted); } .ow-brief.old { border-color: var(--line); opacity: .75; }
+.ow-tray { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; text-align: left; padding: 12px 14px; border: 1px dashed var(--accent); border-radius: 12px; background: none; color: inherit; font: inherit; }
+.ow-tray span { display: grid; gap: 2px; } .ow-tray b { font-weight: 600; } .ow-tray small { color: var(--muted); font-size: 12.5px; } .ow-tray i { font-style: normal; color: var(--accent); font-size: 20px; }
+.ow-use { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; }
+.ow-use-n { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; } .ow-use-n b { font-family: var(--mono, ui-monospace, Menlo, monospace); font-size: 24px; } .ow-use-n span { color: var(--muted); } .ow-use-n small { flex-basis: 100%; color: var(--muted); font-size: 12.5px; }
+.ow-use-bar { display: block; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; } .ow-use-bar i { display: block; height: 100%; background: var(--ok); } .ow-use-bar.near i { background: var(--warn); } .ow-use-bar.full i { background: var(--bad); }
+.ow-ctl { display: grid; gap: 10px; } .ow-ctl .c small { display: block; color: var(--muted); font-size: 12.5px; } .ow-cap input { max-width: 140px; }
+.ow-log ul { display: grid; gap: 10px; margin: 10px 0 0; } .ow-log li { display: grid; gap: 2px; } .ow-lj { display: flex; justify-content: space-between; gap: 12px; } .ow-lj b { font-weight: 600; font-size: 14.5px; } .ow-lj .mono { text-transform: none; letter-spacing: 0; font-weight: 500; } .ow-log small { color: var(--muted); font-size: 12.5px; }
+.ow-cost { font-size: 11.5px; letter-spacing: .04em; color: var(--muted); text-transform: none; }
+.askmsg { overflow-wrap: anywhere; }
+div.askmsg { display: grid; gap: 8px; margin-bottom: 14px; }
+.gate-k { font-size: 10.5px; letter-spacing: .16em; color: var(--accent); } .gate-job { font-size: 22px; font-weight: 600; line-height: 1.15; }
+.gate-chips { display: flex; flex-wrap: wrap; gap: 6px; } .gate-chips span { padding: 4px 9px; border: 1px solid var(--line); border-radius: 999px; font-size: 12.5px; } .gate-chips .mono { text-transform: none; letter-spacing: .02em; }
+.gate-row { display: grid; grid-template-columns: 52px 1fr; gap: 8px; font-size: 14.5px; line-height: 1.35; } .gate-row i { font-style: normal; color: var(--muted); }

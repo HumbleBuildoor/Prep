@@ -15,6 +15,11 @@ export class ReadError extends Error {
   constructor(code, userMessage) { super(userMessage); this.code = code; this.userMessage = userMessage; }
 }
 
+// The app's brain layer (js/brain.js): allow() says whether this call was agreed to, used(model, usage) counts what it cost.
+// Nothing is sent without it: a call that nobody agreed to stops here.
+let brain = null;
+export function setBrain(b) { brain = b; }
+
 function headers(apiKey) {
   return {
     'content-type': 'application/json',
@@ -100,6 +105,7 @@ export function normalise(o, categories, types, areas) {
 }
 
 async function call(apiKey, body) {
+  if (!brain || !brain.allow()) throw new ReadError('gate', 'This was not agreed to, so nothing was sent.');
   let res;
   try {
     res = await fetch(ENDPOINT, { method: 'POST', headers: headers(apiKey), body: JSON.stringify(body) });
@@ -108,7 +114,7 @@ async function call(apiKey, body) {
   }
   let data = null;
   try { data = await res.json(); } catch (e) { /* not JSON */ }
-  if (res.ok) return data || {};
+  if (res.ok) { brain.used(body.model, (data || {}).usage); return data || {}; }
   const msg = data && data.error && typeof data.error.message === 'string' ? data.error.message : '';
   const detail = msg ? ' (' + msg.slice(0, 160) + ')' : '';
   switch (res.status) {
