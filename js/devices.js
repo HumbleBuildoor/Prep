@@ -6,7 +6,7 @@
 // off at Bare minimum, 'comfort' runs only when Comfortable. cycles marks a motor that switches on and off: the share of its
 // rated watts it draws is worked out from the household's climate (dutyOf in calc.js).
 
-export const KEEPS = [['bare', 'Bare minimum'], ['basic', 'Basic'], ['comfort', 'Comfortable']];
+export const KEEPS = [['bare', 'Bare minimum'], ['basic', 'Normal'], ['comfort', 'Comfortable']];
 
 export const KINDS = [
   { id: 'fan', name: 'Stand fan', w: 58, h: 8, keep: 'basic', note: 'A typical rating, from one appliance study. The label on yours is better.',

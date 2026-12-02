@@ -23,7 +23,7 @@
 
 const num = v => { if (v === null || v === undefined || v === '') return null; const n = typeof v === 'number' ? v : parseFloat(v); return Number.isFinite(n) ? n : null; };
 
-export const POSTURES = [['bare', 'Bare minimum'], ['basic', 'Basic'], ['comfort', 'Comfortable']];
+export const POSTURES = [['bare', 'Bare minimum'], ['basic', 'Normal'], ['comfort', 'Comfortable']];
 
 /**
  * The kinds of treatment: [id, name, what it covers, what it needs to count]. A purifier is a piece tested for bacteria, viruses and

@@ -1209,3 +1209,9 @@ body.tac .lvl-scan { align-items: flex-start; margin-top: 0; }
 .wf-bar { display: block; height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; } .wf-bar i { display: block; height: 100%; background: var(--ok); } .wf.short .wf-bar i { background: var(--warn); }
 .wfacts .btn { justify-self: start; } .wfacts .note { margin: 0; font-size: 12.5px; } .wfacts .link { justify-self: start; font-size: 13px; padding: 0; }
 .pdev.gear { border-style: dashed; } .pdev.gear i { color: var(--accent); font-style: normal; font-size: 20px; }
+
+/* 1.68: the simplify pass. One fold on Home for what is not the first thing to see; folds on the Water page and in To do. */
+.hmore { display: flex; flex-direction: column; gap: 14px; }
+.wpage details.fold2 > summary h2 { font-size: 16px; } .wpage details.fold2 .fold-body { padding-top: 0; }
+.wpage details.fold2 .wp-day, .wpage details.fold2 .wp-cases { border: 0; padding: 0; background: none; }
+.pil-wait { margin: 2px 0 0; padding: 8px 4px; color: var(--muted); font-size: 11px; letter-spacing: .08em; text-align: center; }
