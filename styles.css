@@ -1215,3 +1215,11 @@ body.tac .lvl-scan { align-items: flex-start; margin-top: 0; }
 .wpage details.fold2 > summary h2 { font-size: 16px; } .wpage details.fold2 .fold-body { padding-top: 0; }
 .wpage details.fold2 .wp-day, .wpage details.fold2 .wp-cases { border: 0; padding: 0; background: none; }
 .pil-wait { margin: 2px 0 0; padding: 8px 4px; color: var(--muted); font-size: 11px; letter-spacing: .08em; text-align: center; }
+
+/* 1.69: the loadout meets the gear */
+.slt-own { margin: 0 0 6px; } .slt-own-h { color: var(--accent); }
+.lo-fillbtn { margin: 0 0 4px; } .lo-fillbtn b { white-space: nowrap; }
+.lof-list { display: grid; gap: 8px; } .lof-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; } .lof-row.off { opacity: .5; }
+.lof-tick { display: flex; align-items: center; gap: 10px; flex: none; } .lof-tick input { width: 22px; height: 22px; accent-color: var(--accent); } .lof-tick .th-ico { width: 34px; height: 34px; display: grid; place-items: center; }
+.lof-row .row-text { display: grid; gap: 2px; min-width: 0; flex: 1; } .lof-row select { width: 100%; min-height: 40px; }
+.payc-go { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; text-align: left; padding: 10px 12px; border: 1px solid var(--ok); border-radius: 10px; background: none; color: inherit; font: inherit; font-weight: 600; } .payc-go i { font-style: normal; color: var(--ok); font-size: 18px; }

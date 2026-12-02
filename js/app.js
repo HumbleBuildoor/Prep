@@ -28,7 +28,7 @@ import * as IN from './intake.js';
 import * as PO from './payoff.js';
 import * as WL from './waterladder.js';
 
-const APP_VERSION = '1.68.0';
+const APP_VERSION = '1.69.0';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -2245,7 +2245,14 @@ function payCard() {
   const top = ch.slice(0, 4), more = ch.length - top.length;
   return `<section class="payc" role="status" aria-label="What that bought you: ${esc(top.map(c => `${c.head}, ${c.fig}`).join('. '))}${more ? `. And ${more} more.` : '.'}">
     <div class="payc-h"><span class="mono">What that bought you</span><button class="btn small" type="button" data-act="pay-done">Done</button></div>
-    <ul>${top.map(c => `<li><i aria-hidden="true">▲</i><b>${esc(c.head)}</b><span>${esc(c.fig)}</span></li>`).join('')}</ul>${more ? `<p class="note">And ${more} more.</p>` : ''}</section>`;
+    <ul>${top.map(c => `<li><i aria-hidden="true">▲</i><b>${esc(c.head)}</b><span>${esc(c.fig)}</span></li>`).join('')}</ul>${more ? `<p class="note">And ${more} more.</p>` : ''}${payFill()}</section>`;
+}
+/** On the card, the next thing the gear just logged is good for: pieces at home that fit an empty slot of a loadout. */
+function payFill() {
+  const order = [...new Set([S.me, ...Array.from({ length: adultsN() }, (_, k) => k)].filter(k => Number.isInteger(k) && k >= 0 && k < adultsN()))];
+  for (const i of order) { const k = loFill(i).length;
+    if (k) return `<button class="payc-go" type="button" data-act="lo-fill" data-v="${i}">${plural(k, 'piece')} at home ${k === 1 ? 'fits' : 'fit'} ${adultsN() === 1 || S.me === i ? 'your' : esc(opName(i)) + '’s'} loadout<i aria-hidden="true">›</i></button>`; }
+  return '';
 }
 /** Lights the figures on Home that the card is about. */
 function payGlow() {
@@ -3552,6 +3559,13 @@ const loFits = (thing, it) => (thing === 'power' ? it.area === 'power' && it.typ
   : loTiles(thing).some(t => GEAR.ofTile(it, t)) || (thing === 'water' && it.area === 'water' && ['drinking', 'filled', ''].includes(it.type || '') && (C.num(it.cap) || 0) > 0 && C.num(it.cap) <= 2));
 /** The thing of a loadout a piece fills when it is carried every day, or '' when it has no slot there. */
 const carryThing = it => { const L = LO.LADDERS.find(l => !LO.isTick(l.id) && loFits(l.id, it)); return L ? L.id : ''; };
+/** Pieces kept at home that could fill a thing of a loadout and are carried by nobody yet, oldest first. */
+const loCands = thing => live().filter(it => loFits(thing, it) && !isCarried(it) && (C.num(it.qty) || 0) > 0 && !PLACE_KINDS.includes(kindOf(it.location))).sort((p, q) => String(p.createdAt || '').localeCompare(String(q.createdAt || '')) || String(p.name || '').localeCompare(String(q.name || '')));
+/** The slots of an adult's loadout that hold no piece yet and that a piece at home could fill: [{ thing, L, list }], in the loadout's order. */
+function loFill(i) { const gear = loadoutNow().gear[i] || {}; return LO.LADDERS.filter(L => !LO.isTick(L.id) && !(gear[L.id] || []).length).map(L => ({ thing: L.id, L, list: loCands(L.id) })).filter(x => x.list.length); }
+/** A logged piece as a row to pick: its picture, what it is, where it is kept. */
+const pickLine = it => `<li class="row"><button class="row-main" type="button" data-pick="${esc(it.id)}" aria-label="${esc(pieceTitle(it))}, kept at ${esc(it.location || 'home')}. Carry it.">${it.thumb ? `<img class="thumb" alt="" src="${esc(it.thumb)}">` : `<span class="thumb a-${esc(it.area)}">${pieceIcon(it)}</span>`}
+          <span class="row-text"><span class="nm">${esc(pieceTitle(it))}</span><span class="mt">${esc([GEAR.isGear(it) && GEAR.identified(it) ? it.name : '', it.location, (C.num(it.qty) || 0) > 1 ? `1 of ${n1(it.qty)}` : ''].filter(Boolean).join(' · '))}</span></span></button></li>`;
 /** Who can carry a piece, as [value, label] for each adult. The one this phone belongs to, or the only one, reads "On me". */
 const carryOpts = () => Array.from({ length: adultsN() }, (_, i) => ['op:' + i, adultsN() === 1 || S.me === i ? 'On me' : `On ${opName(i)}`]);
 /**
@@ -4148,7 +4162,7 @@ function levelCard(more = {}) {
   h += `<button class="lvl" data-act="levels" aria-label="Rank ${rank.n}, ${esc(rank.name)}. ${R.nxt ? (v.built ? `${R.pct}% of the way to ${esc(R.nxt.name)}: ${esc(v.next.name)}.` : `Next is ${esc(R.nxt.name)}: ${esc(v.next.name)}, which the app does not check yet.`) : 'The top rank.'} ${done ? `${esc(done)} is done.` : 'Nothing passed yet.'}${v.passed >= LVL.ESSENTIAL ? ' The essentials are covered.' : ''}${pf.of ? (pf.proven ? ' Proven by drill.' : ` ${pf.done} of ${plural(pf.of, 'drill')} in date.`) : ''} Open the ladder."><span class="dial">${gauge(R.nxt && v.built ? R.pct : 100, mon, mw.ping)}
       <span class="lvl-n">${CHEVRONS(rank.n)}<b>${esc(rank.name)}</b><small>Rank ${rank.tag}${pf.of ? `<span class="pv${pf.proven ? ' all' : ''}" aria-hidden="true">${pf.held.map(x => `<i class="${x.fresh ? 'on' : ''}"></i>`).join('')}</span>` : ''}</small></span>
       <span class="lvl-rank"><span class="mono">${v.passed >= LVL.ESSENTIAL ? `<b class="ess">Essentials covered</b>${R.nxt && v.built ? ` · ${R.pct}% to ${esc(R.nxt.name)}` : ''}` : R.nxt ? `<b>${R.pct}%</b> to ${esc(R.nxt.name)}` : 'Top rank'}</span></span></span></button>`;
-  more.scan = `<button class="lvl-scan" type="button" data-act="monitor" aria-label="Command centre. ${esc(mw.said)}. Open it."><span class="sc-line sc-${mw.sys.cls}"><i aria-hidden="true"></i>${esc(mw.sys.line)}</span><span class="sc-line sc-${mw.out.cls}"><i aria-hidden="true"></i>${esc(mw.out.line)}</span></button>`;
+  h += `<button class="lvl-scan" type="button" data-act="monitor" aria-label="Command centre. ${esc(mw.said)}. Open it."><span class="sc-line sc-${mw.sys.cls}"><i aria-hidden="true"></i>${esc(mw.sys.line)}</span><span class="sc-line sc-${mw.out.cls}"><i aria-hidden="true"></i>${esc(mw.out.line)}</span></button>`;
   h += `<div class="reads-top mono">If everything stopped today</div><div class="reads">${stops.map((r, i) => { const d = r.days, x = held ? Math.max(0, (held[i].days ?? 0) - (d ?? 0)) : 0, cls = d === null ? 'none' : d < 1 ? 'bad' : d < 3 ? 'low' : 'ok';
       return `<button class="read r-${cls}" type="button" data-act="board" data-v="${r.id}" aria-label="${r.label}: ${d === null ? 'not logged' : `${readDays(d)} days`}${x >= 0.05 ? `, and ${fmtDays(x)} more held back in the grab bags` : ''}. Open the ${r.label.toLowerCase()} ${r.id === 'water' ? 'page' : 'board'}."><span class="mono">${areaIcon(r.id)}${r.label}</span><span class="read-n"><b>${readDays(d)}</b><small>${d === null ? 'not logged' : r.id === 'power' && ownUse() ? 'days at your use' : 'days'}</small></span><span class="bar${x >= 0.05 ? ' has-res' : ''}"><i style="width:${d === null ? 0 : Math.round(Math.min(1, d / 14) * 100)}%;animation-delay:${0.4 + i * 0.15}s"></i>${x >= 0.05 ? `<i class="res" style="width:${Math.max(2, Math.round(Math.min(1, x / 14) * 100))}%"></i>` : ''}</span></button>`; }).join('')}</div>${held && stops.some((r, i) => (held[i].days ?? 0) - (r.days ?? 0) >= 0.05) ? '<button class="reads-res mono" type="button" data-act="reserve"><i></i>more in the grab bags, held back for leaving</button>' : ''}`;
   if (m) {
@@ -4344,6 +4358,7 @@ function openSlot(thing, i) {
       return { lo, pieces, ticked, kit: lo.kits[i], sl: lo.kits[i].slots.find(z => z.id === thing), held: tick ? (ticked ? [tickRungs()[i][thing] || ''] : []) : pieces.map(p => p.rung || '') }; };
     const paint = () => {
       const { lo, pieces, ticked, sl, held } = now(), nx = LO.nextRung(thing, sl.tier), can = tick || pieces.length <= 1, claim = !tick && ticked && !pieces.length;
+      const own = !tick && !pieces.length ? loCands(thing) : [];      // an empty slot leads with what the household already owns that fits it
       // A piece with no rung, a plain tick, and a tick from before pieces could be picked all stand on the Basic rung.
       const on = r => (claim ? r.tier === LO.BASIC : held.some(h => (LO.rungOf(thing, h) ? h === r.id : r.tier === LO.BASIC)));
       const has = { class: lo.trained, licence: lo.licensed }, notes = loFlags(thing, i, lo);
@@ -4356,19 +4371,20 @@ function openSlot(thing, i) {
           <span class="eq-pic">${it.thumb ? `<img alt="" src="${esc(it.thumb)}">` : pieceIcon(it)}</span><span class="eq-t"><span class="mono eq-k">${r ? esc(LO.TIERS[r.tier]) : 'Not graded yet'}</span><b>${esc(pieceTitle(it))}</b><small>${esc(r ? r.name : 'It reads as Basic until you say which one it is')}</small>${u.kind ? `<small class="eq-up k-${u.state}">${esc(upWords(u))}</small>` : ''}</span><i aria-hidden="true">›</i></button>`; };
       const day = tick && ticked && LO.DATED.includes(thing) ? tickDates()[i][thing] || null : null, du = day ? { ...LO.upkeep({ bestBefore: day.by, createdAt: day.at }, today()), it: { tick: true } } : null;
       const dated = tick && ticked && LO.DATED.includes(thing) ? `<label class="f slt-by">Good until<input id="slt-by" type="date" value="${esc(day ? day.by : '')}"><small>${du ? `<b class="eq-up k-${du.state}">${esc(upWords(du))}.</b> ` : ''}The earliest date on what you carry. The app never asks what it is.</small></label>` : '';
-      const ask = tick ? 'Tap how you carry it' : claim ? 'Ticked before pieces could be picked. Tap the one you carry' : !pieces.length ? 'Tap the one you carry' : pieces.length > 1 ? 'Each piece is graded on its own card' : LO.rungOf(thing, pieces[0].rung) ? 'Tap another tier to change it' : 'Which one is it? Tap it';
+      const ask = tick ? 'Tap how you carry it' : claim ? 'Ticked before pieces could be picked. Tap the one you carry' : own.length ? 'Or tap a tier for a new piece' : !pieces.length ? 'Tap the one you carry' : pieces.length > 1 ? 'Each piece is graded on its own card' : LO.rungOf(thing, pieces[0].rung) ? 'Tap another tier to change it' : 'Which one is it? Tap it';
       const top = dlg.scrollTop;
       dlg.innerHTML = `<div class="dlg slt t${sl.tier}"><div class="dlg-head"><span class="thg-h"><span class="th-ico">${glyph(thing)}</span><h2>${esc(L.name)}</h2></span><button class="btn small" type="button" data-x="close">Close</button></div>
         <p class="note slt-for">${esc(opName(i))} · ${esc(loPlace(L))} · <b class="slt-tier">${esc(loWords(sl).replace(/^./, c => c.toUpperCase()))}</b></p>
         ${loTrack(L, sl.tier, nx)}
         ${pieces.length ? `<div class="eq-list" role="group" aria-label="What is carried here">${pieces.map(piece).join('')}</div>` : ''}
+        ${own.length ? `<span class="mono slt-ask slt-own-h">From your gear · tap to carry</span><ul class="rows eqd-list slt-own">${own.map(pickLine).join('')}</ul>` : ''}
         <span class="mono slt-ask">${ask}</span>
         <div class="slt-rungs" role="group" aria-label="The ladder of ${esc(L.name.toLowerCase())}">${L.rungs.map(row).join('')}</div>
         ${dated}
         ${notes.length ? `<div class="slt-flags" role="group" aria-label="Notes for this slot">${notes.map(f => `<p class="fl${f.warn ? ' warn' : ''}${f.done ? ' done' : ''}${f.id === 'blade' ? ' law' : ''}" data-flag="${f.id}"><span class="mono">${esc(f.name)}</span><span>${esc(f.text)}${f.mine ? `<b>${esc(f.mine)}</b>` : ''}${f.note ? `<i>${esc(f.note)}</i>` : ''}${f.src ? `<a href="${esc(f.src[1])}" target="_blank" rel="noopener noreferrer">${esc(f.src[0])}</a>` : ''}${f.act ? `<button class="link" type="button" data-x="proof">${f.act}</button>` : ''}</span></p>`).join('')}</div>` : ''}
         <p class="note slt-src">${L.src ? `Based on <a href="${esc(L.src[1])}" target="_blank" rel="noopener noreferrer">${esc(L.src[0])}</a>. The tiers are the app’s own reading.` : 'The tiers are the app’s own choice.'}</p>
         ${tick ? (ticked ? '<div class="dlg-foot"><button class="btn small" type="button" data-x="untick">Not carried</button></div>' : '')
-          : `<div class="dlg-foot">${claim ? '<button class="btn small" type="button" data-x="untick">Remove the tick</button>' : ''}<button class="btn ${pieces.length ? 'small' : 'primary grow'}" type="button" data-x="add">${pieces.length ? 'Add another' : 'Pick a piece'}</button></div>`}</div>`;
+          : `<div class="dlg-foot">${claim ? '<button class="btn small" type="button" data-x="untick">Remove the tick</button>' : ''}<button class="btn ${pieces.length || own.length ? 'small' : 'primary grow'}" type="button" data-x="add">${pieces.length ? 'Add another' : own.length ? 'Something else' : 'Pick a piece'}</button></div>`}</div>`;
       dlg.scrollTop = top;
     };
     paint();
@@ -4385,6 +4401,12 @@ function openSlot(thing, i) {
       if (busy) return;
       if (xx === 'proof') { dlg.close(); return goAct('proof:skills'); }
       if (pc) return openPiece(pc.dataset.piece);
+      const pick = e.target.closest('[data-pick]');
+      if (pick) {      // a piece already logged: one tap carries it
+        const was0 = now().kit; busy = true; let got = ''; const ok = await guard(async () => { got = await equip(pick.dataset.pick, i, thing); }); busy = false;
+        if (ok && got) { S.op.flash = thing; refresh(); paint(); toast(`${L.name}: carried.${loEarned(was0, now().kit)}`); }
+        return;
+      }
       if (xx === 'add') return openEquip(thing, i);
       const { pieces } = now();
       if (xx === 'untick') {
@@ -4417,10 +4439,9 @@ function openEquip(thing, i, rung = '') {
   openDlg(() => {
     let busy = false;
     const news = loNew(thing);
-    const cands = () => live().filter(it => loFits(thing, it) && !isCarried(it) && (C.num(it.qty) || 0) > 0 && !PLACE_KINDS.includes(kindOf(it.location))).sort((p, q) => String(p.createdAt || '').localeCompare(String(q.createdAt || '')) || String(p.name || '').localeCompare(String(q.name || '')));
+    const cands = () => loCands(thing);
     const rest = () => { const got = new Set(cands().map(z => z.id)); return live().filter(it => GEAR.isGear(it) && !got.has(it.id) && !isCarried(it) && (C.num(it.qty) || 0) > 0 && !PLACE_KINDS.includes(kindOf(it.location))).sort((p, q) => pieceTitle(p).localeCompare(pieceTitle(q))); };
-    const line = it => `<li class="row"><button class="row-main" type="button" data-pick="${esc(it.id)}" aria-label="${esc(pieceTitle(it))}, kept at ${esc(it.location || 'home')}. Carry it.">${it.thumb ? `<img class="thumb" alt="" src="${esc(it.thumb)}">` : `<span class="thumb a-${esc(it.area)}">${pieceIcon(it)}</span>`}
-          <span class="row-text"><span class="nm">${esc(pieceTitle(it))}</span><span class="mt">${esc([GEAR.isGear(it) && GEAR.identified(it) ? it.name : '', it.location, (C.num(it.qty) || 0) > 1 ? `1 of ${n1(it.qty)}` : ''].filter(Boolean).join(' · '))}</span></span></button></li>`;
+    const line = pickLine;
     const paint = () => {
       const list = cands(), other = rest(), ticked = tickLists()[i].includes(thing);
       dlg.innerHTML = `<div class="dlg eqd"><div class="dlg-head"><span class="thg-h"><span class="th-ico">${glyph(thing)}</span><h2>${esc(L.name)}</h2></span><button class="btn small" type="button" data-x="back">Back</button></div>
@@ -4450,6 +4471,48 @@ function openEquip(thing, i, rung = '') {
         busy = true; const ok = await guard(async () => { await commit(item, 'ADD', 1); const all = tickLists(); if (all[i].includes(thing)) { all[i] = all[i].filter(z => z !== thing); S.settings.loadout = all; await saveSettings(); } }); busy = false;
         if (ok) { S.op.i = i; S.op.flash = thing; refresh(); const won = loEarned(was, loadoutNow().kits[i]).trim(); if (won) toast(won); openPiece(item.id); }
       }
+    };
+  });
+}
+/**
+ * Fills the empty slots of an adult's loadout from the gear at home, in one go: each slot a piece could fill, with the piece that
+ * would go there, ticked. Where several fit, the household picks which. Nothing is carried until the button is pressed.
+ */
+function openLoFill(i) {
+  i = Math.max(0, Math.min(adultsN() - 1, Number.isInteger(i) ? i : 0));
+  openDlg(() => {
+    let busy = false;
+    const rows = loFill(i), pick = Object.fromEntries(rows.map(x => [x.thing, { on: true, id: x.list[0].id }]));
+    const n = () => rows.filter(x => pick[x.thing].on).length;
+    const paint = () => {
+      const top = dlg.scrollTop;
+      dlg.innerHTML = `<div class="dlg lof"><div class="dlg-head"><h2>Fill from your gear</h2><button class="btn small" type="button" data-x="close">Close</button></div>
+        <p class="note">${esc(opName(i))} · what is at home and fits a slot that stands empty. Untick what is not carried every day.</p>
+        ${rows.length ? `<ul class="rows lof-list">${rows.map(x => { const p = pick[x.thing], it = x.list.find(z => z.id === p.id) || x.list[0];
+          return `<li class="row lof-row${p.on ? '' : ' off'}"><label class="lof-tick"><input type="checkbox" data-thing="${x.thing}"${p.on ? ' checked' : ''} aria-label="${esc(x.L.name)}: carry ${esc(pieceTitle(it))}"><span class="th-ico">${glyph(x.thing)}</span></label>
+            <span class="row-text"><span class="mono">${esc(x.L.name)}</span>${x.list.length > 1 ? `<select data-sel="${x.thing}" aria-label="Which piece for ${esc(x.L.name.toLowerCase())}">${x.list.map(z => opt(z.id, pieceTitle(z) + (z.location ? ` · ${z.location}` : ''), p.id)).join('')}</select>` : `<span class="nm">${esc(pieceTitle(it))}</span>`}</span></li>`; }).join('')}</ul>`
+          : '<p class="empty">Nothing at home fits an empty slot. Log a piece, or tap a slot to add one.</p>'}
+        <div class="dlg-foot">${rows.length ? `<button class="btn primary grow" type="button" data-x="go"${n() ? '' : ' disabled'}>Carry ${n() === 1 ? 'this one' : `these ${n()}`}</button>` : ''}</div></div>`;
+      dlg.scrollTop = top;
+    };
+    paint();
+    dlg.onchange = e => {
+      const t = e.target;
+      if (t.dataset.thing) { pick[t.dataset.thing].on = t.checked; paint(); }
+      else if (t.dataset.sel) pick[t.dataset.sel].id = t.value;
+    };
+    dlg.onclick = async e => {
+      const xx = (e.target.closest('[data-x]') || { dataset: {} }).dataset.x;
+      if (xx === 'close') return dlg.close();
+      if (xx !== 'go' || busy) return;
+      const was = loadoutNow().kits[i]; let done = 0;
+      busy = true;
+      const ok = await guard(async () => { for (const x of rows) { const p = pick[x.thing], it = p.on ? live().find(z => z.id === p.id) : null; if (it && !isCarried(it) && (await equip(it.id, i, x.thing))) done++; } });
+      busy = false;
+      if (!ok) return;
+      S.op.i = i; dlg.close(); refresh();
+      toast(`${plural(done, 'piece')} carried.${loEarned(was, loadoutNow().kits[i])}`);
+      if (S.view !== 'operator') location.hash = '#operator';
     };
   });
 }
@@ -4564,6 +4627,7 @@ function viewOperator() {
         ${n > 1 ? `<button class="chip" type="button" data-act="op-me" aria-pressed="${S.me === i}" aria-label="${S.me === i ? 'This phone is this operator’s' : 'Say this phone is this operator’s'}">${S.me === i ? 'This is me' : 'This is me?'}</button>` : ''}</div>
       <div class="lo-view"><span class="mono">Loadout</span><div class="lo-seg" role="group" aria-label="Which view of the loadout">${[['armoury', 'Armoury'], ['field', 'Field']].map(([v, nm]) => `<button type="button" data-act="op-view" data-v="${v}" aria-pressed="${fld === (v === 'field')}"${v === 'field' && F.look ? ` aria-label="Field: ${plural(F.look, 'slot')} ${F.look === 1 ? 'needs' : 'need'} a look"` : ''}>${nm}${v === 'field' && F.look ? `<i class="lo-n k-${F.fix[0].state}" aria-hidden="true">${F.look}</i>` : ''}</button>`).join('')}</div></div>
       ${fld ? head : meter}
+      ${(k => (!fld && k ? `<button class="usebtn lo-fillbtn" type="button" data-act="lo-fill" data-v="${i}" aria-label="Fill ${plural(k, 'empty slot')} from the gear you have at home."><span class="mono">Your gear</span><b>Fill ${plural(k, 'slot')}</b><small>from home</small><i aria-hidden="true">›</i></button>` : ''))(loFill(i).length)}
       <div class="lo-fig" role="group" aria-label="${cov.filled >= cov.of ? 'Fully slotted: every slot is filled' : `${cov.filled} of ${cov.of} slots filled`}">
         <svg class="lo-svg" viewBox="0 0 ${G.w} ${G.h}" aria-hidden="true"><defs><pattern id="lo-hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(40)"><rect width="1.2" height="5"/></pattern></defs>
           <ellipse class="lo-floor" cx="${G.cx}" cy="${FY.toFixed(1)}" rx="${RX - 26}" ry="9"/>${fld ? '' : ring}
@@ -5834,6 +5898,7 @@ document.addEventListener('click', async e => {
     case 'go': if (location.hash === b.dataset.v) { render(); main.scrollTop = 0; } else location.hash = b.dataset.v; break;
     case 'op-pick': S.op.i = Number(b.dataset.v) || 0; render(); break;
     case 'op-thing': openSlot(b.dataset.v, S.op.i ?? 0); break;
+    case 'lo-fill': openLoFill(b.dataset.v !== undefined ? Number(b.dataset.v) : S.op.i ?? S.me ?? 0); break;
     case 'op-view': S.op.view = b.dataset.v === 'field' ? 'field' : 'armoury'; render(); break;
     case 'lo-date': {      // from To do: the slot whose date it is, on its operator's page, in the field view
       const [k, thing] = String(b.dataset.v || '').split(':');
