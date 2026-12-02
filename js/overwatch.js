@@ -38,3 +38,21 @@ export function moves(st) {
 }
 /** The one line for Home: the weightiest move, as a sentence. */
 export const line = ms => stop(((ms || [])[0] || { text: 'All quiet' }).text);
+
+/** The lengths a figure is read against: the same ones the ladder asks for. */
+export const MARKS = [3, 7, 14, 30, 90, 365];
+/**
+ * Why a need lasts the days it does, from its own lines (calc.js): what there is, what a day takes, and which line sets the days.
+ * need: { lines: [{ label, have, unit, perDay, days, essential, soft }], limit }. Returns { limit, lines, next }:
+ *   limit  the line that sets the days: { label, have, unit, perDay, days }
+ *   lines  every line that could set them, each with sets: true on the one that does
+ *   next   { mark, add, unit }: the next length, and what to add of the limiting thing to reach it; null past the last one
+ * null when nothing sets the days.
+ */
+export function explain(need) {
+  const n = need || {}, L = n.limit;
+  if (!L || !(L.perDay > 0) || !Number.isFinite(L.days)) return null;
+  const lines = (n.lines || []).filter(l => l.essential !== false && !l.soft && l.perDay > 0 && Number.isFinite(l.days)).map(l => ({ label: l.label, have: l.have, unit: l.unit, perDay: l.perDay, days: l.days, sets: l === L }));
+  const mark = MARKS.find(m => m > L.days + 1e-9);
+  return { limit: { label: L.label, have: L.have, unit: L.unit, perDay: L.perDay, days: L.days }, lines, next: mark ? { mark, add: Math.max(0, mark * L.perDay - L.have), unit: L.unit } : null };
+}

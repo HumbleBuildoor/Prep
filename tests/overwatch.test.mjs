@@ -40,3 +40,16 @@ test('with nothing to raise it says so, and names the mission', () => {
   assert.equal(OW.line(m), 'All quiet. Next: Food for two weeks.');
   assert.equal(OW.line(OW.moves({})), 'All quiet.'); assert.equal(OW.line([]), 'All quiet.'); assert.equal(OW.moves(null)[0].go, '');
 });
+
+test('a number is explained from its own lines: what there is, what a day takes, which line sets the days, and what reaches the next length', () => {
+  const kcal = { label: 'Calories', have: 60000, unit: 'kcal', perDay: 4200, days: 60000 / 4200 }, prot = { label: 'Protein', have: 1400, unit: 'g', perDay: 110, days: 1400 / 110 };
+  const oil = { label: 'Oil', have: 1, unit: 'L', perDay: 1, days: 1, essential: false };
+  const x = OW.explain({ lines: [kcal, prot, oil], limit: prot });
+  assert.deepEqual(x.limit, { label: 'Protein', have: 1400, unit: 'g', perDay: 110, days: 1400 / 110 });
+  assert.deepEqual(x.lines.map(l => [l.label, l.sets]), [['Calories', false], ['Protein', true]]);      // a line that never limits is not shown
+  assert.equal(x.next.mark, 14); assert.ok(Math.abs(x.next.add - (14 * 110 - 1400)) < 1e-9); assert.equal(x.next.unit, 'g');
+  assert.equal(OW.explain({ lines: [], limit: { label: 'Stored power', have: 9000, unit: 'Wh', perDay: 20, days: 450 } }).next, null);      // past a year there is no next length
+  assert.equal(OW.explain({ lines: [], limit: { label: 'Drinking water', have: 21, unit: 'L', perDay: 7, days: 3 } }).next.mark, 7);      // exactly on a length: the next one
+  assert.equal(OW.explain({ lines: [], limit: null }), null); assert.equal(OW.explain(null), null);
+  assert.equal(OW.explain({ lines: [], limit: { label: 'x', have: 1, unit: 'L', perDay: 0, days: Infinity } }), null);
+});

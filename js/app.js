@@ -29,7 +29,7 @@ import * as PO from './payoff.js';
 import * as WL from './waterladder.js';
 import * as OW from './overwatch.js';
 
-const APP_VERSION = '1.70.1';
+const APP_VERSION = '1.71.0';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -768,7 +768,13 @@ function viewYou() {
   const fig = (act, icon, title, value, sub, known, short, word) => `<button class="st-fig${known ? ' known' : ''}" type="button" data-act="${act}" aria-label="${esc(title)}: ${esc(value)}. ${esc(sub)}. Change it.">${svg(icon)}<b>${esc(short)}</b><small>${esc(word)}</small></button>`;
   const place = p => { const pr = aboutProgress(p.id), T = levels.find(x => x.id === p.id);
     return `<button class="st-tile st-place${full(pr) ? ' known' : ''}" type="button" data-act="about" data-v="${esc(p.id)}" aria-label="${esc(KIND_NAME[p.kind])}: ${esc(p.name)}.${T ? ` Level ${T.level}.` : ''} ${said(pr)}. Open it."><span class="st-ico">${thingIcon(p.id)}</span><span class="mono">${esc(KIND_NAME[p.kind])}</span><b>${esc(p.name)}</b>${T ? `<small>Level ${T.level}</small>` : ''}<i class="st-dot" aria-hidden="true"></i></button>`; };
-  let h = `<div class="st-head"><h2 class="sect">State</h2><a class="btn small" href="#more">${svg(COG_ICON, ' width="18" height="18"')}Settings</a></div>
+  // Under the title, the one thing the app is still guessing about this household that matters most, and the way to settle it.
+  const dx = !cl ? ['Climate not set, so your water figure is a guess', 'Set it', 'fit', ''] : !limSet ? ['How much water your home can hold is assumed', 'Say it', 'hold', '']
+    : !fitAll ? ['Food and water are standard figures, not yours', 'Fit them', 'fit', ''] : !full(hp) ? ['Your home still has questions open', 'Answer', 'about', 'home']
+    : !full(lp) ? ['Your plan to leave still has questions open', 'Answer', 'about', 'plan'] : !full(pp) ? ['There is more to say about your household', 'Answer', 'about', 'house'] : null;
+  let h = `<div class="st-head"><h2 class="sect">Current state</h2><a class="btn small" href="#more">${svg(COG_ICON, ' width="18" height="18"')}Settings</a></div>
+    ${dx ? `<button class="st-dx" type="button" data-act="${dx[2]}"${dx[3] ? ` data-v="${dx[3]}"` : ''} aria-label="${esc(dx[0])}. ${dx[1]}."><span class="st-dx-t"><span class="mono">What the app is guessing</span><b>${esc(dx[0])}</b></span><span class="st-dx-go">${dx[1]} ›</span></button>`
+      : '<p class="st-dx ok" role="note"><span class="st-dx-t"><span class="mono">Nothing guessed</span><b>The app knows what it needs about you</b></span></p>'}
     <h3 class="mono st-sect">People</h3>
     <div class="st-grid">
       ${tile('fit', ICON.you, 'People and pets', whoText(s), fitAll ? 'figures fitted to you' : f.fitted || f.petsFitted ? `${f.fitted} of ${plural(f.of, 'adult')} fitted` : 'standard figures', fitAll)}
@@ -1357,7 +1363,7 @@ function viewWater() {
   const washShort = logged && w.wash !== null && w.wash < w.days - 0.05;
   const hero = `<section class="wp-hero" aria-label="${logged ? `${dn(w.days)} days of drinking water at home with the taps and the power off. ${t.next ? `${t.pct}% of the way to ${MARK_NAME[t.next].toLowerCase()}` : 'Past a year'}.${w.wash !== null ? ` Washing and cooking are covered for ${dn(w.wash)} days at ${pName}.` : ''}` : 'No drinking water logged at home yet.'}">
       ${tankSVG(t, logged)}
-      <div class="wp-fig"><span class="mono">Taps and power off</span>
+      <div class="wp-fig"><span class="mono">Taps and power off${logged ? '<button class="whyb" type="button" data-act="explain" data-v="water" aria-label="Why this number? Overwatch explains.">Why ›</button>' : ''}</span>
         <div class="wp-n"><b>${dn(w.days)}</b><span>${w.days !== null && Math.abs(w.days - 1) < 0.05 ? 'day' : 'days'}</span></div>
         ${logged ? `<span class="wp-bar" aria-hidden="true"><i style="width:${t.pct}%"></i></span><p class="wp-to">${t.next ? `<b>${t.pct}%</b> to ${esc(MARK_NAME[t.next])}` : 'Past a year'}</p>` : '<p class="wp-to">Nothing logged yet</p>'}
         ${w.wash !== null && logged ? `<p class="wp-sub${washShort ? ' short' : ''}"><i class="dot w" aria-hidden="true"></i>Wash, cook <b>${dn(w.wash)} d</b></p>` : ''}</div></section>`;
@@ -4168,7 +4174,7 @@ function levelCard(more = {}) {
   const ow = owMoves(all, mw)[0];
   h += owMuted() ? `<button class="owline quiet" type="button" data-act="overwatch" aria-label="Overwatch AI. Its words are off. Open it.">${OW_MARK}<span class="mono">Overwatch AI</span></button>`
     : `<button class="owline k-${ow.kind}" type="button" data-act="overwatch" aria-label="Overwatch AI: ${esc(OW.line([ow]))} Open it.">${OW_MARK}<span class="ow-t"><span class="mono">Overwatch AI</span><b>${esc(OW.line([ow]))}</b></span><i aria-hidden="true">›</i></button>`;
-  h += `<div class="reads-top mono">If everything stopped today</div><div class="reads">${stops.map((r, i) => { const d = r.days, x = held ? Math.max(0, (held[i].days ?? 0) - (d ?? 0)) : 0, cls = d === null ? 'none' : d < 1 ? 'bad' : d < 3 ? 'low' : 'ok';
+  h += `<div class="reads-top mono">If everything stopped today<button class="whyb" type="button" data-act="explain" aria-label="Why these numbers? Overwatch explains.">Why ›</button></div><div class="reads">${stops.map((r, i) => { const d = r.days, x = held ? Math.max(0, (held[i].days ?? 0) - (d ?? 0)) : 0, cls = d === null ? 'none' : d < 1 ? 'bad' : d < 3 ? 'low' : 'ok';
       return `<button class="read r-${cls}" type="button" data-act="board" data-v="${r.id}" aria-label="${r.label}: ${d === null ? 'not logged' : `${readDays(d)} days`}${x >= 0.05 ? `, and ${fmtDays(x)} more held back in the grab bags` : ''}. Open the ${r.label.toLowerCase()} ${r.id === 'water' ? 'page' : 'board'}."><span class="mono">${areaIcon(r.id)}${r.label}</span><span class="read-n"><b>${readDays(d)}</b><small>${d === null ? 'not logged' : r.id === 'power' && ownUse() ? 'days at your use' : 'days'}</small></span><span class="bar${x >= 0.05 ? ' has-res' : ''}"><i style="width:${d === null ? 0 : Math.round(Math.min(1, d / 14) * 100)}%;animation-delay:${0.4 + i * 0.15}s"></i>${x >= 0.05 ? `<i class="res" style="width:${Math.max(2, Math.round(Math.min(1, x / 14) * 100))}%"></i>` : ''}</span></button>`; }).join('')}</div>${held && stops.some((r, i) => (held[i].days ?? 0) - (r.days ?? 0) >= 0.05) ? '<button class="reads-res mono" type="button" data-act="reserve"><i></i>more in the grab bags, held back for leaving</button>' : ''}`;
   if (m) {
     const first = v.next ? ms.filter(x => !x.c.ok).map(x => x.b.title).join(', ') : '';
@@ -4208,6 +4214,16 @@ function owMoves(all, mw) {
   return OW.moves({ reads: stopDays(null, r), threat: ['warn', 'watch'].includes(w.ping) ? { text: w.out.line, level: w.ping } : null,
     flags: m.flags.map(x => ({ text: x.f.text, where: x.f.section })), due30: m.dates.d30.length, mission: am ? { title: am.b.title, add: am.c.add || '' } : null });
 }
+/**
+ * The brains Overwatch can think with, each with where it stands. The rules engine is always on: it reads the whole of the
+ * household's state on the phone and answers at once. Claude is called only when a job that says so is started, with the
+ * household's own key. A model running at home is the third, and is not built yet: it says so.
+ */
+function owBrains() {
+  const key = !!S.apiKey, B = [['on', 'Rules engine', 'live'], [key ? 'on' : 'off', 'Claude', key ? 'ready' : 'add a key'], ['soon', 'Local AI', 'soon']];
+  return `<div class="ow-brains" role="group" aria-label="What Overwatch thinks with: the rules engine is live, Claude is ${key ? 'ready' : 'waiting for a key'}, a local model is coming.">${B.map(([st, nm, say]) => `<span class="ow-b b-${st}"><i aria-hidden="true"></i><b>${nm}</b><small>${say}</small></span>`).join('')}</div>
+    <p class="note ow-what">A hybrid mind. It reads your whole setup on this phone and answers at once; it calls Claude for deeper analysis when you ask; and a model on your own machine can take over when the internet is gone.</p>`;
+}
 function openOverwatch() {
   openDlg(() => {
     const GO = { watch: 'Open', todo: 'To do', mission: 'Start' };
@@ -4215,7 +4231,7 @@ function openOverwatch() {
       const all = stopEval(), mon = monitorNow(all), mw = monitorWords(mon), ms = owMoves(all, mw).slice(0, 3), muted = owMuted(), n = live().length;
       const job = (x, icon, name, sub, on = true) => `<button class="ow-job${on ? '' : ' wait'}" type="button" ${on ? `data-x="${x}"` : 'aria-disabled="true" tabindex="-1"'} aria-label="${name}: ${sub}">${svg(icon)}<b>${name}</b><small>${sub}</small></button>`;
       dlg.innerHTML = `<div class="dlg ow"><div class="dlg-head"><span class="ow-h">${OW_MARK}<h2>Overwatch AI</h2></span><button class="btn small" type="button" data-x="close">Close</button></div>
-        <span class="ow-brain" role="note"><i aria-hidden="true"></i>The app's own rules · works offline · nothing is sent</span>
+        ${owBrains()}
         <span class="mono ow-sec">Today</span>
         <div class="ow-moves">${ms.map((x, i) => `<div class="ow-move k-${x.kind}"><span class="ow-n" aria-hidden="true">${i + 1}</span><span class="ow-mt"><b>${esc(x.text)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span>${x.go ? `<button class="btn small" type="button" data-go="${esc(x.go)}">${GO[x.go] || 'Open'}</button>` : ''}</div>`).join('')}</div>
         <span class="mono ow-sec">Watch</span>
@@ -4225,7 +4241,7 @@ function openOverwatch() {
           ${job('place', '<path d="M4 8h12M12 4l4 4-4 4M20 16H8M12 12l-4 4 4 4"/>', 'Placement', n ? 'Asks Claude where things should go' : 'Log something first', n > 0)}
           ${job('review', '<path d="M9 11.5l2 2 4-4.5M5 4h14v16H5z"/>', 'Review', n ? 'Asks Claude to check your stockpile' : 'Log something first', n > 0)}
           ${job('', '<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.500"/>', 'Gear intel', 'Coming', false)}
-          ${job('', '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.500 2.300c-.7.4-1 .9-1 1.700M12 17h0"/>', 'Explain', 'Coming', false)}</div>
+          ${job('explain', '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.500 2.300c-.7.4-1 .9-1 1.700M12 17h0"/>', 'Explain', 'Why a number is what it is')}</div>
         <p class="note">Placement and Review send your list to Claude with your own key, never photos, and only after you press the button on their own screen.</p>
         <div class="ow-foot"><label class="c"><input id="ow-mute" type="checkbox"${muted ? '' : ' checked'}><span>Say it on Home</span></label></div></div>`;
     };
@@ -4243,6 +4259,7 @@ function openOverwatch() {
       if (x === 'monitor') return openMonitor();
       if (x === 'intake') return openIntake();
       if (x === 'place' || x === 'review') return openAdvisor(x);
+      if (x === 'explain') return openExplain('');
       if (!go) return;
       dlg.close();
       if (go === 'watch') openMonitor();
@@ -4251,6 +4268,56 @@ function openOverwatch() {
       else if (go.startsWith('board:')) { const id = go.slice(6);
         if (id === 'water') location.hash = '#water';
         else { Object.assign(S.f, { area: id, loc: '', q: '', st: '' }); if (S.view === 'supplies') { render(); main.scrollTop = 0; } else location.hash = '#supplies'; } }
+    };
+  });
+}
+/**
+ * Why a number is what it is. The three readings on Home, each as the sum the app did: what there is, what a day takes, the days,
+ * and where two things could set the days, which one does. Then what would reach the next length. All of it is the app's own
+ * arithmetic, so it is instant and works offline. id: water | food | power, or '' for the one that runs out first.
+ */
+function openExplain(id) {
+  openDlg(() => {
+    const NAMES = { water: 'Water', food: 'Food', power: 'Power' };
+    let cur = id;
+    const paint = () => {
+      const all = stopEval(), reads = stopDays(null, all);
+      if (!NAMES[cur]) cur = (reads.filter(r => r.days !== null).sort((a, b) => a.days - b.days)[0] || reads[0]).id;
+      const n = all.needs.find(z => z.id === cur), rd = reads.find(r => r.id === cur), x = n && rd.days !== null ? OW.explain(n) : null;
+      const q = v => (v >= 100 ? n0(v) : n1(v)), unit = u => (u === 'person-days' || u === 'pet-days' ? 'days' : u);
+      let body;
+      if (!x) body = `<p class="ow-q">No ${NAMES[cur].toLowerCase()} is logged yet</p><p class="note">Nothing can be counted until something is logged.</p><div class="actions start"><button class="btn primary" type="button" data-go="board:${cur}">Open ${NAMES[cur].toLowerCase()}</button></div>`;
+      else {
+        const L = x.limit, st = cur === 'water' && n.info ? n.info.stock || {} : null, stored = st ? (st.sealed || 0) + (st.filled || 0) : 0, extra = st ? L.have - stored : 0;
+        const steps = [];
+        if (st) {
+          steps.push(['Stored at home, to drink', `${q(stored)} L`]);
+          if (Math.abs(extra) >= 0.05) steps.push([extra > 0 ? 'Other water at home, made safe to drink' : 'Washing and cooking draw on it', `${extra > 0 ? '+' : '−'} ${q(Math.abs(extra))} L`]);
+          steps.push(['A day, for everyone at home', `${q(L.perDay)} L`]);
+        }
+        for (const l of x.lines.length > 1 ? x.lines : []) steps.push([`${l.label}: ${q(l.have)} ${unit(l.unit)} ÷ ${q(l.perDay)} a day`, `${fmtDays(l.days)} d`, l.sets]);
+        if (S.settings.bagReserve === true && bagStock().length) steps.push(['What is in the grab bags', 'held back']);
+        body = `<p class="ow-q">Why ${readDays(rd.days)} days of ${NAMES[cur].toLowerCase()}?</p>
+          <div class="ow-eq" role="img" aria-label="${q(L.have)} ${unit(L.unit)} of ${esc(L.label.toLowerCase())}, divided by ${q(L.perDay)} a day, is ${readDays(rd.days)} days."><span><b>${q(L.have)}</b><small>${unit(L.unit)} · ${esc(L.label.toLowerCase())}</small></span><em aria-hidden="true">÷</em><span><b>${q(L.perDay)}</b><small>${unit(L.unit)} a day</small></span><em aria-hidden="true">=</em><span class="res"><b>${readDays(rd.days)}</b><small>days</small></span></div>
+          ${steps.length ? `<div class="ow-steps">${steps.map(s => `<div class="ow-step${s[2] ? ' sets' : ''}"><span>${esc(s[0])}</span><b>${esc(s[1])}</b>${s[2] ? '<em class="mono">sets the days</em>' : ''}</div>`).join('')}</div>` : ''}
+          <p class="note">Read at the Bare minimum, with the taps, the power and the shops all off.</p>
+          ${x.next ? `<span class="mono ow-sec">What moves it most</span><div class="ow-move"><span class="ow-n" aria-hidden="true">+</span><span class="ow-mt"><b>${q(x.next.add)} ${unit(x.next.unit)} more reaches ${x.next.mark} days</b><small>${esc(L.label)}${MARK_NAME[x.next.mark] ? ` · ${MARK_NAME[x.next.mark].toLowerCase()}` : ''} · at the Bare minimum</small></span><button class="btn small" type="button" data-go="board:${cur}">Open</button></div>
+            ${x.next.mark >= 7 ? '<p class="note">A rank from a week up is measured at Normal, not the Bare minimum, so its mission asks for more than this.</p>' : ''}` : ''}`;
+      }
+      dlg.innerHTML = `<div class="dlg ow owx"><div class="dlg-head"><span class="ow-h">${OW_MARK}<h2>Overwatch AI</h2></span><button class="btn small" type="button" data-x="close">Close</button></div>
+        <span class="ow-brain" role="note"><i aria-hidden="true"></i>Rules engine · instant, on this phone</span>
+        <div class="lo-seg owx-seg" role="group" aria-label="Which number">${reads.map(r => `<button type="button" data-x="pick" data-v="${r.id}" aria-pressed="${r.id === cur}">${r.label}</button>`).join('')}</div>
+        ${body}</div>`;
+    };
+    paint();
+    dlg.onclick = e => {
+      const b = e.target.closest('[data-x], [data-go]'); if (!b) return;
+      if (b.dataset.x === 'close') return dlg.close();
+      if (b.dataset.x === 'pick') { cur = b.dataset.v; return paint(); }
+      const go = b.dataset.go; if (!go) return;
+      dlg.close(); const idd = go.slice(6);
+      if (idd === 'water') location.hash = '#water';
+      else { Object.assign(S.f, { area: idd, loc: '', q: '', st: '' }); if (S.view === 'supplies') { render(); main.scrollTop = 0; } else location.hash = '#supplies'; }
     };
   });
 }
@@ -5956,6 +6023,7 @@ document.addEventListener('click', async e => {
     case 'levels': { const sys = e.target.closest('[data-sys]'); if (sys) openSystem(sys.dataset.sys); else if (journeyState().finished) openLevels(); else openJourney(); break; }
     case 'monitor': openMonitor(b.dataset.v === 'edit'); break;
     case 'overwatch': openOverwatch(); break;
+    case 'explain': openExplain(b.dataset.v || ''); break;
     case 'ladder': openLevels(); break;
     case 'thing': openThing(b.dataset.v); break;
     case 'places': openPlaces(); break;
