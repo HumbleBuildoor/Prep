@@ -1,0 +1,133 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as IN from '../js/intel.js';
+import * as BR from '../js/brain.js';
+
+// Every product, figure and site here is made up.
+const station = { id: 's1', area: 'power', type: 'station', brand: 'Voltar', model: 'Trek 1000', name: 'Power station', cap: '', basis: '' };
+const bank = { id: 'b1', area: 'power', type: 'powerbank', brand: 'Voltar', model: 'Slim 20', name: 'Power bank', cap: 63, basis: '20,000 mAh × 3.7 V × 0.85 = 63 Wh (estimate; use the Wh printed on the label if there is one)' };
+const filter = { id: 'f1', area: 'water', type: 'treatment', kind: 'purifier', brand: 'Clearway', model: 'Squeeze', name: 'Water filter', cap: '' };
+const lamp = { id: 'l1', area: 'power', type: 'light', brand: 'Lumo', model: '', name: 'Lumo camp lantern' };
+const knife = { id: 'k1', area: 'kit', type: 'tools', brand: 'Edge', model: 'Field 4', name: 'Knife' };
+const page = 'https://www.voltar.example/trek-1000/', shop = 'https://shop.example/p/trek';
+const reply = { results: [{ url: page, title: 'Trek 1000' }, { url: 'https://clearway.example/squeeze', title: 'Squeeze' }], cites: [{ url: 'https://voltar.example/trek-1000', text: 'The Trek 1000 stores 1,024Wh and delivers 1800W of AC output.' }] };
+
+test('what is asked depends on what the piece is, and where it stands is read from its own fields', () => {
+  assert.deepEqual(IN.asksOf(station), ['wh', 'out_w']); assert.deepEqual(IN.asksOf(bank), ['wh', 'mah']);
+  assert.deepEqual(IN.asksOf(filter), ['kind', 'litres']); assert.deepEqual(IN.asksOf(lamp), ['lumens', 'runtime']); assert.deepEqual(IN.asksOf(knife), []);
+  assert.equal(IN.stateOf(station), 'none'); assert.equal(IN.stateOf(bank), 'estimate'); assert.equal(IN.stateOf(filter), 'none');
+  assert.equal(IN.stateOf({ ...station, cap: 1024, basis: 'On the label.' }), 'ok'); assert.equal(IN.stateOf(knife), 'plain');
+});
+
+test('only gear with a brand or a model can be looked up; missing figures first, estimates next, looked-up pieces last', () => {
+  const fns = { isGear: it => it.area !== 'food', identified: it => !!(it.brand || it.model) };
+  const items = [knife, { ...station, id: 's2', intelAt: '2026-12-01' }, bank, { id: 'x', area: 'kit', type: 'tools', name: 'Rope' }, { id: 'r', area: 'food', brand: 'B', name: 'Rice' }, filter, { ...station, deleted: true },
+    { ...bank, id: 'b2', cap: '', basis: '', location: 'Lee bag' }, lamp];
+  const cs = IN.candidates(items, fns);
+  assert.deepEqual(cs.map(c => [c.it.id, c.state, c.title]), [['f1', 'none', 'Clearway Squeeze'], ['b1', 'none', 'Voltar Slim 20'], ['k1', 'plain', 'Edge Field 4'], ['l1', 'plain', 'Lumo · Lumo camp lantern'], ['s2', 'none', 'Voltar Trek 1000']]);
+  assert.deepEqual(cs[1].ids, ['b1', 'b2']);      // the same product in two places is one piece, and stands where its worst item stands
+});
+
+test('what is sent for a piece: brand, model, what it is and what to find; its name only when no model is known', () => {
+  const p = IN.prompt({ ...station, name: 'Sam\'s big battery', location: 'Sam bag', qty: 2, notes: 'under the bed' }, 'Power station');
+  assert.match(p, /^Brand: Voltar\nModel: Trek 1000\nWhat it is: Power station\nFind these, each under its own key:\n- "wh": /);
+  assert.ok(!/Sam|under the bed|qty/.test(p));
+  assert.match(IN.prompt(lamp, 'Torch or lantern'), /Model: not known\nWhat its owner calls it: Lumo camp lantern\n/);
+  assert.match(IN.prompt(knife, 'Tools'), /What it is: Tools\nFind up to 3 other facts/);
+});
+
+test('a reply is taken apart: the text after the last search, the pages, the cited words, the errors', () => {
+  const r = IN.parseReply([
+    { type: 'text', text: 'I will look this up.' }, { type: 'server_tool_use', name: 'web_search', input: { query: 'voltar trek 1000' } },
+    { type: 'web_search_tool_result', content: [{ type: 'web_search_result', url: page, title: ' Trek  1000 ', encrypted_content: 'x' }] },
+    { type: 'server_tool_use', name: 'web_search', input: { query: 'again' } }, { type: 'web_search_tool_result', content: { type: 'web_search_tool_result_error', error_code: 'max_uses_exceeded' } },
+    { type: 'text', text: '{"match": "exact", "facts": [{"key": "wh", ' }, { type: 'text', text: '"value": 1024}]}', citations: [{ type: 'web_search_result_location', url: page, cited_text: 'stores 1,024Wh' }] },
+  ]);
+  assert.equal(r.text, '{"match": "exact", "facts": [{"key": "wh", "value": 1024}]}');
+  assert.deepEqual(r.results, [{ url: page, title: 'Trek 1000' }]); assert.deepEqual(r.cites, [{ url: page, text: 'stores 1,024Wh' }]);
+  assert.deepEqual(r.errors, ['max_uses_exceeded']); assert.equal(r.searches, 2);
+  assert.deepEqual(IN.parseReply(null), { text: '', results: [], cites: [], errors: [], searches: 0 });
+});
+
+test('a figure is read from the quoted words, in the unit asked for, from a page the search returned', () => {
+  const f = (key, value, quote, url = page) => IN.checkFact({ key, value, url, quote }, ['wh', 'out_w', 'mah'], reply);
+  const ok = f('wh', 1024, 'Capacity: 1,024Wh LFP battery');
+  assert.deepEqual({ value: ok.value, unit: ok.unit, feeds: ok.feeds, host: ok.host, proof: ok.proof }, { value: 1024, unit: 'Wh', feeds: 'cap', host: 'voltar.example', proof: 'page' });      // the cited words say it too
+  assert.equal(f('wh', '1,024 Wh', 'rated 1024 watt-hours').value, 1024);
+  assert.equal(f('wh', 1.024, 'a 1.024 kWh pack').value, 1024);                               // a kilowatt-hour is exactly 1,000 watt-hours
+  assert.equal(f('out_w', 1800, 'AC output 1800W (surge 2700W)').value, 1800);
+  assert.equal(f('wh', 1100, 'Capacity: 1,024Wh').drop, 'unit');                              // the model's figure is not the page's
+  assert.equal(f('wh', 1800, 'AC output 1800W').drop, 'unit');                                // watts are not watt-hours
+  assert.equal(f('out_w', 1024, 'stores 1024Wh').drop, 'unit');                               // and the other way round
+  assert.equal(f('wh', 180, 'an energy density of 180 Wh/kg').drop, 'unit');                  // a rate is not the figure
+  assert.equal(f('wh', 1024, 'Capacity: 1,024Wh', 'https://made-up.example/x').drop, 'source');   // not a page the search returned
+  assert.equal(f('wh', 1024, 'Capacity: 1,024Wh', 'javascript:alert(1)').drop, 'source');
+  assert.equal(f('wh', 1024, '').drop, 'quote');
+  assert.equal(f('wh', 900000, 'stores 900,000 Wh').drop, 'range');
+  assert.equal(f('lumens', 300, '300 lm').drop, 'key');                                       // not asked for this piece
+  assert.equal(f('wh', 512, 'the smaller pack holds 512Wh').proof, 'quote');                  // quoted by the model only: said so
+  assert.equal(f('mah', 20000, '20,000mAh / 74Wh').value, 20000); assert.equal(f('wh', 74, '20,000mAh / 74Wh').value, 74);      // two figures side by side, not a rate
+});
+
+test('litres are litres: gallons and flow rates are not read as them', () => {
+  const r = { results: [{ url: 'https://clearway.example/squeeze' }], cites: [] }, f = (value, quote) => IN.checkFact({ key: 'litres', value, url: 'https://clearway.example/squeeze/', quote }, ['kind', 'litres'], r);
+  assert.equal(f(1000, 'filters up to 1,000 litres per cartridge').value, 1000); assert.equal(f(4000, 'good for 4,000 L (1,000 gal)').value, 4000);
+  assert.equal(f(100000, 'guaranteed for 100,000 gallons').drop, 'unit');
+  assert.equal(f(2, 'a flow rate of 2 L/min').drop, 'unit'); assert.equal(f(2, 'flows 2 liters per minute').drop, 'unit');
+});
+
+test('a purifier is one only on a virus claim; a filter standard alone does not make one', () => {
+  const r = { results: [{ url: 'https://clearway.example/squeeze' }], cites: [{ url: 'https://clearway.example/squeeze', text: 'Removes 99.99% of viruses, bacteria and protozoa.' }] };
+  const f = (value, quote) => IN.checkFact({ key: 'kind', value, url: 'https://clearway.example/squeeze', quote }, ['kind', 'litres'], r);
+  assert.equal(f('purifier', 'Certified to NSF/ANSI 42 and 53').drop, 'proof');
+  assert.equal(f('purifier', 'removes viruses, bacteria and protozoa').proof, 'page');
+  assert.equal(f('Purifier', 'meets the EPA guide standard, NSF P231, for microbiological purifiers').value, 'purifier');
+  assert.equal(f('filter', 'removes bacteria and protozoa').feeds, 'kind'); assert.equal(f('magic', 'x y z').drop, 'value');
+});
+
+test('a lookup is cleaned: unknown facts go, a second fact for a key goes, mAh gives way to watt-hours, a note may only use quoted numbers', () => {
+  const d = IN.clean({ match: 'exact', product: 'Voltar Trek 1000 Portable Power Station', note: 'The 2024 model holds 1024 Wh; an older one held 880.', facts: [
+    { key: 'wh', value: 1024, url: page, quote: 'Capacity: 1,024Wh' }, { key: 'wh', value: 1024, url: page, quote: 'again 1024Wh' }, { key: 'mah', value: 320000, url: page, quote: '320,000mAh' },
+    { key: 'out_w', value: 1800, url: shop, quote: '1800W' }, { key: 'spec', label: 'Charges in', value: '70 minutes from the wall', url: page, quote: 'a full charge in 70 minutes from a wall socket' },
+    { key: 'spec', label: 'Weighs', value: '12 kg', url: page, quote: 'light enough to carry' }, { key: 'lumens', value: 5, url: page, quote: '5 lm' }] }, station, reply);
+  assert.equal(d.match, 'exact'); assert.deepEqual(d.facts.map(f => f.key), ['wh', 'spec']); assert.equal(d.note, '');      // 880 is in no quote
+  assert.deepEqual(d.dropped, [{ key: 'mah', why: 'key' }, { key: 'out_w', why: 'source' }, { key: 'spec', why: 'value' }, { key: 'lumens', why: 'key' }]);      // a station is not asked for mAh
+  assert.equal(IN.clean({ match: 'exact', note: 'Two versions: 1024 Wh.', facts: [{ key: 'wh', value: 1024, url: page, quote: '1024 Wh' }] }, station, reply).note, 'Two versions: 1024 Wh.');
+  assert.deepEqual(IN.clean({ match: 'none', facts: [{ key: 'wh', value: 1024, url: page, quote: '1024Wh' }] }, station, reply).facts, []);
+  assert.equal(IN.clean({ match: 'probably', facts: [] }, station, reply).match, 'family'); assert.equal(IN.clean(null, station, reply).match, 'family');
+  const tabs = IN.clean({ match: 'exact', facts: [{ key: 'kind', value: 'tablets', url: 'https://clearway.example/squeeze', quote: 'chlorine dioxide tablets' }, { key: 'litres', value: 1, url: 'https://clearway.example/squeeze', quote: 'one tablet treats 1 litre' }] }, filter, reply);
+  assert.deepEqual(tabs.facts.map(f => f.key), ['kind']); assert.deepEqual(tabs.dropped, [{ key: 'litres', why: 'pack' }]);      // what a pack treats depends on the pack
+  assert.deepEqual(IN.asksOf({ ...filter, kind: 'tablets' }), ['kind']);
+  const b = IN.clean({ match: 'exact', facts: [{ key: 'mah', value: 20000, url: page, quote: '20,000mAh' }] }, bank, reply);
+  assert.deepEqual(b.facts.map(f => [f.key, f.value]), [['mah', 20000]]);
+});
+
+test('what is ticked at first: an exact match that changes something; a family match waits for a look', () => {
+  const wh = { key: 'wh', value: 1024, feeds: 'cap' }, kind = { key: 'kind', value: 'filter', feeds: 'kind' }, spec = { key: 'spec', feeds: null };
+  assert.equal(IN.ticked({ match: 'exact' }, wh, station), true); assert.equal(IN.ticked({ match: 'exact' }, wh, { ...station, cap: 1024 }), false);
+  assert.equal(IN.ticked({ match: 'family' }, wh, station), false); assert.equal(IN.ticked({ match: 'exact' }, kind, filter), true);
+  assert.equal(IN.ticked({ match: 'exact' }, { key: 'mah', value: 20000, feeds: 'cap' }, bank), false);      // 20,000 mAh is the 63 Wh already there
+  assert.equal(IN.ticked({ match: 'exact' }, spec, knife), true);
+});
+
+test('ticked facts fill the item: a counted figure with its source, the rest as one line of notes', () => {
+  const wh = { key: 'wh', label: 'Energy', value: 1024, unit: 'Wh', feeds: 'cap', host: 'voltar.example', quote: 'Capacity: 1,024Wh' };
+  const out = { key: 'out_w', label: 'Output', value: 1800, unit: 'W', feeds: null, host: 'voltar.example', quote: '1800W' }, spec = { key: 'spec', label: 'Charges in', value: '70 minutes', unit: '', feeds: null, host: 'shop.example', quote: '70 minutes' };
+  const a = IN.patchOf({ ...station, notes: 'Bought used.\nGear intel 1 Nov 2026: Output 1,500 W (old.example)' }, [wh, out, spec], '2026-12-02', '2 Dec 2026');
+  assert.deepEqual(a, { filled: 3, patch: { cap: 1024, basis: '1,024 Wh as the maker states it: "Capacity: 1,024Wh" (voltar.example, looked up 2 Dec 2026).',
+    notes: 'Bought used.\nGear intel 2 Dec 2026: Output 1,800 W · Charges in 70 minutes (voltar.example, shop.example)', intelAt: '2026-12-02' } });
+  const m = IN.patchOf(bank, [{ key: 'mah', label: 'Capacity', value: 10000, unit: 'mAh', feeds: 'cap', host: 'voltar.example', quote: '10,000mAh' }], '2026-12-02', '2 Dec 2026');
+  assert.equal(m.patch.cap, 31); assert.match(m.patch.basis, /^10,000 mAh × 3\.7 V × 0\.85 = 31 Wh \(estimate from the maker's mAh: /);
+  const w = IN.patchOf(filter, [{ key: 'kind', label: 'Kind', value: 'filter', feeds: 'kind', host: 'clearway.example', quote: 'bacteria and protozoa' }, { key: 'litres', label: 'Treats', value: 1000, unit: 'L', feeds: 'cap', host: 'clearway.example', quote: '1,000 litres' }], '2026-12-02', '2 Dec 2026');
+  assert.equal(w.patch.kind, 'filter'); assert.equal(w.patch.cap, 1000); assert.equal(w.filled, 2); assert.equal(w.patch.notes, undefined);
+  assert.deepEqual(IN.patchOf(station, [], '2026-12-02', '2 Dec 2026'), { patch: {}, filled: 0 });
+});
+
+test('an estimate can count searches, and a run of several pieces is the one estimate that many times', () => {
+  const one = BR.estimate({ model: 'claude-sonnet-5-5', chars: 60000, searches: 2, typicalOut: 3000 });
+  assert.equal(one.searches, 2); assert.equal(one.unsure, true); assert.equal(one.usd, (20000 * 2 + 3000 * 10) / 1e6 + 0.02);
+  const five = BR.times(one, 5); assert.equal(five.tokens, one.tokens * 5); assert.equal(five.searches, 10); assert.ok(Math.abs(five.usd - one.usd * 5) < 1e-12);
+  const hist = BR.estimate({ model: 'claude-sonnet-5-5', searches: 2, history: [{ in: 30000, out: 2000, searches: 1 }, { in: 10000, out: 1000, searches: 3 }] });
+  assert.deepEqual({ in: hist.in, out: hist.out, searches: hist.searches, unsure: hist.unsure }, { in: 20000, out: 1500, searches: 2, unsure: false });
+  assert.equal(BR.times({ ...one, usd: null }, 3).usd, null);
+});

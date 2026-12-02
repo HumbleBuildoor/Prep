@@ -174,6 +174,29 @@ export async function readLabel({ apiKey, model, blobs, area, categories, types,
 }
 
 /** Asks a text-only question and returns the JSON object in the answer. Sends no photos. */
+/**
+ * One question the model may search the web for, at most maxUses times (the service counts them, and bills each).
+ * Returns { blocks, stop }: every content block of the turn, in order, and why it ended. No answer is asked for twice: a search
+ * that was paid for is not run again because the answer came out long.
+ */
+export async function askSearch({ apiKey, model, system, prompt, maxUses }) {
+  const tools = [{ type: 'web_search_20250305', name: 'web_search', max_uses: maxUses }];
+  let messages = [{ role: 'user', content: prompt }], blocks = [], data = {}, effort = 'medium';
+  for (let turn = 0; turn < 3; turn++) {
+    try { data = await call(apiKey, { model, system, messages, tools, max_tokens: ROOM, ...(effort ? { output_config: { effort } } : {}) }); }
+    catch (e) {
+      if (!(e instanceof ReadError) || e.code !== 'request') throw e;
+      if (/web search/i.test(e.userMessage)) throw new ReadError('search-off', 'Web search is switched off for the organisation this key belongs to. Its administrator can turn it on in the Anthropic console.');
+      if (!effort) throw e;
+      effort = null; turn--; continue;                                  // a model that does not take an effort setting
+    }
+    blocks = blocks.concat(Array.isArray(data.content) ? data.content : []);
+    if (data.stop_reason !== 'pause_turn') break;
+    messages = [messages[0], { role: 'assistant', content: blocks }];   // a long search is paused by the service: sent back as it is, it goes on
+  }
+  return { blocks, stop: data.stop_reason || '' };
+}
+
 export async function askJson({ apiKey, model, system, prompt }) {
   const data = await ask(apiKey, { model, system, messages: [{ role: 'user', content: prompt }] });
   const text = (Array.isArray(data.content) ? data.content : []).filter(b => b && b.type === 'text').map(b => b.text).join('\n');

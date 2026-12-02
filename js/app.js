@@ -3,7 +3,8 @@
 import * as C from './calc.js';
 import { AREAS, ACTIVE, UI_AREAS, uiArea, areaOf, typeLabel, TEMPLATES, MODELS, DEFAULT_SETTINGS, DEFAULT_SCENARIOS, SOURCES, RELAY_URL } from './defaults.js';
 import * as DB from './db.js';
-import { readLabel, testKey, askJson, setBrain } from './reader.js';
+import { readLabel, testKey, askJson, askSearch, extractJson, setBrain } from './reader.js';
+import * as GI from './intel.js';
 import * as BR from './brain.js';
 import * as ADV from './advisor.js';
 import * as SY from './sync.js';
@@ -31,7 +32,7 @@ import * as WL from './waterladder.js';
 import * as OW from './overwatch.js';
 import * as CP from './compass.js';
 
-const APP_VERSION = '1.73.0';
+const APP_VERSION = '1.74.0';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -2129,6 +2130,26 @@ const navLink = ([k, label]) => (k === 'pillars'
   : `<a href="#${k}">${svg(NAV_ICON[k])}<span>${label}</span></a>`);
 const PREP_ONLY = ['ready', 'todo', 'scenarios'], LIVE_ONLY = ['now'];
 
+/** What a page shows when it cannot be drawn: that the data is safe, the two ways out, and the error itself for whoever fixes it. */
+function crashCard(e, where) {
+  console.error(e);
+  return `<div class="card crash" role="alert"><h2>${where === 'start' ? 'Prep could not start' : 'This page could not be drawn'}</h2><p class="note">Your data is still on this phone. Nothing was deleted.${where === 'start' ? '' : ' The other tabs still work.'}</p>
+    <div class="actions start"><button class="btn primary" type="button" data-act="force-update">Get the latest version</button><button class="btn" type="button" data-act="reload">Reload</button></div>
+    <p class="crash-why">Version ${APP_VERSION} · ${esc(where)} · ${esc(String((e && e.message) || e || 'An error with no message'))}</p></div>`;
+}
+/** A tap or a background step that failed: said once, with the error, instead of nothing happening. */
+let oopsAt = 0;
+function oops(e) {
+  const msg = String((e && e.message) || e || '');
+  // Not failures of the app: a layout notice, a sensor or a sound the phone refused, a request that was dropped or had no network.
+  if (/ResizeObserver|^Script error|failed to fetch|load failed|networkerror/i.test(msg) || /^(AbortError|NotAllowedError|NotSupportedError|SecurityError)$/.test((e && e.name) || '')) { console.warn(e); return; }
+  console.error(e);
+  if (Date.now() - oopsAt < 8000) return;
+  oopsAt = Date.now(); toast(`That did not work. Your data is safe. (${msg.slice(0, 120) || 'no message'} · ${APP_VERSION})`);
+}
+window.addEventListener('error', e => { if (e.error || e.message) oops(e.error || e.message); });
+window.addEventListener('unhandledrejection', e => oops(e.reason));
+
 function render() {
   // A view that belongs to the other mode gives way to this mode's home, for example when another device starts or ends Live mode.
   const mode = isLive() ? 'live' : 'prep';
@@ -2139,7 +2160,9 @@ function render() {
   const a = document.activeElement, id = a && main.contains(a) ? a.id : '';
   let pos = null;
   try { pos = a.selectionStart; } catch (e) { /* not a text field */ }
-  main.innerHTML = '<div class="wrap">' + (S.error ? `<div class="card"><h2>Something went wrong</h2><p class="note">${esc(S.error)}</p></div>` : VIEWS[S.view]()) + '</div>';
+  let page;
+  try { page = S.error ? `<div class="card"><h2>Something went wrong</h2><p class="note">${esc(S.error)}</p></div>` : VIEWS[S.view](); } catch (e) { page = crashCard(e, S.view); }
+  main.innerHTML = '<div class="wrap">' + page + '</div>';
   if (S.view === 'ready' && PAY.card) payGlow();
   document.querySelectorAll('#nav a').forEach(l => {
     if (l.getAttribute('href') === '#' + tabOf(S.view, mode)) l.setAttribute('aria-current', 'page'); else l.removeAttribute('aria-current');
@@ -4258,7 +4281,7 @@ const owLedger = () => { const L = owGet('led', null), ym = BR.monthOf(nowISO())
 const owLog = () => { const l = owGet('log', []); return Array.isArray(l) ? l : []; };
 const agoWords = iso => { const t = agoText(iso); return t === 'now' ? 'just now' : t; };
 const modelName = id => ((MODELS.find(m => m.id === id) || { label: id || 'no model' }).label || '').replace(/ \(.*$/, '');
-const JOB_NAME = { label: 'Read a label', place: 'Placement', review: 'Review', brief: 'Briefing', test: 'Key test' };
+const JOB_NAME = { label: 'Read a label', place: 'Placement', review: 'Review', brief: 'Briefing', test: 'Key test', intel: 'Gear intel' };
 const BRAIN = { permits: [], auto: false, paint: false };
 setBrain({
   allow: () => BRAIN.permits.length > 0,
@@ -4270,16 +4293,16 @@ setBrain({
   },
 });
 /** What a job is likely to use, from this phone's own last runs of it where there are any. */
-const owEst = (job, { chars = 0, images = 0 } = {}) => { const model = S.settings.apiModel; return BR.estimate({ model, chars, images, history: owLog().filter(x => x.job === job && x.model === model) }); };
-const estText = e => `≈ ${n0(e.tokens >= 1000 ? Math.round(e.tokens / 100) * 100 : e.tokens)} tokens · ${e.usd !== null ? BR.usd(e.usd) : 'no price for this model'}${e.unsure ? ' · more with photos, unknown until the first read' : ''}`;
+const owEst = (job, { chars = 0, images = 0, searches = 0 } = {}) => { const model = S.settings.apiModel; return BR.estimate({ model, chars, images, searches, history: owLog().filter(x => x.job === job && x.model === model) }); };
+const estText = e => `≈ ${n0(e.tokens >= 1000 ? Math.round(e.tokens / 100) * 100 : e.tokens)} tokens · ${e.usd !== null ? BR.usd(e.usd) : 'no price for this model'}${e.unsure ? ' · rough until the first run' : ''}`;
 /**
  * Runs one job on the online model, if it may go. sends: what leaves the phone, in words. confirmed: the job's own screen has a
  * button that says so, and it was pressed. single: one call, not a batch. quiet: nobody is there to ask (a background refresh).
  * Returns what fn returns, or undefined when nothing was sent. An error from the call itself is thrown, as before.
  */
-async function viaBrain(job, { chars = 0, images = 0, sends = '', keeps = '', confirmed = false, single = true, quiet = false }, fn) {
+async function viaBrain(job, { chars = 0, images = 0, searches = 0, sends = '', keeps = '', confirmed = false, single = true, quiet = false }, fn) {
   if (!S.apiKey) { if (!quiet) toast('Add a key in Settings to use the online AI.'); return undefined; }
-  const ctl = owCtl(), est = owEst(job, { chars, images }), g = BR.gate({ ledger: owLedger(), cap: ctl.cap, est, mode: ctl.mode, single, confirmed, ym: BR.monthOf(nowISO()) });
+  const ctl = owCtl(), est = owEst(job, { chars, images, searches }), g = BR.gate({ ledger: owLedger(), cap: ctl.cap, est, mode: ctl.mode, single, confirmed, ym: BR.monthOf(nowISO()) });
   if (!g.ok) { if (!quiet) toast(`${g.why === 'cap' ? `This month's cap of ${BR.usd(ctl.cap)} is reached` : `This would pass this month's cap of ${BR.usd(ctl.cap)}`}, so nothing was sent. The cap is in Overwatch.`); return undefined; }
   if (g.ask) {
     if (quiet) return undefined;
@@ -4371,11 +4394,13 @@ function owKept() {
   const moves = k.place && k.place.result ? (k.place.result.moves || []).filter(m => { const it = ids.get(m.id); return it && (it.location || '') === m.from && (C.num(it.qty) || 0) >= m.qty && S.settings.locations.includes(m.to); }) : [];
   if (moves.length) out.push({ kind: 'place', at: k.place.at, n: moves.length, moves });
   if (k.review && k.review.result) out.push({ kind: 'review', at: k.review.at, n: (k.review.result.findings || []).length });
+  const drafts = k.intel && Array.isArray(k.intel.drafts) ? k.intel.drafts.filter(d => d && (d.ids || [d.id]).some(id => ids.has(id))) : [];
+  if (drafts.length) out.push({ kind: 'intel', at: k.intel.at, n: drafts.length, drafts });
   return out;
 }
 function owKeptHTML() {
   const k = owKept();
-  return k.length ? `<span class="mono ow-sec">Waiting for you</span>${k.map(x => `<button class="ow-tray" type="button" data-x="kept" data-v="${x.kind}"><span><b>${x.kind === 'place' ? `${plural(x.n, 'move')} to tick` : `Review: ${plural(x.n, 'finding')}`}</b><small>proposed ${esc(agoWords(x.at))}</small></span><i aria-hidden="true">›</i></button>`).join('')}` : '';
+  return k.length ? `<span class="mono ow-sec">Waiting for you</span>${k.map(x => `<button class="ow-tray" type="button" data-x="kept" data-v="${x.kind}"><span><b>${x.kind === 'place' ? `${plural(x.n, 'move')} to tick` : x.kind === 'intel' ? `Gear intel: ${plural(x.n, 'piece')} to check` : `Review: ${plural(x.n, 'finding')}`}</b><small>proposed ${esc(agoWords(x.at))}</small></span><i aria-hidden="true">›</i></button>`).join('')}` : '';
 }
 /** This month's use of the online model on this phone, the allowance, the cap, and the last calls. */
 function owUsageHTML() {
@@ -4397,7 +4422,7 @@ function openOverwatch() {
   openDlg(() => {
     const GO = { watch: 'Open', todo: 'To do', mission: 'Start' };
     const paint = () => {
-      const all = stopEval(), mon = monitorNow(all), mw = monitorWords(mon), ms = owMoves(all, mw).slice(0, 3), muted = owMuted(), n = live().length;
+      const all = stopEval(), mon = monitorNow(all), mw = monitorWords(mon), ms = owMoves(all, mw).slice(0, 3), muted = owMuted(), n = live().length, gi = intelCands().length;
       const job = (x, icon, name, sub, on = true) => `<button class="ow-job${on ? '' : ' wait'}" type="button" ${on ? `data-x="${x}"` : 'aria-disabled="true" tabindex="-1"'} aria-label="${name}: ${sub}">${svg(icon)}<b>${name}</b><small>${sub}</small></button>`;
       dlg.innerHTML = `<div class="dlg ow"><div class="dlg-head"><span class="ow-h">${OW_MARK}<h2>Overwatch AI</h2></span><button class="btn small" type="button" data-x="close">Close</button></div>
         ${owBrains()}
@@ -4411,9 +4436,9 @@ function openOverwatch() {
         <div class="ow-jobs">${job('intake', '<path d="M12 4v10M8 10l4 4 4-4M5 19h14"/>', 'Intake', 'Bring in a list you keep')}
           ${job('place', '<path d="M4 8h12M12 4l4 4-4 4M20 16H8M12 12l-4 4 4 4"/>', 'Placement', n ? 'Online AI: where things should go' : 'Log something first', n > 0)}
           ${job('review', '<path d="M9 11.5l2 2 4-4.5M5 4h14v16H5z"/>', 'Review', n ? 'Online AI: checks your stockpile' : 'Log something first', n > 0)}
-          ${job('', '<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.500"/>', 'Gear intel', 'Coming', false)}
+          ${job('intel', '<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.500"/>', 'Gear intel', gi ? `Online AI: looks up ${plural(gi, 'piece')}` : 'Give a piece a brand first', gi > 0)}
           ${job('explain', '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.500 2.300c-.7.4-1 .9-1 1.700M12 17h0"/>', 'Explain', 'Why a number is what it is')}</div>
-        <p class="note">The online AI is Claude today, with your own key. Placement and Review send it your list, never photos, and only after you press the button on their own screen.</p>
+        <p class="note">The online AI is Claude today, with your own key. Each job says on its own screen what it sends, and waits for its button.</p>
         ${owUsageHTML()}
         <div class="ow-foot"><label class="c"><input id="ow-mute" type="checkbox"${muted ? '' : ' checked'}><span>Say it on Home</span></label></div></div>`;
     };
@@ -4442,7 +4467,8 @@ function openOverwatch() {
       if (x === 'intake') return openIntake();
       if (x === 'place' || x === 'review') return openAdvisor(x);
       if (x === 'explain') return openExplain('');
-      if (x === 'kept') return openAdvisor(b.dataset.v, true);
+      if (x === 'kept') return b.dataset.v === 'intel' ? openIntel(true) : openAdvisor(b.dataset.v, true);
+      if (x === 'intel') return openIntel(false);
       if (x === 'key') { dlg.close(); OPEN.add('key'); location.hash = '#more'; return; }
       if (x === 'brief') { b.disabled = true; b.textContent = 'Asking…'; return owBrief(false).then(ok => { if (dlg.querySelector('.dlg.ow')) { const top = dlg.scrollTop; paint(); dlg.scrollTop = top; } if (ok) { toast('Briefed.'); if (S.view === 'ready') render(); } }); }
       if (!go) return;
@@ -5831,6 +5857,130 @@ function openAdvisor(kind, resume) {
   });
 }
 
+// ---------- Gear intel ----------
+// Looks a piece of gear up on the web through the online model (js/intel.js). What comes back is checked: the page must be one the
+// search returned, and a figure is read from the words quoted, in the unit asked for. What passes is a draft: nothing is filled
+// until it is ticked. Sent for a piece: its brand, its model and what kind of thing it is. Never where it is, how many, or a note.
+const intelCands = () => GI.candidates(live(), { isGear: GEAR.isGear, identified: GEAR.identified });
+const intelWhat = it => { const t = GEAR.tileOf(it); return (t && t.label) || (it.area === 'kit' ? GEAR.capLabel(GEAR.capOf(it)) : typeLabel(it.area, it.type)); };
+const INTEL_CHARS = 60000;      // a guess at what two searches put in front of the model, until a run on this phone says better
+const intelEst = n => BR.times(owEst('intel', { chars: INTEL_CHARS, searches: GI.MAX_SEARCH }), n);
+const INTEL_STATE = { none: 'no figure', estimate: 'estimate', ok: 'has a figure', plain: '' };
+const INTEL_DROP = { pack: 'depends on the size of your pack', key: 'not asked for', source: 'no page to show for it', quote: 'no words quoted', unit: 'the quoted words do not state it', range: 'not a believable figure', proof: 'no virus claim quoted', value: 'not checkable' };
+function openIntel(resume) {
+  const cands = intelCands(), byId = () => new Map(live().map(i => [i.id, i]));
+  const fresh = cands.filter(c => !c.done), first = (fresh.some(c => c.state === 'none' || c.state === 'estimate') ? fresh.filter(c => c.state === 'none' || c.state === 'estimate') : fresh).slice(0, GI.MAX_PIECES);
+  const sel = new Set(first.map(c => c.it.id));
+  let stage = 'pick', alive = true, error = '', stop = false, done = 0, of = 0, now = '', fails = [], halted = '';
+  let drafts = (owKept().find(x => x.kind === 'intel') || { drafts: [] }).drafts;
+  if (resume && drafts.length) stage = 'result';
+  const save = () => { const left = drafts.filter(d => d.facts.length); owSet('keep', { ...owGet('keep', {}), intel: left.length ? { at: nowISO(), drafts: left } : undefined }); };      // a piece with nothing to tick does not wait
+  const head = '<div class="dlg-head"><h2>Gear intel</h2><button class="btn small" type="button" data-x="close">Close</button></div>';
+  const fig = f => (f.key === 'mah' ? `${GI.sayFact(f)} → ${GI.whOfMah(f.value)} Wh (estimate)` : GI.sayFact(f));
+  const nowOf = (f, it) => (f.feeds === 'cap' && C.num(it.cap) !== null ? `now ${n0(C.num(it.cap))} ${areaOf(it.area).capUnit || ''}`.trim() : f.feeds === 'kind' && it.kind ? `now ${it.kind}` : '');
+  const paint = () => {
+    if (stage === 'pick') {
+      const n = sel.size, est = intelEst(Math.max(1, n));
+      dlg.innerHTML = `<div class="dlg ow oi">${head}
+        <p class="note">Looks up what the maker says about a piece. You tick what to fill.</p>
+        ${error ? `<div class="banner bad"><span>${esc(error)}</span></div>` : ''}
+        ${cands.length ? `<div class="oi-list" role="group" aria-label="Pieces to look up">${cands.map(c => `<label class="oi-pick"><input type="checkbox" data-id="${esc(c.it.id)}"${sel.has(c.it.id) ? ' checked' : ''}>
+          <span class="oi-pt"><b>${esc(c.title)}${c.ids.length > 1 ? ` <i class="oi-x">×${c.ids.length}</i>` : ''}</b><small>${esc([...c.asks.map(k => GI.KEYS[k].label), 'other facts'].join(' · '))}</small></span>
+          ${c.done ? `<i class="oi-st s-done">looked up ${esc(fdate(c.it.intelAt))}</i>` : INTEL_STATE[c.state] ? `<i class="oi-st s-${c.state}">${INTEL_STATE[c.state]}</i>` : ''}</label>`).join('')}</div>
+        <div class="askmsg oi-gate"><span class="gate-row"><i>Sends</i><span>Each ticked piece as it is named above, and what kind of thing it is.</span></span><span class="gate-row"><i>Keeps</i><span>Where it is, how many, your notes, photos.</span></span></div>
+        <div class="actions">${S.apiKey ? `<span class="mono ow-cost">${n ? esc(estText(est)) : `up to ${GI.MAX_PIECES} a run`}</span><button class="btn primary" type="button" data-x="go"${n ? '' : ' disabled'}>Look up ${plural(n, 'piece')}</button>` : '<button class="btn primary" type="button" data-x="key">Add a key to look pieces up</button>'}</div>`
+        : '<div class="empty"><p>No piece has a brand or a model yet. Add one on the Gear tab, and it can be looked up.</p><div class="actions start"><button class="btn" type="button" data-x="gear">Open Gear</button></div></div>'}</div>`;
+      return;
+    }
+    if (stage === 'run') {
+      dlg.innerHTML = `<div class="dlg ow oi">${head}<div class="oi-run" role="status"><span class="mono">Looking up ${Math.min(done + 1, of)} of ${of}</span><b>${esc(now)}</b>
+        <span class="ow-use-bar" aria-hidden="true"><i style="width:${Math.round(done / Math.max(1, of) * 100)}%"></i></span>
+        <div class="actions start"><button class="btn small" type="button" data-x="stop"${stop ? ' disabled' : ''}>${stop ? 'Stopping after this one' : 'Stop after this one'}</button></div></div></div>`;
+      return;
+    }
+    const items = byId(), first = d => (d.ids || [d.id]).map(id => items.get(id)).find(Boolean), shown = drafts.filter(first), any = shown.some(d => d.facts.length);
+    dlg.innerHTML = `<div class="dlg ow oi">${head}
+      ${error ? `<div class="banner bad"><span>${esc(error)}</span></div>` : ''}${halted ? `<div class="banner info"><span>${esc(halted)}</span></div>` : ''}
+      ${fails.length ? `<p class="note">Not looked up: ${esc(fails.map(f => `${f.title} (${f.why})`).join('; '))}.</p>` : ''}
+      ${shown.map((d, i) => { const it = first(d); return `<section class="oi-piece m-${d.match}"><div class="oi-ph"><b>${esc(d.title)}</b><i class="oi-match">${d.match === 'exact' ? 'Exact match' : d.match === 'none' ? 'Not found' : 'Check the version'}</i></div>
+        ${d.product && d.match !== 'none' ? `<small class="oi-prod">${esc(d.product)}</small>` : ''}${d.note ? `<p class="oi-note">${esc(d.note)}</p>` : ''}
+        ${d.facts.map((f, j) => `<label class="oi-fact"><input type="checkbox" data-d="${i}" data-f="${j}"${GI.ticked(d, f, it) ? ' checked' : ''}>
+          <span class="oi-fv"><b>${esc(fig(f))}</b>${nowOf(f, it) ? `<small>${esc(nowOf(f, it))}</small>` : ''}<q>${esc(f.quote)}</q>
+          <span class="oi-src"><a href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">${esc(f.host)} ↗</a><i class="oi-proof p-${f.proof}">${f.proof === 'page' ? 'cited from the page' : 'the AI\'s quote · check the page'}</i></span></span></label>`).join('')}
+        ${d.facts.length ? '' : `<p class="note">${d.match === 'none' ? 'The search did not find this product.' : 'Nothing it reported passed the checks.'}</p>`}
+        ${d.dropped && d.dropped.length ? `<p class="note oi-drop">Left out: ${esc(d.dropped.map(x => `${(GI.KEYS[x.key] || { label: x.key === 'spec' ? 'a fact' : x.key }).label} (${INTEL_DROP[x.why] || x.why})`).join('; '))}.</p>` : ''}</section>`; }).join('')}
+      ${shown.length ? '' : '<p class="note">Nothing is waiting.</p>'}
+      <div class="dlg-foot"><button class="btn small" type="button" data-x="clear">Clear</button>${cands.length ? '<button class="btn small" type="button" data-x="more">More pieces</button>' : ''}${any ? '<button class="btn primary grow" type="button" data-x="apply">Fill ticked</button>' : ''}</div></div>`;
+  };
+  const run = async () => {
+    const picks = cands.filter(c => sel.has(c.it.id)).slice(0, GI.MAX_PIECES);
+    if (!picks.length) return toast('Tick at least one piece.');
+    error = ''; halted = ''; fails = [];
+    if (!navigator.onLine) { error = 'You are offline. A lookup needs a connection.'; return paint(); }
+    const ctl = owCtl(), g = BR.gate({ ledger: owLedger(), cap: ctl.cap, est: intelEst(picks.length), mode: ctl.mode, single: false, confirmed: true, ym: BR.monthOf(nowISO()) });
+    if (!g.ok) { error = `${g.why === 'cap' ? `This month's cap of ${BR.usd(ctl.cap)} is reached` : `This would pass this month's cap of ${BR.usd(ctl.cap)}`}, so nothing was sent. ${g.why === 'cap' ? 'The cap is in Overwatch.' : 'Tick fewer pieces, or raise the cap in Overwatch.'}`; return paint(); }
+    stage = 'run'; stop = false; done = 0; of = picks.length;
+    const found = [];
+    for (const c of picks) {
+      if (stop || !alive) break;
+      now = c.title; if (alive) paint();
+      try {
+        const r = await viaBrain('intel', { chars: INTEL_CHARS, searches: GI.MAX_SEARCH, confirmed: true, quiet: true },      // this screen's own button was the yes; the cap is checked again before each piece
+          () => askSearch({ apiKey: S.apiKey, model: S.settings.apiModel, system: GI.SYSTEM, prompt: GI.prompt(c.it, intelWhat(c.it)), maxUses: GI.MAX_SEARCH }));      // a product's own name is sent as it is: a stand-in would send the search astray
+        if (r === undefined) { halted = `Stopped at this month's cap after ${plural(done, 'piece')}.`; break; }
+        const reply = GI.parseReply(r.blocks), json = extractJson(reply.text);
+        if (!json || typeof json !== 'object') fails.push({ title: c.title, why: r.stop === 'max_tokens' ? 'the answer was cut short' : reply.errors.length ? 'the search failed' : 'the answer could not be read' });
+        else found.push({ ...GI.clean(json, c.it, reply), ids: c.ids, title: c.title });
+      } catch (x) {
+        const msg = x && x.userMessage ? x.userMessage : 'That did not work.';
+        if (x && ['key', 'cors', 'billing', 'permission', 'model', 'search-off', 'network', 'limit'].includes(x.code)) { error = msg; break; }      // the next piece would fail the same way
+        fails.push({ title: c.title, why: msg.replace(/\.$/, '') });
+      }
+      done++;
+    }
+    const ids = new Set(found.map(d => d.id));
+    drafts = [...found, ...drafts.filter(d => !ids.has(d.id))]; save();      // what was paid for is kept, even if the sheet was closed meanwhile
+    if (!alive) return;
+    stage = 'result'; paint();
+  };
+  openDlg(() => {
+    dlgCleanup = () => { alive = false; stop = true; };
+    paint();
+    dlg.onchange = e => {
+      const t = e.target;
+      if (!t.dataset.id) return;
+      if (t.checked && sel.size >= GI.MAX_PIECES) { t.checked = false; return toast(`${GI.MAX_PIECES} pieces a run. Untick one first.`); }
+      if (t.checked) sel.add(t.dataset.id); else sel.delete(t.dataset.id);
+      const top = dlg.scrollTop; paint(); dlg.scrollTop = top;
+    };
+    dlg.onclick = async e => {
+      const b = e.target.closest('[data-x]');
+      if (!b) return;
+      const x = b.dataset.x;
+      if (x === 'close') return dlg.close();
+      if (x === 'key') { dlg.close(); OPEN.add('key'); location.hash = '#more'; return; }
+      if (x === 'gear') { dlg.close(); location.hash = '#gear'; return; }
+      if (x === 'go') return run();
+      if (x === 'stop') { stop = true; return paint(); }
+      if (x === 'more') { stage = 'pick'; error = ''; return paint(); }
+      if (x === 'clear') { drafts = []; save(); dlg.close(); return toast('Cleared.'); }
+      if (x === 'apply') {
+        const items = byId(), all = d => (d.ids || [d.id]).map(id => items.get(id)).filter(Boolean), shown = drafts.filter(d => all(d).length), picked = new Map();
+        dlg.querySelectorAll('.oi-fact input:checked').forEach(c => { const d = shown[+c.dataset.d]; if (d) picked.set(d, [...(picked.get(d) || []), d.facts[+c.dataset.f]]); });
+        if (!picked.size) return toast('Tick at least one fact.');
+        b.disabled = true;
+        let facts = 0;
+        const ok = await guard(async () => {
+          for (const [d, fs] of picked) { let n = 0; for (const it of all(d)) { const p = GI.patchOf(it, fs, today(), fdate(today())); if (p.filled) { await commit({ ...it, ...p.patch }, 'EDIT', 0); n = p.filled; } } facts += n; }      // every item of the same product is filled; the facts are counted once
+        });
+        if (!ok) { b.disabled = false; return; }
+        drafts = drafts.map(d => (picked.has(d) ? { ...d, facts: d.facts.filter(f => !picked.get(d).includes(f)) } : d)).filter(d => !picked.has(shown.find(s => s.id === d.id)) || d.facts.length);
+        save(); dlg.close(); refresh(); toast(`Filled ${plural(facts, 'fact')} on ${plural(picked.size, 'piece')}.`);
+      }
+    };
+  });
+}
+
 // ---------- import a list ----------
 /** What a list did not say for sure, for an item that came from one: 'qty', 'place', and 'litres' for something that holds water. */
 const askOf = it => (Array.isArray(it.ask) ? it.ask.filter(a => a === 'qty' || a === 'place' || a === 'litres') : []);
@@ -6192,7 +6342,7 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('[data-act]');
   if (!b || dlg.contains(b) || askDlg.contains(b)) return;
   const act = b.dataset.act, id = b.dataset.id;
-  switch (act) {
+  try { switch (act) {
     case 'add': openItem(null); break;
     case 'edit': openItem(id); break;
     case 'use': openUse(id); break;
@@ -6370,7 +6520,8 @@ document.addEventListener('click', async e => {
     case 'update': b.disabled = true; await checkUpdate(true); b.disabled = false; break;
     case 'force-update': b.disabled = true; b.textContent = 'Getting it…'; await forceRefresh(); break;
     case 'apply-update': applyUpdate(); break;
-  }
+    case 'reload': location.reload(); break;
+  } } catch (x) { oops(x); }
 });
 
 main.addEventListener('input', e => {
@@ -6593,4 +6744,4 @@ async function start() {
   registerSW().then(() => setTimeout(() => checkUpdate(false), 4000));
   scheduleSync(800);
 }
-start();
+start().catch(e => { main.innerHTML = '<div class="wrap">' + crashCard(e, 'start') + '</div>'; });

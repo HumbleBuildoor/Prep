@@ -1306,3 +1306,28 @@ div.askmsg { display: grid; gap: 8px; margin-bottom: 14px; }
 .gate-k { font-size: 10.5px; letter-spacing: .16em; color: var(--accent); } .gate-job { font-size: 22px; font-weight: 600; line-height: 1.15; }
 .gate-chips { display: flex; flex-wrap: wrap; gap: 6px; } .gate-chips span { padding: 4px 9px; border: 1px solid var(--line); border-radius: 999px; font-size: 12.5px; } .gate-chips .mono { text-transform: none; letter-spacing: .02em; }
 .gate-row { display: grid; grid-template-columns: 52px 1fr; gap: 8px; font-size: 14.5px; line-height: 1.35; } .gate-row i { font-style: normal; color: var(--muted); }
+
+/* 1.73.1: an error is said */
+.crash { display: grid; gap: 10px; border-color: var(--warn); } .crash h2 { margin: 0; }
+.crash-why { margin: 0; font-family: var(--mono, ui-monospace, Menlo, monospace); font-size: 11.5px; color: var(--muted); overflow-wrap: anywhere; }
+
+/* 1.74: Gear intel */
+.oi .oi-list { display: grid; gap: 8px; max-height: 44vh; overflow: auto; }
+.oi-pick { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; }
+.oi-pt { display: grid; gap: 2px; min-width: 0; } .oi-pt b { font-weight: 600; overflow-wrap: anywhere; } .oi-pt small { color: var(--muted); font-size: 12.5px; }
+.oi-st { font-style: normal; font-size: 11.5px; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+.oi-st.s-none { border-color: var(--bad); color: var(--bad); } .oi-st.s-estimate { border-color: var(--warn); color: var(--warn); }
+.oi-gate { margin: 4px 0 0; }
+.oi-run { display: grid; gap: 10px; padding: 8px 0 4px; } .oi-run .mono { font-size: 10.5px; letter-spacing: .16em; color: var(--accent); } .oi-run b { font-size: 20px; font-weight: 600; overflow-wrap: anywhere; }
+.oi-run .ow-use-bar i { background: var(--accent); }
+.oi-piece { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; } .oi-piece.m-exact { border-color: var(--ok); } .oi-piece.m-family { border-color: var(--warn); }
+.oi-ph { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; } .oi-ph b { font-weight: 600; font-size: 16px; overflow-wrap: anywhere; }
+.oi-match { font-style: normal; font-size: 11.5px; white-space: nowrap; color: var(--muted); } .m-exact .oi-match { color: var(--ok); } .m-family .oi-match { color: var(--warn); }
+.oi-prod { color: var(--muted); font-size: 12.5px; } .oi-note { margin: 0; font-size: 14px; color: var(--warn); }
+.oi-fact { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; padding-top: 8px; border-top: 1px solid var(--line); }
+.oi-fv { display: grid; gap: 3px; min-width: 0; } .oi-fv b { font-weight: 600; } .oi-fv small { color: var(--muted); font-size: 12.5px; }
+.oi-fv q { color: var(--muted); font-size: 13px; font-style: italic; overflow-wrap: anywhere; }
+.oi-src { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; font-size: 12.5px; } .oi-src a { color: var(--accent); overflow-wrap: anywhere; }
+.oi-proof { font-style: normal; color: var(--muted); } .oi-proof.p-page { color: var(--ok); }
+.oi-drop { font-size: 12.5px; }
+.oi-x { font-style: normal; font-weight: 500; color: var(--muted); font-size: 13px; }

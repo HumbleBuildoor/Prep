@@ -30,12 +30,16 @@ export const tokensOf = text => Math.ceil(String(text || '').length / 3);
  * from the length of what is sent and a typical answer. Photos cannot be sized ahead, so a first call with photos says it is unsure.
  * Returns { in, out, tokens, usd, basis: 'history' | 'rough', unsure }.
  */
-export function estimate({ model, chars = 0, images = 0, history = [], typicalOut = 3000, prices = PRICES }) {
+export function estimate({ model, chars = 0, images = 0, searches = 0, history = [], typicalOut = 3000, prices = PRICES }) {
   const past = (history || []).filter(h => h && n(h.in) + n(h.out) > 0).slice(0, 3);
   const avg = k => Math.round(past.reduce((s, h) => s + n(h[k]), 0) / past.length);
-  const e = past.length ? { in: avg('in'), out: avg('out'), basis: 'history', unsure: false } : { in: tokensOf('x'.repeat(Math.max(0, chars))), out: typicalOut, basis: 'rough', unsure: images > 0 };
+  // Photos and search results cannot be sized before the first run: until then the figure is a guess, and is said to be one.
+  const e = past.length ? { in: avg('in'), out: avg('out'), searches: avg('searches'), basis: 'history', unsure: false }
+    : { in: tokensOf('x'.repeat(Math.max(0, chars))), out: typicalOut, searches: Math.max(0, n(searches)), basis: 'rough', unsure: images > 0 || searches > 0 };
   return { ...e, tokens: e.in + e.out, usd: cost(model, e, prices) };
 }
+/** One estimate, so many times over: a run of the same job on several things. */
+export const times = (e, k) => ({ ...e, in: e.in * k, out: e.out * k, searches: n(e.searches) * k, tokens: e.tokens * k, usd: e.usd === null || e.usd === undefined ? null : e.usd * k });
 
 /** The month a day belongs to, and an empty ledger for it. */
 export const monthOf = iso => String(iso || '').slice(0, 7);
