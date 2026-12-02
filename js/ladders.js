@@ -16,6 +16,11 @@ export const LADDERS = [
     rg(3, 'stated', 'Watts, cells and delivered share known', 'Steady watts, the kind of cell and its cycle life stated; what it really gives measured by a tester or by your own run-down'),
     rg(4, 'lfp', 'Rated, plus built to last and to refill', 'LFP cells; steady output above your biggest kept-on device, with its start-up surge; a panel or a car lead you own and have tried'),
     rg(5, 'sun', 'Pro, and it lives off the sun', 'A day of sun puts back a day of your use; a stated switch-over time if it backs up equipment')]),
+  // A stove's ladder ends at Rated: past a certified stove that cuts off an overheated can, nothing about the stove itself is a real gain.
+  ld('stove', 'Stove', ['Health Canada, barbecue and portable butane stove safety', 'https://www.canada.ca/en/health-canada/services/home-garden-safety/barbecue-safety.html'], [
+    rg(1, 'open', 'A charcoal grill or a wood stove', 'For the open air only, never indoors'),
+    rg(2, 'gas', 'A gas stove you have used', 'It lights, and you have cooked on it'),
+    rg(3, 'safe', 'Certified, with a cut-off', 'A certification mark; a cut-off for an overheated can; its burn rate stated')]),
   ld('lantern', 'Lantern', ['Streamlight, ANSI/PLATO FL1 ratings', 'https://www.streamlight.com/resources/learning/ansi-information'], [
     rg(1, 'torch', 'A torch stood on end', 'Pointed at the ceiling, it lights a room badly'),
     rg(2, 'any', 'Any lantern that lights a room', 'Charged, or with its cells'),

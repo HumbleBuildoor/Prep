@@ -81,7 +81,7 @@ export const LADDERS = [
     rg(2, 'any', 'Any watch that runs without the phone', 'Keeps time for months on its own cell'),
     rg(3, 'tough', 'Diver-grade or shock-resistant watch', 'Marked 100 m (10 bar) or more; readable in the dark'),
     rg(4, 'sensor', 'Sensor or GPS watch', 'Compass, barometer and altimeter, or GPS with track-back; long battery or solar'),
-    rg(5, 'sat', 'Satellite watch', 'Sends an SOS with no phone and no mobile signal', { flag: 'sat' })]),
+    rg(5, 'sat', 'Satellite watch', 'Sends an SOS with no phone and no mobile signal, with its plan paid up', { flag: 'sat' })]),
   ld('shoes', 'Shoes', 'worn', 'feet', false, S_ARMY, [
     rg(1, 'open', 'Sandals, heels or slippers', 'Cannot walk far over debris'),
     rg(2, 'closed', 'Closed shoes and socks', 'You could walk your get-home distance in them'),
@@ -125,8 +125,7 @@ export const LADDERS = [
     rg(1, 'none', 'Nothing carried', 'No flame', { none: true }),
     rg(2, 'gas', 'Disposable gas lighter', 'Lights first time'),
     rg(3, 'wet', 'Fire that works wet', 'Stormproof matches in a sealed case, or a lighter in a waterproof case, plus tinder'),
-    rg(4, 'second', 'Rated, plus a second way', 'Ferro rod and tinder tabs'),
-    rg(5, 'metal', 'Refillable metal lighter built to last decades', 'Fuel, flint and wick can all be replaced')]),
+    rg(4, 'second', 'Rated, plus a second way', 'Ferro rod and tinder tabs')]),
   ld('pen', 'Pen and paper', 'pockets', '', false, null, [
     rg(1, 'phone', 'Phone notes', 'Gone when the phone is', { none: true }),
     rg(2, 'pen', 'Any pen, and a card with your key phone numbers', 'Numbers readable without a phone'),
@@ -148,13 +147,14 @@ export const LADDERS = [
     rg(1, 'belt', 'Belt or cloth', 'Often fails to stop the flow', { none: true }),
     rg(2, 'aid', 'Pocket first-aid kit', 'Plasters, wipes, gauze, tape'),
     rg(3, 'tq', 'Tourniquet from the CoTCCC list, bought from the maker or an authorised seller', 'CAT Gen 7, SOFTT-W, SAM XT, TMT, RMT-T, TX2 or TX3', { needs: 'class' }),
-    rg(4, 'kit', 'Rated, plus a full bleeding kit and a current first-aid certificate', 'Pressure bandage, packing gauze, gloves, shears', { needs: 'class' })], { needs: 'class' , tag: 'Aid kit' }),
+    rg(4, 'kit', 'Rated, plus a full bleeding kit and a current first-aid certificate', 'Pressure bandage, packing gauze, gloves, shears', { needs: 'class' }),
+    rg(5, 'hemo', 'Pro, plus gauze that helps blood clot', 'Hemostatic gauze on the CoTCCC list, in date: for a wound where a tourniquet cannot go', { needs: 'class' })], { needs: 'class' , tag: 'Aid kit' }),
   ld('radio', 'Radio', 'bag', '', false, S_FDMA, [
     rg(1, 'phone', 'Phone only', 'Silent when the network is down', { none: true }),
-    rg(2, 'fm', 'Pocket AM/FM radio with spare cells', 'Receives news with no network'),
+    rg(2, 'fm', 'Pocket FM radio with spare cells, or one with a hand crank', 'Receives news with no network; AM too, where your country still broadcasts on it'),
     rg(3, 'pair', 'Pair of licence-free two-way radios', 'On your country’s licence-free band, with its approval label', { flag: 'region' }),
     rg(4, 'ham', 'Amateur radio handheld', 'Needs the exam and the licence', { needs: 'licence' }),
-    rg(5, 'sat', 'Two-way satellite messenger', 'Sends and receives with no network', { flag: 'sat' })]),
+    rg(5, 'sat', 'Reaches rescue with no network', 'A two-way satellite messenger with its plan paid up; or a 406 MHz locator beacon registered in your country', { flag: 'sat' })]),
 ];
 // ---------- flags: what a slot says about the law, a flight, a class, a licence, the country and satellite cover ----------
 // A flag is a note, never a gate of its own: a class and a licence gate a rung through `needs`, and the note says why. text holds
@@ -166,11 +166,14 @@ export const FLAGS = {
     by: { MY: { text: 'Malaysia: carrying anything that is likely to cause hurt as a weapon, in a public place and with no lawful purpose, is an offence with 5 to 10 years in prison. The carrier must prove the purpose.', src: ['Act 357, section 6', ACT357] } } },
   flight: { name: 'Flying', text: 'Carry-on only, at most two for each passenger, not recharged on board. Up to 100 Wh needs no approval.',
     src: ['ICAO, power bank restrictions (2026)', 'https://www.icao.int/news/new-power-bank-restrictions-will-safeguard-international-aviation'] },
-  class: { name: 'Class', text: 'A tourniquet counts once a bleeding-control class is in date.' },
+  class: { name: 'Class', text: 'A tourniquet counts once a bleeding-control class is in date. Take it on the model you carry: the skill does not carry over from one model to another.',
+    src: ['McCarty and others, lay people and four tourniquets after a class (2019)', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC6659166'] },
   licence: { name: 'Licence', text: 'Use an amateur radio only with a licence. It counts once a radio licence is logged.' },
   region: { name: 'Country', text: 'Which radios need no licence differs by country. Look for your country’s approval label.',
     by: { MY: { text: 'Malaysia: PMR446 radios, on 446 MHz at up to 0.5 W, need no licence when they carry a SIRIM or MCMC label.', src: ['MCMC Class Assignment No. 2 of 2025, as a Malaysian operator sums it up', 'https://hamradio.my/2026/05/malaysias-license-free-walkie-talkie-frequencies-the-2025-mcmc-update-you-need-to-know/'] } } },
-  sat: { name: 'Satellite', text: 'Works only where its service covers. Check the maker’s list for your country before you buy.' },
+  sat: { name: 'Satellite', text: 'Works only where its service covers. Check the maker’s list for your country before you buy. A messenger sends nothing without a paid plan. A 406 MHz locator beacon needs no plan: it is registered, free, and sends distress only.',
+    src: ['US NOAA, the Cospas-Sarsat partnership', 'https://www.sarsat.noaa.gov/cospas-sarsat-partnership/'],
+    by: { MY: { text: 'Malaysia: a locator beacon is registered with the maritime agency (MMEA), and one coded for Malaysia is found faster.', src: ['MMEA, as reported by The Sun', 'https://thesun.my/news/malaysia-news/plb-facilitates-rescue-work-in-the-event-of-emergency-mmea-jb8883685/'] } } },
 };
 /** The notes of a slot, in the order they are shown: [{ id, rungs }]. rungs: the rungs a note is about; none when it is about the whole slot. */
 export function flagsOf(id) {
@@ -201,7 +204,9 @@ export const CORE = LADDERS.filter(x => x.core).map(x => x.id);
 export const ladder = id => LADDERS.find(x => x.id === id) || null;
 // A rung that was taken out of a ladder, and the rung a piece graded on it holds now. The light's old top rung asked for a
 // titanium or copper body: that is a finer build, not a better light, so such a piece stands at Pro, which it had to pass.
-const WAS = { light: { premium: 'headlamp' } };
+// The fire ladder's old top rung was a refillable wick lighter: its fuel dries out in weeks, used or not, so it is a lighter like
+// any other, at Basic.
+const WAS = { light: { premium: 'headlamp' }, lighter: { metal: 'gas' } };
 /** A rung of a thing's ladder by its id, or null: a rung of another ladder is not one of this ladder's. */
 export const rungOf = (id, rid) => { const L = ladder(id), now = (WAS[id] || {})[rid] || rid; return (L && L.rungs.find(r => r.id === now)) || null; };
 

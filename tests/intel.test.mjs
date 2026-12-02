@@ -197,3 +197,13 @@ test('what a real run showed: a hyphen or a plus before the unit, a self-cleanin
   assert.equal(IN.sayFact(d.facts[4]), 'Type: purifier (stops viruses too)'); assert.equal(IN.sayFact(d.facts[3]), 'Batteries: none needed'); assert.equal(IN.sayFact(d.facts[1]), 'Treats 10,000 L');
   assert.deepEqual(IN.clean({ match: 'exact', facts: [{ key: 'backflush', value: 'yes', url: u, quote: 'This cartridge cannot be backflushed' }] }, pump, rep).dropped, [{ key: 'backflush', why: 'proof' }]);
 });
+
+test('a stove is asked for its mark and its cut-off beside its burn rate, and each is read from the quoted words', () => {
+  const stove = { id: 'v', area: 'fuel', type: 'stove', kind: 'cassette', brand: 'Flamo', model: 'S1' }, u = 'https://flamo.example/s1', rep = { results: [{ url: u, title: 'S1' }], cites: [] };
+  assert.deepEqual(IN.asksOf(stove), ['burn', 'cert', 'cutoff']);
+  const d = IN.clean({ match: 'exact', facts: [{ key: 'burn', value: 160, url: u, quote: 'Gas consumption 160 g/h' }, { key: 'cert', value: 'yes', url: u, quote: 'CSA certified for outdoor use' },
+    { key: 'cutoff', value: 'yes', url: u, quote: 'A pressure sensing safety shut-off ejects the canister if it overheats' }] }, stove, rep);
+  assert.deepEqual(d.facts.map(f => [f.key, f.value, f.grade]), [['burn', 160, true], ['cert', 'CSA', true], ['cutoff', true, true]]);
+  assert.deepEqual(IN.patchOf(stove, d.facts, '2026-12-03', '3 Dec 2026').patch.spec, { burn: 160, cert: 'CSA', cutoff: true });
+  assert.deepEqual(IN.clean({ match: 'exact', facts: [{ key: 'cert', value: 'yes', url: u, quote: 'tested for quality' }, { key: 'cutoff', value: 'yes', url: u, quote: 'It has no safety shut-off' }] }, stove, rep).dropped, [{ key: 'cert', why: 'proof' }, { key: 'cutoff', why: 'proof' }]);
+});

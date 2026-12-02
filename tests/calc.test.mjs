@@ -1212,7 +1212,7 @@ test('a power bank: one way to count it, whether its watt-hours are printed or w
 
 import * as PL from '../js/ladders.js';
 test('home ladders and what treats water: five rungs of tests, and what tablets and a purifier stand on', () => {
-  assert.deepEqual(PL.LADDERS.map(l => [l.id, l.max, l.rungs.map(r => r.tier).join('')]), [['station', 5, '12345'], ['lantern', 5, '12345'], ['treatment', 5, '12345']]);
+  assert.deepEqual(PL.LADDERS.map(l => [l.id, l.max, l.rungs.map(r => r.tier).join('')]), [['station', 5, '12345'], ['stove', 3, '123'], ['lantern', 5, '12345'], ['treatment', 5, '12345']]);
   assert.equal(PL.rungOf('station', 'lfp').tier, 4); assert.equal(PL.rungOf('station', 'nothing'), null); assert.equal(PL.ladder('nothing'), null);
   assert.equal(PL.LADDERS.every(l => l.src && l.src[1].startsWith('https://') && l.rungs.every(r => r.name && r.test)), true);
   assert.deepEqual(WT.CHEMS.map(k => k[0]), ['clo2', 'chlorine', 'iodine']); assert.deepEqual(WT.PROOFS.map(k => k[0]), ['listed', 'lab', 'maker']);

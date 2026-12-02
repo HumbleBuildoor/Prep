@@ -56,6 +56,10 @@ export const KEYS = {
   backflush: flag('Can be cleaned in the field', 'it can be backflushed, or cleans itself', /back[- ]?flush|back[- ]?wash|self[- ]clean|cleans itself|field[- ](?:clean|maintain|servic)/i, { neg: false, not: /(?:cannot|can['’]t|not|never) be (?:back|clean)|no way to clean/i }),      // "self-cleaning: no backflushing needed" is a yes
   eol: flag('Shows or stops when spent', 'it stops flowing, or shows clearly, when its cartridge is spent', /stops? (?:flowing|pumping|working)|(?:will not|won\'t|no longer) (?:flow|pump)|fail[- ]?safe|end[- ]of[- ]life|indicator/i, { neg: false }),
   barrier: flag('A barrier, not a medium', 'it filters through hollow fibre or a membrane', /hollow[- ]fib(?:er|re)|ultrafilt|membrane/i),
+  cert: { label: 'Certified', grade: true, say: 'the safety certification mark it carries, such as CSA, ETL, AGA, UL, JIA or CE to EN 521',
+    read: [[/\bCSA\b/, 'CSA'], [/\bETL\b|\bIntertek\b/i, 'ETL'], [/\bAGA\b/, 'AGA'], [/\bUL\b/, 'UL'], [/\bJIA\b/, 'JIA'], [/\bEN\s?521\b/i, 'EN 521'], [/\bCE\b/, 'CE']] },
+  cutoff: flag('Cuts off an overheated can', 'it has a safety device that cuts the gas or ejects the can when the can overheats',
+    /over[- ]?pressure|pressure[- ]sens\w+|safety (?:shut|cut)[- ]?off|auto(?:matic)?(?:ally)? (?:shuts?|cuts?)[- ]?off|ejects? the (?:can|cartridge|canister)/i),
   lumens: { label: 'Light', unit: 'lm', grade: true, lo: 1, hi: 1000000, say: 'the brightest setting in lumens', units: [unit('lm\\b|lumens?\\b')] },
   runtime: { label: 'Runs', unit: 'h', grade: true, lo: 0.1, hi: 100000, say: 'the longest run time in hours', units: HOURS },
   low_h: { label: 'Runs on low', unit: 'h', grade: true, lo: 0.1, hi: 100000, say: 'the run time on its lowest setting in hours, quoted with the name of that setting', units: HOURS, also: /\b(?:low|lowest|eco|moonlight|firefly|min(?:imum)?|dim)\b/i },
@@ -69,7 +73,7 @@ export const KEYS = {
   crank: flag('Hand crank', 'it has a hand crank', /\bcrank/i),
   solar: flag('Solar panel', 'it has a solar panel of its own', /\bsolar\b/i),
   usb_out: flag('Charges a phone', 'it has a USB output that charges a phone', /\busb\b[^.;]{0,30}\bout(?:put)?\b|charges? (?:a |your |other |small )?(?:phones?|devices?)|power ?bank/i),
-  burn: { label: 'Burns', unit: 'g/h', lo: 1, hi: 5000, say: 'the gas it burns at full flame, in grams an hour', units: [unit('g\\s*\\/\\s*h\\b')] },
+  burn: { label: 'Burns', unit: 'g/h', grade: true, lo: 1, hi: 5000, say: 'the gas it burns at full flame, in grams an hour', units: [unit('g\\s*\\/\\s*h\\b')] },
 };
 /** A maker's claim that makes something a purifier: viruses named, or the purifier test standards. A filter standard alone is not one. */
 const PURIFIER_PROOF = /virus|\bP231\b|\bP248\b|microbiological\s+(?:water\s+)?purifier/i;
@@ -90,7 +94,7 @@ export function asksOf(it) {
   // Tablets and drops: what one pack treats depends on the pack the household has, so their litres are not asked for as a figure.
   if (it.area === 'water' && it.type === 'treatment') return it.kind === 'tablets' ? ['kind', 'tab'] : it.kind === 'uv' ? ['kind', 'litres']
     : ['kind', 'litres', ...(it.kind ? [] : ['tab']), 'pore', 'std', 'backflush', 'eol', 'barrier'];
-  if (it.area === 'fuel' && it.type === 'stove') return ['burn'];
+  if (it.area === 'fuel' && it.type === 'stove') return ['burn', 'cert', 'cutoff'];
   return [];
 }
 /**

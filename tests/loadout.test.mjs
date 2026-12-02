@@ -196,7 +196,12 @@ test('a set can be shown before it is owned, and every slot names its next rung'
 test('a slot carries its notes: the law, a flight, a class, a licence, the country, satellite cover', () => {
   const ids = id => L.flagsOf(id).map(f => f.id);
   assert.deepEqual(ids('tool'), ['blade']); assert.deepEqual(ids('power'), ['flight']); assert.deepEqual(ids('watch'), ['sat']);
-  assert.deepEqual(L.flagsOf('tq'), [{ id: 'class', rungs: ['tq', 'kit'] }]);
+  assert.deepEqual(L.flagsOf('tq'), [{ id: 'class', rungs: ['tq', 'kit', 'hemo'] }]);
+  // round two of the audit: first aid gains a top rung, the fire ladder loses the wick lighter, and satellite rungs name the plan
+  assert.equal(L.ladder('tq').max, 5); assert.equal(L.rungOf('tq', 'hemo').needs, 'class'); assert.match(L.FLAGS.class.text, /model you carry/);
+  assert.equal(L.ladder('lighter').max, 4); assert.equal(L.rungOf('lighter', 'metal').id, 'gas'); assert.equal(L.slot('lighter', [{ rung: 'metal' }], false).tier, 2);
+  assert.match(L.rungOf('radio', 'sat').test, /plan paid up; or a 406 MHz locator beacon registered/); assert.match(L.rungOf('watch', 'sat').test, /plan paid up/); assert.match(L.rungOf('radio', 'fm').name, /hand crank/);
+  assert.match(L.FLAGS.sat.text, /needs no plan/); assert.match(L.flagNote('sat', 'my').text, /^Malaysia: a locator beacon is registered/); assert.equal(L.flagNote('sat', 'SG'), null);
   assert.deepEqual(L.flagsOf('radio'), [{ id: 'region', rungs: ['pair'] }, { id: 'licence', rungs: ['ham'] }, { id: 'sat', rungs: ['sat'] }]);
   assert.deepEqual(ids('light'), []); assert.deepEqual(L.flagsOf('nothing'), []);
   // every flag and every need a ladder or a rung names has its note, and every note is used

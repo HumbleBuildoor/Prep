@@ -87,3 +87,14 @@ test('the pick mark: Pro or Grail by facts, two independent voices, checked with
   assert.equal(PK.pickOf(it, g, '2026-12-02', [{ ...entry, sources: [['Tester One', 'https://one.example/a'], ['Tester One', 'https://one.example/b']] }]), null);   // one voice twice
   assert.equal(PK.pickOf(it, g, '2027-07-01', [entry]), null); assert.equal(PK.pickOf({ ...it, model: '' }, g, '2026-12-02', [entry]), null);          // out of date; not named exactly
 });
+
+test('a stove: only a gas stove has a ladder, and it ends at certified with a cut-off', () => {
+  const stove = o => ({ id: 'v', area: 'fuel', type: 'stove', kind: 'cassette', qty: 1, ...o });
+  assert.deepEqual(G.ladderFor(stove()), { where: 'home', id: 'stove' }); assert.equal(G.ladderFor(stove({ kind: 'charcoal' })), null); assert.equal(G.gradeOf(stove({ kind: 'wood' })), null);
+  const plain = G.gradeOf(stove());
+  assert.deepEqual(at(plain), [2, 'gas', 'safe']); assert.deepEqual(plain.next.miss, ['a certification mark', 'a cut-off for an overheated can', 'its burn rate']); assert.match(plain.you, /cook on it once/);
+  assert.match(G.gradeOf(stove({ tested: true })).you, /pans are within the size/);
+  const safe = G.gradeOf(stove({ spec: { cert: 'CSA', cutoff: true, burn: 160 } }));
+  assert.deepEqual(at(safe), [3, 'safe', null]); assert.match(safe.you, /carbon monoxide alarm/);
+  assert.deepEqual(at(G.gradeOf(stove({ spec: { cert: 'CSA', burn: 160 } }))), [2, 'gas', 'safe']);
+});

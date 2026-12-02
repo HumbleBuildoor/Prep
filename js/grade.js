@@ -12,13 +12,14 @@ import * as HL from './ladders.js';
 import { num, whStored, whGives } from './calc.js';
 
 export const TIERS = LO.TIERS;
-const LANTERNS = ['lantern', 'solarlight'];
+const LANTERNS = ['lantern', 'solarlight'], GAS = ['cassette', 'canister'];
 /** The ladder a piece is graded on: { where: 'lo' | 'home', id }, or null for a piece no ladder tests facts about. */
 export function ladderFor(it) {
   if (!it) return null;
   if (it.area === 'power') return it.type === 'light' ? (LANTERNS.includes(it.kind) ? { where: 'home', id: 'lantern' } : { where: 'lo', id: 'light' })
     : it.type === 'station' ? { where: 'home', id: 'station' } : it.type === 'powerbank' ? { where: 'lo', id: 'power' } : null;
   if (it.area === 'water' && it.type === 'treatment') return { where: 'home', id: 'treatment' };
+  if (it.area === 'fuel' && it.type === 'stove') return GAS.includes(it.kind) ? { where: 'home', id: 'stove' } : null;      // wood, charcoal and spirit stoves stand below the line, and no fact lifts them
   return null;
 }
 const ladderOf = at => (at.where === 'lo' ? LO.ladder(at.id) : HL.ladder(at.id));
@@ -54,6 +55,11 @@ const RULES = {
       has(s.surge_w, 'its surge watts'), any([s.solar_w, s.car_in], 'a panel or a car socket to refill it')], you: 'that you own the panel or car lead, and have tried it' }),
     // A day of sun against a day of use needs the sun at the household's own place, which the app does not read yet: not known, never guessed.
     sun: () => ({ checks: [[null, 'a day of sun that puts back a day of your use (the app cannot work this out yet)']], you: '' }),
+  },
+  'home:stove': {
+    gas: it => ({ checks: [], you: it.tested === true ? 'that your pans are within the size its maker allows' : 'that it lights: cook on it once' }),
+    safe: (it, s) => ({ checks: [has(s.cert, 'a certification mark'), has(s.cutoff, 'a cut-off for an overheated can'), has(s.burn, 'its burn rate')],
+      you: 'that your pans are within the size its maker allows, and that a battery carbon monoxide alarm is kept where you would cook' }),
   },
   'home:lantern': {
     any: () => ({ checks: [], you: 'that it is charged, or has its cells' }),
