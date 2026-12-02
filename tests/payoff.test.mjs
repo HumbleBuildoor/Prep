@@ -63,3 +63,12 @@ test('bookkeeping alone is said as it is: logged, and no day or rank moved', () 
   assert.equal(PO.quiet(PO.diff(base, after({ pieces: 7, pct: 50 }))), false);
   assert.equal(PO.quiet([]), false);
 });
+
+test('the four parts of water, and the grade of the whole, are said when they rise', () => {
+  const w = (grade, name, safe, tn) => ({ grade, name, parts: { safe: { tier: safe, tierName: tn, name: 'Make safe' }, fetch: { tier: 1, tierName: 'Improvised', name: 'Fetch' } } });
+  const ch = PO.diff({ ...base, water: w(1, 'Improvised', 1, 'Improvised') }, after({ water: w(1, 'Improvised', 3, 'Rated') }));
+  assert.deepEqual(ch.map(c => [c.head, c.fig]), [['Make safe is now Rated', 'Improvised → Rated']]);
+  const up = PO.diff({ ...base, water: w(0, '', 0, '') }, after({ water: w(1, 'Improvised', 1, 'Improvised') }));
+  assert.deepEqual(up.map(c => [c.id, c.head, c.fig, c.key]), [['wgrade', 'Water grade: Improvised', 'None → Improvised', 'water'], ['wpart:safe', 'Make safe is now Improvised', 'None → Improvised', '']]);
+  assert.deepEqual(PO.diff({ ...base, water: w(2, 'Basic', 3, 'Rated') }, after({ water: w(1, 'Improvised', 2, 'Basic') })), []);
+});

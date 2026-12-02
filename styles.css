@@ -1190,3 +1190,13 @@ body.tac .lvl-scan { align-items: flex-start; margin-top: 0; }
 .lo-also { display: grid; gap: 6px; margin-top: 6px; } .lo-also ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .lo-also li { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); padding: 4px 6px 4px 12px; }
 .also-main { flex: 1; min-height: 40px; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+
+/* 1.66: the four ladders of water */
+.wp-tile { border-left-color: var(--c, var(--line)); } .wp-tile.on { border-left-color: var(--c, var(--ok)); } .wp-tile.t0 { border-left-color: var(--line); }
+.wp-tile.on .wp-t-h svg { color: var(--c, var(--ok)); } .wp-tile.t0 .wp-t-h svg { color: var(--muted); }
+.wp-t-tier { display: flex; align-items: center; gap: 8px; } .wp-t-tier em { font-style: normal; color: var(--c, var(--muted)); font-size: 9.5px; } .wp-tile.t0 .wp-t-tier em { color: var(--muted); }
+.wp-pips { display: flex; gap: 3px; } .wp-pips i { width: 12px; height: 4px; border-radius: 2px; background: var(--line); } .wp-pips i.on { background: var(--c, var(--ok)); }
+.wp-t-h svg { flex: none; }
+.wp-grade { display: flex; align-items: baseline; gap: 10px; padding: 2px 2px 0; } .wp-grade b { font: 700 22px var(--display); letter-spacing: .03em; text-transform: uppercase; color: var(--c, var(--muted)); } .wp-grade.t0 b { color: var(--muted); }
+.wp-grade small { font-size: 13px; color: var(--muted); margin-left: auto; text-align: right; }
+.wps-next { margin: 0; display: flex; align-items: baseline; gap: 10px; } .wps-next b { font-weight: 600; }

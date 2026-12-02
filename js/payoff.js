@@ -13,6 +13,7 @@
 //   slots   { have, of }, set { n, name }        the loadout: slots filled, and the set held
 //   worn    pieces carried that have no slot      safeL   litres that can be made safe
 //   caps    { have, of }                         jobs the gear covers          pieces  pieces of gear
+//   water   { grade, name, parts: { <id>: { tier, tierName, name } } }      the four parts of the home's water and the grade of the whole
 //   items   everything logged                    confirm  imported items still to confirm      drafts  items needing details
 
 const num = v => (typeof v === 'number' && Number.isFinite(v) ? v : null);
@@ -41,6 +42,12 @@ export function diff(a, b) {
     const more = x === null ? 0 : y - x;
     add(k, 70 - i * 2, x === null ? `${label} is on the board` : y >= 365 ? `${label} now lasts past a year` : `${d1(more)} more ${plural(Number(d1(more)), 'day', 'days')} of ${what}`, `${x === null ? '–' : d1(x)} → ${d1(y)} d`, k);
   });
+  // The four parts of the home's water, and the grade of the whole.
+  if (((b.water || {}).grade || 0) > ((a.water || {}).grade || 0)) add('wgrade', 75, `Water grade: ${b.water.name}`, `${(a.water || {}).name || 'None'} → ${b.water.name}`, 'water');
+  for (const id of Object.keys((b.water || {}).parts || {})) {
+    const p = b.water.parts[id], was = (((a.water || {}).parts || {})[id] || {});
+    if (p.tier > (was.tier || 0)) add('wpart:' + id, 62, `${p.name} is now ${p.tierName}`, `${was.tierName || 'None'} → ${p.tierName}`);
+  }
   let treatUp = false;
   for (const id of Object.keys(b.ways || {})) {
     const y = (b.ways[id] || {}).n || 0, x = ((a.ways || {})[id] || {}).n || 0;

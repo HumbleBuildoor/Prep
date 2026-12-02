@@ -26,8 +26,9 @@ import * as FIG from './figure.js';
 import { GLYPH } from './glyphs.js';
 import * as IN from './intake.js';
 import * as PO from './payoff.js';
+import * as WL from './waterladder.js';
 
-const APP_VERSION = '1.65.0';
+const APP_VERSION = '1.66.0';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -1209,6 +1210,60 @@ function supplyBoard(area) {
 const MARK_NAME = { 3: 'Three days', 7: 'A week', 14: 'Two weeks', 30: 'A month', 90: 'Three months', 365: 'A year' };
 const WP_ICON = { stored: (GEAR.CATALOG.water.find(t => t.key === 'bottle') || {}).icon, fill: (GEAR.CATALOG.water.find(t => t.key === 'bucket') || {}).icon,
   safe: GEAR.CATALOG.water[0].icon, fetch: (GEAR.CATALOG.water.find(t => t.key === 'jerry') || {}).icon };
+/** What the four ladders of water are read from (waterladder.js): the app's own figures, and nothing the household has not logged or said. */
+function waterCtx() {
+  const s = S.settings, a = (s.situation || {}).answers || {}, all = levelChecks(), ok = n => (all[n] || []).some(c => c.id === 'water' && c.ok);
+  const items = live(), home = items.filter(i => i.area === 'water' && C.atHome(i, s)), hold = HOLD.read(s), sums = HOLD.fillSums(hold.fill || []);
+  const tj = (waysNow().jobs || []).find(j => j.id === 'treat') || { n: 0, ways: [] };
+  return { drinkL: C.totals(home).water, d3: ok(20), d7: ok(50), d14: ok(60), second: Object.values(all).flat().some(c => String(c.id).startsWith('stock@') && c.ok),
+    fillSaid: hold.fill !== null, fillL: sums.drink + sums.wash, fillDrink: sums.drink, D: waterDay().D, boil: tj.ways.some(w => w.have && (w.id === 'stove' || String(w.id).startsWith('hob'))), has: WT.safeOf(home).has, ways: tj.n,
+    sources: [].concat(a.source || []).some(x => ['pool', 'river', 'rain'].includes(x)), adults: adultsN(),
+    carryL: items.filter(i => GEAR.holdsWater(i) && i.kind !== 'bottle').reduce((x, i) => x + (C.num(i.qty) || 0) * (C.num(i.holdsL) || 0), 0) };
+}
+const waterLadder = () => WL.read(waterCtx(), S.settings.waterSaid || {});
+/**
+ * A part's own sheet, in the pattern of a loadout's slot: its ladder, where the home stands on it, and what would hold the next rung.
+ * What the app can check it has checked. What only the household knows is said by a tap on the rung, and unsaid by another.
+ */
+function openWaterPart(id) {
+  if (!WL.part(id)) return;
+  openDlg(() => {
+    let busy = false;
+    const TOOL = { stored: ['wp-items', 'Open the list of water'], fill: ['hold', 'What you could fill'], safe: ['ways', 'Ways to make water safe'], fetch: ['wp-ask', 'Water near your home'] };
+    const paint = () => {
+      const P = WL.readPart(id, waterCtx(), S.settings.waterSaid || {}), top = dlg.scrollTop;
+      const row = r => { const next = !!P.next && P.next.id === r.id, tap = r.ask || r.either;
+        const inner = `<i></i><span class="rg-t"><span class="mono">${esc(WL.TIERS[r.tier])}${r.ok ? ' · yours' : ''}${next ? '<em>Next</em>' : ''}${next && !r.ok && r.auto === false && !r.either ? `<em class="rg-lock">First: ${esc(r.miss)}</em>` : ''}${tap && !r.ok && r.can ? '<em class="rg-flag">Tap if you have it</em>' : ''}</span><b>${esc(r.name)}</b><small>${esc(r.test)}.</small></span>`;
+        return tap ? `<button class="rg t${r.tier}${r.ok ? ' mine' : ''}${next ? ' next' : ''}" type="button" data-rung="${r.id}" aria-pressed="${r.said}" aria-label="${esc(WL.TIERS[r.tier])}: ${esc(r.name)}. ${esc(r.test)}.${r.ok ? ' Yours.' : r.can ? ' Tap if you have it.' : ` First: ${esc(r.miss)}.`}">${inner}</button>`
+          : `<div class="rg t${r.tier}${r.ok ? ' mine' : ' ref'}${next ? ' next' : ''}">${inner}</div>`; };
+      dlg.innerHTML = `<div class="dlg slt wps t${P.tier}"><div class="dlg-head"><span class="thg-h"><span class="th-ico">${svg(WP_ICON[id])}</span><h2>${esc(P.name)}</h2></span><button class="btn small" type="button" data-x="close">Close</button></div>
+        <p class="note slt-for">${esc(P.what)} · <b class="slt-tier">${P.tier ? esc(WL.TIERS[P.tier]) : 'No tier yet'}</b></p>
+        ${loTrack(P, P.tier, P.next)}
+        ${P.next ? `<p class="wps-next"><span class="mono">Next</span><b>${esc(P.next.miss.replace(/^./, c => c.toUpperCase()))}</b></p>` : '<p class="wps-next"><span class="mono">Top of its ladder</span></p>'}
+        ${P.rungs.some(r => r.can || r.said) ? '<span class="mono slt-ask">Tap a rung to say you have it</span>' : ''}
+        <div class="slt-rungs" role="group" aria-label="The ladder of ${esc(P.name.toLowerCase())}">${P.rungs.map(row).join('')}</div>
+        <p class="note slt-src">A tier is a test you can check, never a brand or a price. The tiers are the app’s own reading of its water research.</p>
+        <div class="dlg-foot"><button class="btn primary grow" type="button" data-x="tool">${TOOL[id][1]}</button></div></div>`;
+      dlg.scrollTop = top;
+    };
+    paint();
+    dlg.onclick = async e => {
+      const b = e.target.closest('[data-x], [data-rung]');
+      if (!b || busy) return;
+      if (b.dataset.x === 'close') return dlg.close();
+      if (b.dataset.x === 'tool') { dlg.close(); const [act] = TOOL[id];
+        if (act === 'wp-items') { Object.assign(S.f, { area: 'water', loc: '', q: '', st: '' }); location.hash = '#supplies'; } else if (act === 'hold') openHold(); else if (act === 'ways') openWays('treat'); else openSituation(SIT.SECTIONS.findIndex(x => x.id === 'water') + 1);
+        return; }
+      const r = WL.readPart(id, waterCtx(), S.settings.waterSaid || {}).rungs.find(x => x.id === b.dataset.rung);
+      if (!r) return;
+      if (!r.said && !r.can) { toast(`First: ${r.miss}.`); return; }
+      const said = { ...(S.settings.waterSaid || {}) };
+      if (r.said) delete said[r.id]; else said[r.id] = today();
+      S.settings.waterSaid = said; busy = true; const ok = await guard(saveSettings); busy = false;
+      if (ok) { refresh(); paint(); }
+    };
+  });
+}
 /** The first check of the ladder that still asks for drinking water at home: { n: its level, c: the check, key }. Null when none does. */
 function waterNext() {
   const all = levelChecks();
@@ -1267,19 +1322,24 @@ function viewWater() {
   const ways = (waysNow().jobs || []).find(j => j.id === 'treat') || { n: 0, ways: [], next: null }, safe = WT.safeOf(live().filter(i => i.area === 'water' && C.atHome(i, S.settings)));
   const whole = ways.ways.some(x => x.have), germ = [['Bacteria', whole || safe.has.filter || safe.has.tablets], ['Viruses', whole || safe.has.tablets], ['Parasites', whole || safe.has.filter]];
   const src = [].concat(a.source || []).filter(x => ['pool', 'river', 'rain'].includes(x)), SRC = { pool: 'A pool', river: 'River or lake', rain: 'Rain' };
-  const tile = (id, name, act, v, fig, small, next, on, extra = '') => `<button class="wp-tile${on ? ' on' : ''}" type="button" data-act="${act}"${v ? ` data-v="${v}"` : ''} aria-label="${name}: ${esc(fig)} ${esc(small)}. ${esc(String(next).replace(/<[^>]+>/g, ''))}. Open it.">
-      <span class="wp-t-h">${svg(WP_ICON[id])}<span class="mono">${name}</span></span><span class="wp-t-n"><b>${esc(fig)}</b><small>${esc(small)}</small></span>${extra}<span class="wp-t-x">${next}</span></button>`;
+  // Each part stands on its own ladder (waterladder.js). The tile takes the colour of its tier and says the one thing that would hold the next rung.
+  const WR = waterLadder(), part = id => WR.parts.find(p => p.id === id);
+  const tile = (id, name, fig, small, on, extra = '', over = '') => { const P = part(id), next = over || (P.next ? `Next: <b>${esc(P.next.miss)}</b>` : 'Top of its ladder');
+    return `<button class="wp-tile t${P.tier}${on ? ' on' : ''}" type="button" data-act="wp-part" data-v="${id}" aria-label="${name}: ${P.tier ? esc(WL.TIERS[P.tier]) : 'no tier yet'}. ${esc(fig)} ${esc(small)}. ${esc(String(next).replace(/<[^>]+>/g, ''))}. Open its ladder.">
+      <span class="wp-t-h">${svg(WP_ICON[id])}<span class="mono">${name}</span></span><span class="wp-t-n"><b>${esc(fig)}</b><small>${esc(small)}</small></span>${extra}
+      <span class="wp-t-tier"><span class="wp-pips" aria-hidden="true">${Array.from({ length: 5 }, (_, k) => `<i class="${k < P.tier ? 'on' : ''}"></i>`).join('')}</span><em class="mono">${P.tier ? esc(WL.TIERS[P.tier]) : 'No tier yet'}</em></span><span class="wp-t-x">${next}</span></button>`; };
   const tiles = `<div class="wp-tiles">
-      ${tile('stored', 'Stored', 'wp-items', '', `${L(drinkL)} L`, st.wash > 0 ? `to drink · ${L(st.wash)} L to wash` : 'to drink', nx ? `Next: <b>${esc(nx.c.add || nx.c.label)}</b>` : logged ? 'Nothing more asked for' : 'Next: <b>log your water</b>', drinkL > 0)}
-      ${tile('fill', 'Fill', 'hold', '', hold.fill === null ? 'Not said' : `${L(fillL)} L`, hold.fill === null ? '' : 'empty, ready', hold.fill === null ? 'Next: <b>say what you could fill</b>' : fillL > 0 && w.D > 0 ? `Warned: <b>+${fmtDays(fl.drink / w.D)} d</b> to drink` : 'Next: <b>containers to fill</b>', fillL > 0)}
-      ${tile('safe', 'Make safe', 'ways', 'treat', String(ways.n), ways.n === 1 ? 'way to do it' : 'ways to do it', ways.next && ways.next.tip ? `Next: <b>${esc(ways.next.tip)}</b>` : 'Nothing more asked for', ways.n > 0,
-        `<span class="wp-germ" aria-hidden="true">${germ.map(([g, ok]) => `<i class="${ok ? 'ok' : ''}">${g}</i>`).join('')}</span>`)}
-      ${tile('fetch', 'Fetch', 'wp-ask', 'water', src.length ? src.map(x => SRC[x]).join(', ') : a.source === undefined || (Array.isArray(a.source) && !a.source.length) ? 'Not said' : 'Nothing near', '', src.length ? (C.num(a.carryL) > 0 ? `<b>${L(C.num(a.carryL))} L</b> a day by hand` : 'Next: <b>say what you could carry</b>') : 'Next: <b>find water near you</b>', src.length > 0)}</div>`;
+      ${tile('stored', 'Stored', `${L(drinkL)} L`, st.wash > 0 ? `to drink · ${L(st.wash)} L to wash` : 'to drink', drinkL > 0, '', part('stored').next && part('stored').next.auto === false && nx && nx.c.add ? `Next: <b>${esc(nx.c.add)}</b>` : '')}
+      ${tile('fill', 'Fill', hold.fill === null ? 'Not said' : `${L(fillL)} L`, hold.fill === null ? '' : fillL > 0 && w.D > 0 && fl.drink > 0 ? `to fill · +${fmtDays(fl.drink / w.D)} d warned` : 'to fill', fillL > 0)}
+      ${tile('safe', 'Make safe', String(ways.n), ways.n === 1 ? 'way to do it' : 'ways to do it', ways.n > 0, `<span class="wp-germ" aria-hidden="true">${germ.map(([g, ok]) => `<i class="${ok ? 'ok' : ''}">${g}</i>`).join('')}</span>`)}
+      ${tile('fetch', 'Fetch', src.length ? src.map(x => SRC[x]).join(', ') : a.source === undefined || (Array.isArray(a.source) && !a.source.length) ? 'Not said' : 'Nothing near', src.length && C.num(a.carryL) > 0 ? `${L(C.num(a.carryL))} L a day by hand` : '', src.length > 0)}</div>`;
+  const weak = WR.parts.filter(p => p.tier === WR.grade).map(p => p.name);
+  const grade = `<div class="wp-grade t${WR.grade}" role="img" aria-label="Water grade: ${WR.grade ? esc(WL.TIERS[WR.grade]) : 'none yet'}. It is the lowest of the four parts${weak.length < 4 ? `: ${esc(weak.join(', '))}` : ''}."><span class="mono">Water grade</span><b>${WR.grade ? esc(WL.TIERS[WR.grade]) : 'None yet'}</b><small>${weak.length < 4 ? `held back by ${esc(weak.join(', ').toLowerCase())}` : 'the lowest of the four parts'}</small></div>`;
   const cases = `<section class="wp-cases" aria-label="When the tap stops"><span class="mono">When the tap stops · days to drink</span><div class="wp-case-row">${w.cases.map(c => `<div class="wp-case" role="img" aria-label="${c.name}: ${c.days === null ? 'nothing logged' : c.days >= READ_MAX ? 'covered for as long as it lasts' : `${dn(c.days)} days`}">${c.days !== null && c.days >= READ_MAX ? `<b class="ok">${svg('<path d="m5 12.5 4.500 4.500L19 7.500"/>')}</b>` : `<b>${dn(c.days)}</b>`}<span class="mono">${c.name}</span></div>`).join('')}</div></section>`;
   const lvName = nx ? (LVL.LEVELS.find(x => x.n === nx.n) || { name: '' }).name : '', ctaText = nx ? (nx.c.add ? nx.c.add.replace(/^\+ /, 'Add ') : 'Next step') : '';
   const cta = nx ? `<button class="wp-cta" type="button" data-act="wp-next"><b>${esc(ctaText)}</b><span>${ctaText.startsWith(lvName) ? '' : esc(lvName) + ' '}›</span></button>` : '';
   return `<div class="wpage"><div class="wp-head"><h1>Water</h1><div class="lo-seg" role="group" aria-label="Which view of water"><button type="button" aria-pressed="true">Reserve</button><button type="button" data-act="wp-items" aria-pressed="false">Items</button></div></div>
-    ${hero}${day}${tiles}${cases}${cta}</div>`;
+    ${hero}${day}${grade}${tiles}${cases}${cta}</div>`;
 }
 
 function viewSupplies() {
@@ -2064,7 +2124,8 @@ function paySnap() {
     ways: Object.fromEntries((waysNow().jobs || []).map(j => [j.id, { n: j.n, to: (WAYS.JOBS.find(J => J.id === j.id) || { to: '' }).to }])),
     things: Object.fromEntries(thingsNow().map(T => [T.id, { level: T.level, name: T.name }])), slots: { have: kit.coverage.filled, of: kit.coverage.of }, set: { n: kit.grade.set, name: LO.setName(kit.grade.set) || '' },
     worn: items.filter(isWorn).length, safeL: C.totals(items).treat, caps: { have: gb.groups.filter(g => g.cap !== 'other').length, of: GEAR.CAPS.length }, pieces: gb.all, items: items.length,
-    confirm: items.filter(it => askOf(it).length).length, drafts: items.filter(it => C.missing(it).length).length };
+    confirm: items.filter(it => askOf(it).length).length, drafts: items.filter(it => C.missing(it).length).length,
+    water: (w => ({ grade: w.grade, name: WL.TIERS[w.grade] || '', parts: Object.fromEntries(w.parts.map(p => [p.id, { tier: p.tier, tierName: WL.TIERS[p.tier] || '', name: p.name }])) }))(waterLadder()) };
 }
 function payTick() { if (!payOn()) return; clearTimeout(PAY.t); PAY.t = setTimeout(payRun, 450); }
 function payRun() {
@@ -5737,6 +5798,7 @@ document.addEventListener('click', async e => {
       if (b.dataset.v === 'water') { location.hash = '#water'; break; }
       Object.assign(S.f, { area: b.dataset.v, loc: '', q: '', st: '' }); if (S.view === 'supplies') { render(); main.scrollTop = 0; } else location.hash = '#supplies'; break;
     case 'wp-items': Object.assign(S.f, { area: 'water', loc: '', q: '', st: '' }); location.hash = '#supplies'; break;
+    case 'wp-part': openWaterPart(b.dataset.v); break;
     case 'wp-posture': S.wp.posture = WT.POSTURES.some(p => p[0] === b.dataset.v) ? b.dataset.v : 'basic'; render(); break;
     case 'wp-ask': openSituation(SIT.SECTIONS.findIndex(x => x.id === (b.dataset.v === 'toilet' ? 'toilet' : 'water')) + 1); break;
     case 'wp-next': { const n = waterNext(); if (n) goAct(n.c.act, n.key); break; }
