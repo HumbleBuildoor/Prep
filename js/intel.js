@@ -3,6 +3,8 @@
 // the model quotes, checks the unit, checks the page was one the search really returned, and offers it as a draft to tick.
 // Pure: nothing here touches the page, the store or the network.
 
+import { MAH_VOLTS, whOfMah, whStored } from './calc.js';
+
 export const MAX_PIECES = 5;      // one run
 export const MAX_SEARCH = 2;      // searches for one piece
 export const MAX_SPECS = 3;       // other facts for one piece
@@ -35,9 +37,8 @@ export const KEYS = {
 /** A maker's claim that makes something a purifier: viruses named, or the purifier test standards. A filter standard alone is not one. */
 const PURIFIER_PROOF = /virus|\bP231\b|\bP248\b|microbiological\s+(?:water\s+)?purifier/i;
 
-/** The app's own rule for a power bank that only states mAh, the same one its starting figures use. An estimate, and said to be one. */
-export const MAH_VOLTS = 3.7, MAH_USABLE = 0.85;
-export const whOfMah = mah => Math.round(mah * MAH_VOLTS * MAH_USABLE / 1000);
+/** The app's own rule for a power bank that only states mAh, the same one its starting figures use (calc.js). An estimate of the watt-hours stored, and said to be one. */
+export { MAH_VOLTS, whOfMah };
 
 const str = v => String(v ?? '').replace(/\s+/g, ' ').trim();
 const numOf = v => { const n = typeof v === 'number' ? v : Number(String(v ?? '').replace(/,/g, '').match(/-?\d+(?:\.\d+)?/)?.[0] ?? NaN); return Number.isFinite(n) ? n : null; };
@@ -213,7 +214,8 @@ export function withLabel(draft, it, out) {
 /** Whether a fact is ticked when it is first shown: an exact match or the piece's own label, and it changes something. A family match waits for a look. */
 export function ticked(draft, f, it) {
   if (draft.match !== 'exact' && f.from !== 'label') return false;
-  if (f.feeds === 'cap') { const v = f.key === 'mah' ? whOfMah(f.value) : f.value, cur = numOf(it.cap); return cur === null || !same(cur, v); }
+  // A maker's watt-hours also take the place of an estimate that happens to agree: the figure stays, its footing changes.
+  if (f.feeds === 'cap') { const v = f.key === 'mah' ? whOfMah(f.value) : f.value, cur = it.area === 'power' ? whStored(it) : numOf(it.cap); return cur === null || !same(cur, v) || (f.key === 'wh' && /estimate/i.test(str(it.basis))); }
   if (f.feeds === 'kind') return str(it.kind) !== f.value;
   return true;
 }
@@ -232,7 +234,7 @@ export function patchOf(it, facts, iso, day) {
   const src = f => (f.from === 'label' ? `printed on its label (your photo, ${day})` : `"${f.quote}" (${f.host}, looked up ${day})`);
   const wh = by('wh'), mah = by('mah'), litres = by('litres'), kind = by('kind');
   if (wh) { patch.cap = wh.value; basis.push(`${fig(wh.value)} Wh as the maker states it: ${src(wh)}.`); }
-  else if (mah) { patch.cap = whOfMah(mah.value); basis.push(`${fig(mah.value)} mAh × ${MAH_VOLTS} V × ${MAH_USABLE} = ${patch.cap} Wh (estimate from the maker's mAh: ${src(mah)}).`); }
+  else if (mah) { patch.cap = whOfMah(mah.value); basis.push(`${fig(mah.value)} mAh × ${MAH_VOLTS} V = ${patch.cap} Wh stored (estimate from the maker's mAh: ${src(mah)}).`); }
   if (litres) { patch.cap = litres.value; basis.push(`One unit treats ${fig(litres.value)} L: ${src(litres)}.`); }
   if (kind) { patch.kind = kind.value; basis.push(`Kind "${kind.value}" by the maker's own claims: ${src(kind)}.`); }
   if (basis.length) patch.basis = basis.join(' ');

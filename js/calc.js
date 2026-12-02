@@ -141,6 +141,42 @@ export const KEEP = ['bare', 'basic', 'comfort'];
 /** The share of a power station's energy that reaches a device on its mains socket: the rest is lost making mains power. */
 export const AC_EFF = 0.85;
 
+// ---------- a power bank: what is stored in it, and what it gives ----------
+// A power piece's cap is the watt-hours stored in it: the figure printed on its label, or mAh × 3.7 V when the label gives only
+// mAh. A power bank does not hand all of that to a phone: some is lost stepping the voltage up and in the cable. Bench tests of
+// banks measured 80 to 91% delivered, so every bank is counted at 85% of what it stores, whichever way the figure was found.
+// Before 1.76 a figure worked out from mAh was saved already cut to 85%, and a printed one was not. A piece saved that way says
+// so in its basis ("× 0.85 ="), and is read as what it gives.
+/** The volts a power bank's cells are taken at when its label gives only mAh. */
+export const MAH_VOLTS = 3.7;
+/** The share of the watt-hours stored in a power bank that reaches the device. */
+export const BANK_GIVES = 0.85;
+/** The watt-hours stored in a pack of so many mAh: an estimate. */
+export const whOfMah = mah => Math.round((num(mah) || 0) * MAH_VOLTS / 1000);
+/** The words that say where such a figure came from. */
+export const mahBasis = (mah, tail) => `${(num(mah) || 0).toLocaleString('en-US')} mAh × ${MAH_VOLTS} V = ${whOfMah(mah)} Wh stored (estimate; ${tail || 'use the Wh printed on the label if there is one'}).`;
+const CUT = /(\d[\d,.]*)\s*mAh\s*×\s*3\.7\s*V\s*×\s*0\.85|×\s*0\.85\s*=/;
+/** The watt-hours stored in one unit of a power piece, or null: what its label reads, and what an airline goes by. */
+export function whStored(it) {
+  const c = num(it && it.cap);
+  if (c === null) return null;
+  const m = CUT.exec(String(it.basis || ''));
+  if (!m) return c;
+  const mah = m[1] ? num(m[1].replace(/,/g, '')) : null;
+  return mah ? Math.round(mah * MAH_VOLTS / 100) / 10 : Math.round(c / BANK_GIVES * 10) / 10;
+}
+/**
+ * The watt-hours one unit of a power piece gives to what it charges, or null. Only a power bank loses any here: a station's loss
+ * is counted on the device (AC_EFF). A bank's figure is kept to the whole watt-hour: the share is known no finer than that, and
+ * the same pack then gives the same however it was logged.
+ */
+export function whGives(it) {
+  const c = num(it && it.cap);
+  if (c === null) return null;
+  if (CUT.test(String(it.basis || ''))) return c;
+  return it.area === 'power' && it.type === 'powerbank' ? Math.round(c * BANK_GIVES) : c;
+}
+
 /**
  * The share of its rated watts a motor that cycles draws over the hours it is on, from the air the household lives in.
  * null for any other device.
@@ -364,7 +400,7 @@ export function evaluate(scn, items, s, today, labelOf) {
 
   if (!scn.grid || away) {
     const p = by('power').filter(it => !isGear(it));
-    needs.push(need('power', 'Power', [line('power', 'Stored power', stock(p), 'Wh', powerFor(s, away) * share)], target, { logged: p.length > 0 }));
+    needs.push(need('power', 'Power', [line('power', 'Stored power', p.reduce((a, it) => a + (num(it.qty) || 0) * (whGives(it) || 0), 0), 'Wh', powerFor(s, away) * share)], target, { logged: p.length > 0 }));
   }
 
   if (!scn.shops || away) {
@@ -466,7 +502,7 @@ export function totals(items) {
       if (num(it.kcal) !== null && !['LABEL', 'ONLINE', 'GENERIC'].includes(it.source)) t.estimates++;
     } else if (it.area === 'water') { if (it.type !== 'treatment') t[it.type === 'washing' ? 'wash' : 'water'] += q * cap; }
     else if (it.area === 'fuel') t.fuel += q * cap;
-    else if (it.area === 'power') t.power += q * cap;
+    else if (it.area === 'power') t.power += q * (whGives(it) || 0);
   }
   // Treatment is counted by what it can make safe, not by the litres on each label: a filter alone makes none (water.js).
   t.treat = W.safeOf(items.filter(it => it.area === 'water')).litres;

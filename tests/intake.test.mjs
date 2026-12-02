@@ -160,7 +160,7 @@ test('figures come from the row itself, and are never made up', () => {
   const bank = IN.figures('s:powerbank', '10,000 mAh / 37 Wh (under the 100 Wh limit)');
   assert.equal(bank.cap, 37); assert.equal(bank.checkEveryMonths, 3); assert.equal(bank.fig, '37 Wh');
   const est = IN.figures('s:powerbank', '26,800 mAh');
-  assert.equal(est.cap, 84); assert.match(est.basis, /estimate/);
+  assert.equal(est.cap, 99); assert.match(est.basis, /estimate/); assert.doesNotMatch(est.basis, /0\.85/);     // the watt-hours stored, not cut
   assert.equal(IN.figures('k:water:filter', 'Purifier to a lab standard; 3 L/min; cartridge 5,000+ L (replace when flow drops below 1 L/min); 510 g').cap, 5000);
   assert.equal(IN.figures('k:water:filter', '0.1 micron; about 1.5 L/min; cartridge about 1,500 L.').cap, 1500);
   assert.equal(IN.figures('k:water:filter', 'Flow 2 L/min, 300 g').cap, undefined);

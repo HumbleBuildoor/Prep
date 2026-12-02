@@ -43,7 +43,7 @@ export const PARTS = [
     { id: 'm1', tier: 1, name: 'A pot and a stove', test: 'Water at a rolling boil for a minute. It works for as long as there is fuel', auto: c => !!c.boil, need: 'a way to boil water' },
     { id: 'm2', tier: 2, name: 'Chlorine added', test: 'Plain bleach and a dropper, or tablets, logged with the litres they treat. A UV pen stands here too', auto: c => !!(c.has || {}).tablets || !!(c.has || {}).uv, need: 'water tablets' },
     { id: 'm3', tier: 3, name: 'A filter, then chlorine', test: 'A filter and tablets together cover bacteria, viruses and parasites, and the house has two ways to make water safe', auto: c => !!(c.has || {}).filter && !!(c.has || {}).tablets && c.ways >= 2, need: c => (!(c.has || {}).filter ? 'a water filter' : !(c.has || {}).tablets ? 'water tablets' : 'a second way to make water safe') },
-    { id: 'm4', tier: 4, name: 'A purifier, proven', test: 'One piece tested for all three kinds of germ: NSF P231, or 2 stars or more from the WHO', auto: c => !!(c.has || {}).purifier, need: 'a purifier tested for viruses too' },
+    { id: 'm4', tier: 4, name: 'A purifier, proven', test: 'One piece tested for all three kinds of germ: NSF P231 or P248, the EPA guide standard, or 2 stars or more from the WHO', auto: c => !!(c.has || {}).purifier, need: 'a purifier tested for viruses too' },
     { id: 'm5', tier: 5, name: 'A stage for chemicals', test: 'A purifier, with a stage that has its own claims for chemicals (NSF/ANSI 53 or 58), spare elements and chlorine test strips', auto: c => !!(c.has || {}).purifier, ask: true, need: 'a purifier tested for viruses too', say: 'say you have the stage and spares' },
   ] },
   { id: 'fetch', name: 'Fetch', what: 'Water brought in from outside', rungs: [

@@ -108,8 +108,10 @@ test('what is ticked at first: an exact match that changes something; a family m
   const wh = { key: 'wh', value: 1024, feeds: 'cap' }, kind = { key: 'kind', value: 'filter', feeds: 'kind' }, spec = { key: 'spec', feeds: null };
   assert.equal(IN.ticked({ match: 'exact' }, wh, station), true); assert.equal(IN.ticked({ match: 'exact' }, wh, { ...station, cap: 1024 }), false);
   assert.equal(IN.ticked({ match: 'family' }, wh, station), false); assert.equal(IN.ticked({ match: 'exact' }, kind, filter), true);
-  assert.equal(IN.ticked({ match: 'exact' }, { key: 'mah', value: 20000, feeds: 'cap' }, bank), false);      // 20,000 mAh is the 63 Wh already there
+  assert.equal(IN.ticked({ match: 'exact' }, { key: 'mah', value: 20000, feeds: 'cap' }, bank), false);      // 20,000 mAh is the 74 Wh stored that the old 63 Wh stands for
   assert.equal(IN.ticked({ match: 'exact' }, spec, knife), true);
+  assert.equal(IN.ticked({ match: 'exact' }, { key: 'wh', value: 74, feeds: 'cap' }, bank), true);        // the maker's figure takes the place of an estimate, even one that agrees
+  assert.equal(IN.ticked({ match: 'exact' }, { key: 'wh', value: 74, feeds: 'cap' }, { ...bank, cap: 74, basis: '74 Wh as the maker states it.' }), false);
 });
 
 test('ticked facts fill the item: a counted figure with its source, the rest as one line of notes', () => {
@@ -119,7 +121,7 @@ test('ticked facts fill the item: a counted figure with its source, the rest as 
   assert.deepEqual(a, { filled: 3, patch: { cap: 1024, basis: '1,024 Wh as the maker states it: "Capacity: 1,024Wh" (voltar.example, looked up 2 Dec 2026).',
     notes: 'Bought used.\nGear intel 2 Dec 2026: Output 1,800 W · Charges in 70 minutes (voltar.example, shop.example)', intelAt: '2026-12-02' } });
   const m = IN.patchOf(bank, [{ key: 'mah', label: 'Capacity', value: 10000, unit: 'mAh', feeds: 'cap', host: 'voltar.example', quote: '10,000mAh' }], '2026-12-02', '2 Dec 2026');
-  assert.equal(m.patch.cap, 31); assert.match(m.patch.basis, /^10,000 mAh × 3\.7 V × 0\.85 = 31 Wh \(estimate from the maker's mAh: /);
+  assert.equal(m.patch.cap, 37); assert.match(m.patch.basis, /^10,000 mAh × 3\.7 V = 37 Wh stored \(estimate from the maker's mAh: /);
   const w = IN.patchOf(filter, [{ key: 'kind', label: 'Kind', value: 'filter', feeds: 'kind', host: 'clearway.example', quote: 'bacteria and protozoa' }, { key: 'litres', label: 'Treats', value: 1000, unit: 'L', feeds: 'cap', host: 'clearway.example', quote: '1,000 litres' }], '2026-12-02', '2 Dec 2026');
   assert.equal(w.patch.kind, 'filter'); assert.equal(w.patch.cap, 1000); assert.equal(w.filled, 2); assert.equal(w.patch.notes, undefined);
   assert.deepEqual(IN.patchOf(station, [], '2026-12-02', '2 Dec 2026'), { patch: {}, filled: 0 });

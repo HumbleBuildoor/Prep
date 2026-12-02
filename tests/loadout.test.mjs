@@ -125,7 +125,10 @@ test('a piece logged before tiers reads as Basic, and so does an old tick', () =
 test('the rung sets the tier, and the best piece wins', () => {
   const torch = { id: 't', rung: 'torch' }, lamp = { id: 'h', rung: 'headlamp' }, s = L.slot('light', [torch, lamp], false);
   assert.equal(s.tier, 4); assert.equal(s.best, lamp); assert.equal(s.max, 5); assert.equal(s.maxed, false);
-  assert.equal(L.slot('light', [{ rung: 'premium' }], false).maxed, true);
+  assert.equal(L.slot('light', [{ rung: 'held' }], false).maxed, true);
+  // the old top rung asked for a titanium or copper body: a piece graded on it stands at Pro, which it had to pass
+  assert.equal(L.rungOf('light', 'premium').id, 'headlamp'); assert.equal(L.slot('light', [{ rung: 'premium' }], false).tier, 4);
+  assert.equal(/titanium|copper|premium build/i.test(JSON.stringify(L.ladder('light'))), false);
   assert.equal(L.slot('whistle', [{ rung: 'rescue' }], false).maxed, true);    // a short ladder is at its top at Rated
   const phone = L.slot('light', [{ rung: 'phone' }], false);
   assert.equal(phone.tier, 1); assert.equal(phone.via, 'item');                // improvised: it fills the slot, below the line
@@ -163,8 +166,8 @@ test('a set is every core thing at that tier, or at the top of its own ladder', 
   const rated = L.kit(ticks, gearOf({ light: 'fl1', power: 'wh', cash: 'split', water: 'filter', mask: 'straps', whistle: 'rescue', papers: 'sealed', meds: 'dry' }));
   assert.deepEqual(rated.grade, { set: 3, goal: 4, have: 3, of: 8, next: ['mask', 'light', 'power', 'cash', 'water'] });
   const pro = L.kit(ticks, gearOf({ light: 'headlamp', power: 'fast', cash: 'dry', water: 'treat', mask: 'hood', whistle: 'rescue', papers: 'sealed', meds: 'dry' }));
-  assert.deepEqual(pro.grade, { set: 4, goal: 5, have: 7, of: 8, next: ['light'] });
-  const grail = L.kit(ticks, gearOf({ light: 'premium', power: 'fast', cash: 'dry', water: 'treat', mask: 'hood', whistle: 'rescue', papers: 'sealed', meds: 'dry' }));
+  assert.deepEqual(pro.grade, { set: 4, goal: 5, have: 5, of: 8, next: ['light', 'power', 'water'] });      // the three ladders that reach Grail
+  const grail = L.kit(ticks, gearOf({ light: 'held', power: 'sealed', cash: 'dry', water: 'purifier', mask: 'hood', whistle: 'rescue', papers: 'sealed', meds: 'dry' }));
   assert.deepEqual(grail.grade, { set: 5, goal: 0, have: 8, of: 8, next: [] });
   assert.equal(L.kit(ticks, gearOf({ light: 'phone', power: '', water: '', mask: '', whistle: '' })).grade.set, 0);     // improvised is below the line
   assert.equal(L.kit(ticks, gearOf({ light: '', power: '', water: '', mask: '', whistle: '', watch: 'sat', hat: 'stay' })).grade.set, 2);   // extras neither hold a set back nor make one
@@ -184,7 +187,7 @@ test('coverage counts the slots that hold something, layer by layer', () => {
 
 test('a set can be shown before it is owned, and every slot names its next rung', () => {
   assert.deepEqual(L.setLook(3).map(x => x.rung.id), ['straps', 'fl1', 'wh', 'split', 'rescue', 'filter', 'sealed', 'dry']);
-  assert.deepEqual(L.setLook(5).map(x => x.rung.tier), [4, 5, 4, 4, 3, 4, 3, 3]);     // a ladder that ends early gives its top rung
+  assert.deepEqual(L.setLook(5).map(x => x.rung.tier), [4, 5, 5, 4, 3, 5, 3, 3]);     // a ladder that ends early gives its top rung
   assert.equal(L.setLook(2).every(x => x.rung.tier === 2), true);
   assert.equal(L.nextRung('light', 0).id, 'torch'); assert.equal(L.nextRung('light', 1).id, 'torch');   // never "improvise" as advice
   assert.equal(L.nextRung('light', 2).id, 'fl1'); assert.equal(L.nextRung('whistle', 3), null); assert.equal(L.nextRung('nothing', 0), null);
@@ -216,9 +219,11 @@ test('a slot carries its notes: the law, a flight, a class, a licence, the count
 test('power banks against the airline line: over, under, or only the label can say', () => {
   assert.deepEqual([L.FLY_WH, L.FLY_MOST], [100, 2]);
   assert.deepEqual(L.flight([]), { n: 0, known: 0, over: 0, near: 0, many: false });
-  assert.deepEqual(L.flight([{ cap: 31 }, { cap: 63 }]), { n: 2, known: 2, over: 0, near: 0, many: false });
-  assert.deepEqual(L.flight([{ cap: 85 }]), { n: 1, known: 1, over: 0, near: 0, many: false });           // 85 is under whether it is the label or the estimate
-  assert.deepEqual(L.flight([{ cap: 86 }, { cap: 100 }]), { n: 2, known: 2, over: 0, near: 2, many: false });
+  assert.deepEqual(L.flight([{ cap: 37 }, { cap: 74 }]), { n: 2, known: 2, over: 0, near: 0, many: false });
+  assert.deepEqual(L.flight([{ cap: 100 }]), { n: 1, known: 1, over: 0, near: 0, many: false });          // a printed 100 Wh is at the line, not over it
+  assert.deepEqual(L.flight([{ cap: 99, basis: '26,800 mAh × 3.7 V = 99 Wh stored (estimate).' }, { cap: 90, basis: 'x (estimate)' }]), { n: 2, known: 2, over: 0, near: 1, many: false });   // an estimate just under: only the label can say
+  // a figure saved before 1.76 was cut to 85%: the line is on what is stored, so 86 Wh given is 101 Wh stored
+  assert.deepEqual(L.flight([{ cap: 86, basis: '27,300 mAh × 3.7 V × 0.85 = 86 Wh (estimate).' }]), { n: 1, known: 1, over: 1, near: 0, many: false });
   assert.deepEqual(L.flight([{ cap: 101 }, {}, { cap: null }]), { n: 3, known: 1, over: 1, near: 0, many: true });
   assert.equal(L.flight(undefined).n, 0); assert.equal(L.flight([null, { cap: 'x' }]).known, 0);
 });

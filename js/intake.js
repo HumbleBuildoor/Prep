@@ -423,7 +423,7 @@ export function figures(value, text) {
   if (value === 's:station' || value === 's:powerbank') {
     const kwh = first(/(\d[\d,]*(?:\.\d+)?)\s*kwh\b/i), wh = kwh !== null ? kwh * 1000 : first(/(\d[\d,]*(?:\.\d+)?)\s*wh\b/i), mah = first(/(\d[\d,]*)\s*mah\b/i);
     if (wh !== null && wh > 0) { out.cap = Math.round(wh); out.basis = 'Watt-hours as given in your list.'; }
-    else if (mah !== null && mah > 0) { out.cap = Math.round(mah * 3.7 * 0.85 / 1000); out.basis = `${n0(mah)} mAh × 3.7 V × 0.85 = ${out.cap} Wh (estimate; use the Wh printed on the label if there is one).`; }
+    else if (mah !== null && mah > 0) { out.cap = Math.round(mah * 3.7 / 1000); out.basis = `${n0(mah)} mAh × 3.7 V = ${out.cap} Wh stored (estimate; use the Wh printed on the label if there is one).`; }
     if (value === 's:powerbank') out.checkEveryMonths = 3;
     if (out.cap) out.fig = `${n0(out.cap)} Wh`;
   } else if (['k:water:filter', 'k:water:tablets', 'k:water:purifier', 'k:water:uv'].includes(value)) {

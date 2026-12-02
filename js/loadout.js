@@ -7,7 +7,7 @@
 // Cash, documents and personal medicine are held by a tick, and how they are carried is their tier. A tick on anything else was
 // made before pieces could be picked: it still counts, as Basic, and the page asks for the real piece.
 
-import { daysLeft, checkDue } from './calc.js';
+import { daysLeft, checkDue, whStored } from './calc.js';
 import { CHECK_DAYS, SOON_DAYS } from './todo.js';
 
 /** The things that are a tick and not a piece of gear: nothing to photograph, and nothing to know by brand. */
@@ -96,15 +96,16 @@ export const LADDERS = [
     rg(5, 'premium', 'Pro, in premium fabric with lifetime repair', 'The maker promises to repair it for life')]),
   ld('light', 'Light', 'pockets', '', true, ['Streamlight, ANSI/PLATO FL1 ratings', 'https://streamlight.com/docs/default-source/ansi-documents/ansistandards_2018.pdf'], [
     rg(1, 'phone', 'Phone torch', 'Drains the device you call for help with', { none: true }),
-    rg(2, 'torch', 'Any pocket or keychain torch', 'Lights a stairwell; charged or with a spare cell'),
-    rg(3, 'fl1', 'Torch with FL1 figures on the box and a water rating', 'Lumens, run time and beam distance stated; splash-proof or better'),
-    rg(4, 'headlamp', 'Rated, plus hands-free', 'A headlamp, a low mode for long run time, USB-C or common cells'),
-    rg(5, 'premium', 'Pro, in a premium build', 'Titanium or copper body, high colour-rendering LED, runs on two cell types')]),
+    rg(2, 'torch', 'Any pocket torch or headlamp', 'Lights a stairwell; charged or with a spare cell'),
+    rg(3, 'fl1', 'Torch with FL1 figures on the box and a water rating', 'Lumens, run time and beam distance stated; splash-proof or better. FL1 run time ends at a tenth of the first brightness'),
+    rg(4, 'headlamp', 'Rated, plus hands-free', 'A headlamp, or a light that clips or stands; a low mode for long nights; USB-C or common cells; a lock so it cannot switch on in the bag'),
+    rg(5, 'held', 'Pro, plus brightness that holds', 'Regulated output, by the maker or by a tester’s run-time curve; takes two kinds of cell; rated against a dunking (IPX7 or better) and a drop')]),
   ld('power', 'Power', 'pockets', '', true, ['IATA, guidance to operators on power banks (2026)', 'https://www.iata.org/contentassets/90f8038b0eea42069554b2f4530f49ea/guidance-to-operators---power-banks.pdf'], [
     rg(1, 'cable', 'Cable only', 'Needs a working socket'),
     rg(2, 'bank', 'Power bank that refills the phone once, with its cable', 'Tested: takes your phone from low to full'),
-    rg(3, 'wh', 'Capacity printed in watt-hours, 100 Wh or less', 'Flies in carry-on with no approval'),
-    rg(4, 'fast', 'Rated, plus fast and complete', 'USB-C fast charging, two outputs, wall plug and short cables')], { flag: 'flight' }),
+    rg(3, 'wh', 'Capacity printed in watt-hours, 100 Wh or less', 'Flies in carry-on with no approval; its model number is on no open recall list'),
+    rg(4, 'fast', 'Rated, plus charges at your devices’ speed', 'USB-C Power Delivery in and out at the watts your devices take; two devices at once; wall plug and short cables'),
+    rg(5, 'sealed', 'Pro, sealed and measured', 'Rated against a dunking (IPX7 or better); a run-down by you or a tester gave 80% or more of the printed Wh')], { flag: 'flight' }),
   ld('cash', 'Cash', 'pockets', '', true, ['De Nederlandsche Bank, cash in your emergency kit', 'https://www.dnb.nl/en/payments/cash-in-your-emergency-kit/'], [
     rg(1, 'cards', 'Cards and e-wallet only', 'Useless when terminals are down', { none: true }),
     rg(2, 'notes', 'Cash on you, in small notes', 'Covers a few days of basics; the amount is yours to set'),
@@ -134,8 +135,9 @@ export const LADDERS = [
   ld('water', 'Water', 'bag', '', true, ['US CDC, water treatment when hiking, camping or travelling', 'https://cdc.gov/drinking-water/prevention/water-treatment-hiking-camping-traveling.html'], [
     rg(1, 'buy', 'Buy on the way', 'Shops shut, taps dry', { none: true }),
     rg(2, 'bottle', 'Filled bottle, 500 ml or more', 'Refilled this week'),
-    rg(3, 'filter', 'Filter bottle or straw with a stated pore size', '0.3 micron absolute or smaller: removes bacteria and parasites, not viruses'),
-    rg(4, 'treat', 'Rated, plus disinfectant, or a metal bottle you can boil in', 'Filter, then chlorine dioxide tablets; or a rolling boil for 1 minute')]),
+    rg(3, 'filter', 'Bottle, plus a filter or tablets', 'Stops two of the three kinds of germ: a filter of 0.3 micron or smaller misses viruses; chlorine or iodine tablets miss Cryptosporidium'),
+    rg(4, 'treat', 'All three kinds of germ', 'A purifier bottle; a filter, then chlorine dioxide tablets; a UV pen with a pre-filter and a charged battery; or a metal bottle to boil in, 1 minute at a rolling boil'),
+    rg(5, 'purifier', 'A purifier that keeps working', 'One step for all three, tested to NSF P231 or P248, the EPA guide standard, or 2 stars or more from the WHO; it can be cleaned in the field, and it shows or stops when it is spent')]),
   ld('papers', 'Papers', 'bag', '', true, ['Tokyo Metropolitan Government, Disaster Preparedness Tokyo (2023)', 'https://www.bousai.metro.tokyo.lg.jp/_res/projects/default_project/_page_/001/029/136/tb2023_e_11.pdf'], [
     rg(2, 'copies', 'Copies of key papers and a contact card', 'On you, not only on the phone'),
     rg(3, 'sealed', 'Sealed and backed up', 'Zip bag or waterproof pouch; an encrypted digital copy; a family photo')]),
@@ -184,21 +186,24 @@ export const flagNote = (flag, region) => ((FLAGS[flag] || {}).by || {})[String(
 /** The airline's line for a power bank with no approval, in Wh, and how many a passenger may carry. */
 export const FLY_WH = 100, FLY_MOST = 2;
 /**
- * How the power banks carried stand against the airline's line: { n, known, over, near, many }. A piece's cap is in Wh. It may be
- * the figure printed on the label, or the app's estimate of what the pack gives, which is 0.85 of that. So a cap over the line is
- * over; one at 0.85 of the line or less is under either way; and between the two only the label can say (near).
+ * How the power banks carried stand against the airline's line: { n, known, over, near, many }. The line is on the watt-hours
+ * stored (calc.js whStored), which is what the label reads. A figure worked out from mAh is an estimate: the cells may sit a
+ * little above the 3.7 V it assumes, so one within a tenth under the line is near, and only the label can say.
  */
 export function flight(pieces) {
-  const all = (Array.isArray(pieces) ? pieces : []).filter(Boolean), caps = all.map(p => Number(p.cap)).filter(c => c > 0);
-  return { n: all.length, known: caps.length, over: caps.filter(c => c > FLY_WH).length, near: caps.filter(c => c > FLY_WH * 0.85 && c <= FLY_WH).length, many: all.length > FLY_MOST };
+  const all = (Array.isArray(pieces) ? pieces : []).filter(Boolean), wh = all.map(p => ({ w: whStored(p), est: /estimate/i.test(String(p.basis || '')) })).filter(x => x.w > 0);
+  return { n: all.length, known: wh.length, over: wh.filter(x => x.w > FLY_WH).length, near: wh.filter(x => x.est && x.w > FLY_WH * 0.9 && x.w <= FLY_WH).length, many: all.length > FLY_MOST };
 }
 
 /** The eight core things. A set is made of these: every one of them at a tier, or at the top of its own ladder. */
 export const CORE = LADDERS.filter(x => x.core).map(x => x.id);
 /** A thing's ladder, or null. */
 export const ladder = id => LADDERS.find(x => x.id === id) || null;
+// A rung that was taken out of a ladder, and the rung a piece graded on it holds now. The light's old top rung asked for a
+// titanium or copper body: that is a finer build, not a better light, so such a piece stands at Pro, which it had to pass.
+const WAS = { light: { premium: 'headlamp' } };
 /** A rung of a thing's ladder by its id, or null: a rung of another ladder is not one of this ladder's. */
-export const rungOf = (id, rid) => { const L = ladder(id); return (L && L.rungs.find(r => r.id === rid)) || null; };
+export const rungOf = (id, rid) => { const L = ladder(id), now = (WAS[id] || {})[rid] || rid; return (L && L.rungs.find(r => r.id === now)) || null; };
 
 /** The rung a thing needs to count for a set: the rung at that tier, or the top of its own ladder when the ladder ends below it. */
 export const rungFor = (id, T) => { const L = ladder(id); return (L && L.rungs.find(r => r.tier === Math.min(T, L.max))) || null; };

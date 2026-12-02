@@ -32,7 +32,7 @@ import * as WL from './waterladder.js';
 import * as OW from './overwatch.js';
 import * as CP from './compass.js';
 
-const APP_VERSION = '1.75.0';
+const APP_VERSION = '1.76.0';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -475,7 +475,7 @@ function capText(it) {
     case 'food': return C.num(it.kcal) !== null ? `${n0(it.kcal)} kcal a pack` : '';
     case 'water': return c === null ? '' : it.type === 'treatment' ? ({ filter: `filters ${n0(c)} L each`, tablets: `disinfects ${n0(c)} L each`, purifier: `makes ${n0(c)} L safe each`, uv: `makes ${n0(c)} L safe each` }[it.kind] || `treats ${n0(c)} L each`) : `${n1(c)} L each`;
     case 'fuel': return c !== null ? `${n0(c)} min each` : '';
-    case 'power': return c !== null ? `${n0(c)} Wh each` : '';
+    case 'power': return c !== null ? `${n0(C.whStored(it))} Wh each` : '';
     case 'medical': return c !== null ? `${n0(c)} doses${C.num(it.perDay) ? `, ${n1(it.perDay)} a day` : ''}` : '';
     case 'hygiene': return c !== null ? `lasts one person ${n1(c)} days` : '';
     case 'pets': return c !== null ? `feeds one pet ${n1(c)} days` : '';
@@ -2516,7 +2516,7 @@ function openItem(id, preset, startArea, opts) {
     'water:washing': 'The litres one bucket or tub holds. Any clean water will do. It counts for washing only, or for drinking once it is treated.',
     'water:treatment': 'The litres printed on the filter, the purifier or the pack of tablets. That is the maker’s figure. Count only what works with no mains pressure and no power.',
     fuel: 'Use the burn time for your own stove. Makers quote about 65 to 75 minutes for a 250 g can at full flame.',
-    power: 'Use the Wh printed on the label if there is one.',
+    power: 'Use the Wh printed on the label if there is one. A power bank is counted at 85% of it: the rest is lost on the way to the phone.',
     medical: 'Regular medication counts toward a scenario only when you enter the doses taken a day.',
     hygiene: 'Soap: 250 g lasts one person a month, so a 100 g bar is 12 days. For other things, use your own experience.',
     pets: 'Use the feeding guide on the pack for your pet\'s weight. Litter and other items need no figure.',
@@ -2609,7 +2609,9 @@ function openItem(id, preset, startArea, opts) {
       // What makes water safe says which it is: each kind covers different germs, and only some count on their own (water.js).
       const tk = v.area === 'water' && v.type === 'treatment', kd = tk ? WT.TREAT_KINDS.find(k => k[0] === v.kind) : null;
       special = `<fieldset><legend>${esc(a.name)}: what one unit gives</legend>
-        ${tk ? `${SEL('i-kind', 'What it is', [{ id: '', label: 'Choose one' }, ...WT.TREAT_KINDS.map(k => ({ id: k[0], label: k[1] }))], v.kind || '')}<p class="note" id="i-kindnote">${esc(kd ? kd[2] + ' ' + kd[3] : 'A filter, tablets, a purifier and a UV pen stop different germs, so the app needs to know which this is.')}</p>` : ''}
+        ${tk ? `${SEL('i-kind', 'What it is', [{ id: '', label: 'Choose one' }, ...WT.TREAT_KINDS.map(k => ({ id: k[0], label: k[1] }))], v.kind || '')}<p class="note" id="i-kindnote">${esc(kd ? kd[2] + ' ' + kd[3] : 'A filter, tablets, a purifier and a UV pen stop different germs, so the app needs to know which this is.')}</p>
+          ${v.kind === 'tablets' ? `${SEL('i-chem', 'Which chemical, if the pack says', [{ id: '', label: 'Not sure' }, ...WT.CHEMS.map(k => ({ id: k[0], label: k[1] }))], v.chem || '')}${WT.chemOf(v) ? `<p class="note">${esc(WT.CHEMS.find(k => k[0] === v.chem)[2])}</p>` : ''}` : ''}
+          ${v.kind === 'purifier' ? `${SEL('i-proof', 'What its claim stands on', [{ id: '', label: 'Not sure' }, ...WT.PROOFS.map(k => ({ id: k[0], label: k[1] }))], v.proof || '')}${WT.proofOf(v) ? `<p class="note">${esc(WT.PROOFS.find(k => k[0] === v.proof)[2])}</p>` : ''}` : ''}` : ''}
         <div class="grid2">${N('i-cap', tk ? 'Litres one unit treats' : esc(a.capLabel), v.cap)}
         ${v.area === 'medical' ? N('i-perday', 'Doses taken a day (leave blank if not taken daily)', v.perDay) : ''}</div>
         ${v.area === 'power' ? `<details><summary>Work out Wh from mAh</summary><div class="grid2 gap-top">${N('c-mah', 'Capacity in mAh', '')}</div><div class="actions start gap-top"><button class="btn small" type="button" data-x="mah">Fill in Wh</button></div></details>` : ''}
@@ -2705,6 +2707,7 @@ function openItem(id, preset, startArea, opts) {
     if (t !== undefined) { if (v.area === 'food') v.category = t; else if (t.includes(':')) [v.area, v.type] = t.split(':'); else v.type = t; }
     const conf = $('#i-conf', dlg); if (conf) v.confirmed = conf.checked;
     const kd = g('i-kind'); if (kd !== undefined) v.kind = kd;
+    take('chem', 'i-chem'); take('proof', 'i-proof');
     const tst = $('#i-tested', dlg); if (tst) v.tested = tst.checked;
     const cook = $('#i-cook', dlg); if (cook) v.needsCooking = cook.checked;
     const cm = g('i-cookmin'); if (cm !== undefined) v.cookMin = cm;
@@ -2761,7 +2764,7 @@ function openItem(id, preset, startArea, opts) {
       if (v.cap !== '') capTouched = true;
     } else if (v.area === 'power') {
       if (o.wattHours !== null) { v.cap = o.wattHours; v.basis = 'Wh as printed on the label.'; }
-      else if (o.mAh !== null) { v.cap = Math.round(o.mAh * 3.7 / 1000 * 0.85); v.basis = `${n0(o.mAh)} mAh × 3.7 V × 0.85 = ${v.cap} Wh (estimate; the label gave no Wh).`; }
+      else if (o.mAh !== null) { v.cap = C.whOfMah(o.mAh); v.basis = C.mahBasis(o.mAh, 'the label gave no Wh'); }
     } else if (v.area === 'medical') {
       if (o.unitsPerPack !== null) v.cap = o.unitsPerPack;
     } else if (v.area === 'hygiene' && v.type === 'soap' && o.unit === 'g' && o.unitSize && v.cap === '') {
@@ -2835,6 +2838,8 @@ function openItem(id, preset, startArea, opts) {
     // What makes water safe says which kind it is. A thing that stops being that drops the word.
     if (item.area === 'water' && item.type === 'treatment') { if (WT.treatKind({ kind: v.kind })) item.kind = v.kind; else delete item.kind; }
     else if (orig && orig.area === 'water' && orig.type === 'treatment') delete item.kind;
+    // The chemical of tablets and the footing of a purifier's claim go with the kind they belong to, and fall away with it.
+    for (const [k, of] of [['chem', WT.chemOf], ['proof', WT.proofOf]]) { const x = of({ kind: item.kind, [k]: v[k] }); if (x) item[k] = x; else delete item[k]; }
     if (item.confirmed && !(orig && orig.confirmed)) item.countedAt = tdy;
     // An imported item whose count or place was to confirm: counting it here, or moving it, settles that part.
     if (GEAR.holdsWater(item)) { const l = C.num(v.holdsL); if (l !== null && l > 0) item.holdsL = round3(l); else delete item.holdsL; } else delete item.holdsL;
@@ -2868,7 +2873,7 @@ function openItem(id, preset, startArea, opts) {
       if (t.id === 'i-area') { collect(); v.area = t.value; areaTouched = true; v.basis = ''; fixType(); draw(); }
       else if (t.id === 'i-cam' || t.id === 'i-gal') { const files = t.files; addFiles(files).then(() => { t.value = ''; }); }
       else if (t.id === 'i-loc') { locTouched = true; hints(); }
-      else if (t.id === 'i-kind' && v.area === 'water') { collect(); draw(); }      // each kind of treatment has its own words
+      else if ((t.id === 'i-kind' || t.id === 'i-chem' || t.id === 'i-proof') && v.area === 'water') { collect(); draw(); }      // each kind of treatment has its own words
       else if (t.id === 'i-type') {
         const before = v.area, gearBefore = C.isGear({ area: v.area, type: v.type });
         collect();
@@ -2906,7 +2911,7 @@ function openItem(id, preset, startArea, opts) {
       else if (x === 'mah') {
         const m = C.num($('#c-mah', dlg).value);
         if (!m) { toast('Enter the mAh figure.'); return; }
-        collect(); v.cap = Math.round(m * 3.7 / 1000 * 0.85); v.basis = `${n0(m)} mAh × 3.7 V × 0.85 = ${v.cap} Wh (estimate; use the Wh on the label if there is one).`; draw();
+        collect(); v.cap = C.whOfMah(m); v.basis = C.mahBasis(m); draw();
       } else if (x === 'batch') {
         const base = { ...orig, _batch: true, bestBefore: '', qty: 1, confirmed: true, thumb: '' };
         delete base.id; delete base.createdAt; delete base.updatedAt; delete base.countedAt;
@@ -3561,6 +3566,8 @@ function loFlags(thing, i, lo) {
     return o;
   });
 }
+/** What one power bank of 10,000 and of 20,000 mAh gives, in Wh: what a hint counts in when it says how many to add. */
+const bankGives = mah => C.whGives({ area: 'power', type: 'powerbank', cap: C.whOfMah(mah) }), BANK10 = bankGives(10000), BANK20 = bankGives(20000);
 /** Whether a piece is a power bank: it is recharged, where other pieces are checked. */
 const isBank = it => !!it && it.area === 'power' && it.type === 'powerbank';
 /** What a piece's own date says, in a few words: "Expired 9 days ago", "Recharge is due in 2 days". u: its upkeep, with the piece (it). */
@@ -3767,9 +3774,9 @@ function baseChecks() {
         label: `${loc}: food for 3 days`, ok: days(f4) >= 3, share: days(f4) / 3, act: 'bag:food',
         step: kl4 && kl4.days < 3 ? `Food in ${loc} covers ${d(f4)} for ${whose}. Add ${n0(kK4)} kcal, ${fmtDays(kK4 / kl4.perDay)} more ${fmtDays(kK4 / kl4.perDay) === '1' ? 'day' : 'days'}, of food that can be eaten as it is and is light to carry.` : `${loc} holds enough calories, but not enough protein. Add canned fish, meat or beans.` },
       { id: 'light' + k, topic: 'light', short: 'A light', t, loc, have: light4 ? 1 : 0, of: 1, add: '+ a torch or headlamp', label: `${loc}: a light`, ok: light4, share: 0, act: 'bag:light', step: `Put a torch or headlamp in ${loc}, with spare batteries if it takes them.` },
-      { id: 'power' + k, topic: 'power', short: 'Phone power', t, loc, have: days(p4), of: 3, unit: 'days', add: `+ ${n0(pWh4)} Wh`, hint: `${plural(Math.ceil(pWh4 / 31), 'power bank')} of 10,000 mAh`,
+      { id: 'power' + k, topic: 'power', short: 'Phone power', t, loc, have: days(p4), of: 3, unit: 'days', add: `+ ${n0(pWh4)} Wh`, hint: `${plural(Math.ceil(pWh4 / BANK10), 'power bank')} of 10,000 mAh`,
         label: `${loc}: phone power for 3 days`, ok: days(p4) >= 3, share: days(p4) / 3, act: 'bag:power',
-        step: `Power in ${loc} covers ${d(p4)} for ${whose}. Add ${n0(pWh4)} Wh: about ${plural(Math.ceil(pWh4 / 31), 'power bank')} of 10,000 mAh.` },
+        step: `Power in ${loc} covers ${d(p4)} for ${whose}. Add ${n0(pWh4)} Wh: about ${plural(Math.ceil(pWh4 / BANK10), 'power bank')} of 10,000 mAh.` },
     ];
   });
   // A vehicle and a safe house have a level of their own, and never hold the rank back: a household is not marked down for owning a car.
@@ -3844,7 +3851,7 @@ function baseChecks() {
       : `There are enough calories for ${W.a}, but not enough protein. Add canned fish, meat or beans.` }];
   const pd5 = d7(p5), pWh5 = short7(pw5);
   const power5 = !p5 ? [] : [{ id: 'power', topic: 'power', t: 'home', loc: home, have: pd5, of: WEEK, unit: 'days', label: `Phone power for ${W.a}`, ok: pd5 >= WEEK, share: pd5 / WEEK, act: 'bag:power',
-    add: `+ ${n0(pWh5)} Wh`, hint: `${plural(Math.ceil(pWh5 / 63), 'power bank')} of 20,000 mAh, or one power station`, step: `Stored power covers ${fmtDays(pd5)} of ${WEEK} days for the phones and a light. Add ${n0(pWh5)} Wh.` }];
+    add: `+ ${n0(pWh5)} Wh`, hint: `${plural(Math.ceil(pWh5 / BANK20), 'power bank')} of 20,000 mAh, or one power station`, step: `Stored power covers ${fmtDays(pd5)} of ${WEEK} days for the phones and a light. Add ${n0(pWh5)} Wh.` }];
   const petL = a5 ? a5.lines.filter(l => l.days < WEEK) : [], ptd = d7(a5);
   const pets5 = !(pets && a5) ? [] : [{ id: 'petfood', topic: 'pets', t: 'pets', loc: home, have: ptd, of: WEEK, unit: 'days', label: `Pet food for ${W.a}`, ok: ptd >= WEEK, share: ptd / WEEK, act: 'bag:pets',
     add: petL.length ? `+ ${fmtDays(WEEK - Math.min(WEEK, petL[0].days))} days of ${petL[0].label.toLowerCase()}` : '', hint: petL.length > 1 ? `and ${petL[1].label.toLowerCase()}` : '',
@@ -3894,9 +3901,9 @@ function baseChecks() {
           : kl && kl.days < 3 ? `Food you can eat in a power cut covers ${d(food)}. Add ${n0(kK)} kcal of food that needs no cooking: ${fmtDays(kK / kl.perDay)} more ${fmtDays(kK / kl.perDay) === '1' ? 'day' : 'days'}.`
           : 'There are enough calories for 3 days, but not enough protein. Add canned fish, meat or beans.' },
       { id: 'light', t: 'home', have: lights > 0 ? 1 : 0, of: 1, add: '+ a torch or lantern', label: 'A light that works without mains', ok: lights > 0, share: 0, act: 'journey:light', step: 'List a torch or lantern, or get one. One for each person is a good start.' },
-      { id: 'power', t: 'home', have: days(power), of: 3, unit: 'days', add: power && !power.logged ? '+ a power bank' : `+ ${n0(pWh)} Wh`, hint: power && !power.logged ? 'kept charged' : `${plural(Math.ceil(pWh / 63), 'power bank')} of 20,000 mAh`,
+      { id: 'power', t: 'home', have: days(power), of: 3, unit: 'days', add: power && !power.logged ? '+ a power bank' : `+ ${n0(pWh)} Wh`, hint: power && !power.logged ? 'kept charged' : `${plural(Math.ceil(pWh / BANK20), 'power bank')} of 20,000 mAh`,
         label: 'Phone power for 3 days', ok: days(power) >= 3, share: days(power) / 3, act: 'journey:light',
-        step: power && !power.logged ? 'List a power bank, or get one, and keep it charged.' : `Stored power covers ${d(power)}. Add ${n0(pWh)} Wh: about ${plural(Math.ceil(pWh / 63), 'power bank')} of 20,000 mAh.` },
+        step: power && !power.logged ? 'List a power bank, or get one, and keep it charged.' : `Stored power covers ${d(power)}. Add ${n0(pWh)} Wh: about ${plural(Math.ceil(pWh / BANK20), 'power bank')} of 20,000 mAh.` },
     ],
   };
 }
@@ -4701,7 +4708,7 @@ function openSlot(thing, i) {
     S.op.i = i; S.op.thing = thing; if (S.view === 'operator') render();
     dlgCleanup = () => { S.op.thing = ''; if (S.view === 'operator') render(); };
     const now = () => { const lo = loadoutNow(), pieces = tick ? [] : (lo.gear[i] || {})[thing] || [], ticked = tickLists()[i].includes(thing);
-      return { lo, pieces, ticked, kit: lo.kits[i], sl: lo.kits[i].slots.find(z => z.id === thing), held: tick ? (ticked ? [tickRungs()[i][thing] || ''] : []) : pieces.map(p => p.rung || '') }; };
+      return { lo, pieces, ticked, kit: lo.kits[i], sl: lo.kits[i].slots.find(z => z.id === thing), held: tick ? (ticked ? [tickRungs()[i][thing] || ''] : []) : pieces.map(p => (LO.rungOf(thing, p.rung) || {}).id || '') }; };
     const paint = () => {
       const { lo, pieces, ticked, sl, held } = now(), nx = LO.nextRung(thing, sl.tier), can = tick || pieces.length <= 1, claim = !tick && ticked && !pieces.length;
       const own = !tick && !pieces.length ? loCands(thing) : [];      // an empty slot leads with what the household already owns that fits it
@@ -5877,8 +5884,8 @@ function openIntel(resume) {
   if (resume && drafts.length) stage = 'result';
   const save = () => { const left = drafts.filter(d => d.facts.length || d.rename); owSet('keep', { ...owGet('keep', {}), intel: left.length ? { at: nowISO(), drafts: left } : undefined }); };      // a piece with nothing to tick does not wait
   const head = '<div class="dlg-head"><h2>Gear intel</h2><button class="btn small" type="button" data-x="close">Close</button></div>';
-  const fig = f => (f.key === 'mah' ? `${GI.sayFact(f)} → ${GI.whOfMah(f.value)} Wh (estimate)` : GI.sayFact(f));
-  const nowOf = (f, it) => (f.feeds === 'cap' && C.num(it.cap) !== null ? `now ${n0(C.num(it.cap))} ${areaOf(it.area).capUnit || ''}`.trim() : f.feeds === 'kind' && it.kind ? `now ${it.kind}` : '');
+  const fig = f => (f.key === 'mah' ? `${GI.sayFact(f)} → ${GI.whOfMah(f.value)} Wh stored (estimate)` : GI.sayFact(f));
+  const nowOf = (f, it) => (f.feeds === 'cap' && C.num(it.cap) !== null ? `now ${n0(it.area === 'power' ? C.whStored(it) : C.num(it.cap))} ${areaOf(it.area).capUnit || ''}`.trim() : f.feeds === 'kind' && it.kind ? `now ${it.kind}` : '');
   const paint = () => {
     if (stage === 'pick') {
       const n = sel.size, est = intelEst(Math.max(1, n));

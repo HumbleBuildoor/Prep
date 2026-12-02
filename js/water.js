@@ -27,14 +27,37 @@ export const POSTURES = [['bare', 'Bare minimum'], ['basic', 'Normal'], ['comfor
 
 /**
  * The kinds of treatment: [id, name, what it covers, what it needs to count]. A purifier is a piece tested for bacteria, viruses and
- * parasites: NSF P231, or two or three stars in the WHO's scheme. Saying a piece is one is saying it carries that claim.
+ * parasites: NSF P231 or P248, the EPA guide standard, or two or three stars in the WHO's scheme. Saying a piece is one is saying it
+ * carries that claim.
  */
 export const TREAT_KINDS = [
   ['filter', 'Filter', 'Stops bacteria and parasites, not viruses.', 'Counted as safe with tablets or drops used after it.'],
   ['tablets', 'Tablets, drops or bleach', 'Kills bacteria and viruses, not the tough parasite Cryptosporidium.', 'Counted as safe with a filter used before it.'],
-  ['purifier', 'Purifier, tested for viruses too', 'Covers bacteria, viruses and parasites.', 'Counts on its own. Only if it is tested for all three: NSF P231, or 2 or 3 stars from the WHO.'],
+  ['purifier', 'Purifier, tested for viruses too', 'Covers bacteria, viruses and parasites.', 'Counts on its own. Only if it is tested for all three: NSF P231 or P248, the EPA guide standard, or 2 or 3 stars from the WHO.'],
   ['uv', 'UV pen', 'Covers bacteria, viruses and parasites, in clear water.', 'Counts on its own. Strain cloudy water through cloth first, and keep its batteries charged.'],
 ];
+/**
+ * The chemical in tablets, drops or bleach: [id, name, what it covers]. They are not equal (US CDC, a guide to drinking water
+ * treatment for backcountry and travel use): chlorine and iodine kill bacteria and viruses, are weak on Giardia and do not kill
+ * Cryptosporidium; chlorine dioxide also kills Giardia, and Cryptosporidium in part after hours of contact. Any of them counts
+ * with a filter before it, as the filter takes out the parasites. The chemical is kept so the app can say what a pack covers.
+ */
+export const CHEMS = [
+  ['clo2', 'Chlorine dioxide', 'Kills bacteria, viruses and Giardia. Cryptosporidium only in part, and after hours: keep to the wait on the pack.'],
+  ['chlorine', 'Chlorine or bleach', 'Kills bacteria and viruses. Weak on Giardia, and does not kill Cryptosporidium.'],
+  ['iodine', 'Iodine', 'Kills bacteria and viruses. Weak on Giardia, and does not kill Cryptosporidium.'],
+];
+export const chemOf = it => (it && it.kind === 'tablets' && CHEMS.some(k => k[0] === it.chem) ? it.chem : '');
+/**
+ * What a purifier's claim stands on: [id, name, what that means]. The tests are run by makers or by labs they pay, and no agency
+ * checks every claim, so the app keeps whose word it is. It does not change what counts.
+ */
+export const PROOFS = [
+  ['listed', 'A certified listing', 'A body such as NSF or the WHO lists this model as passing.'],
+  ['lab', 'A lab report', 'A named lab tested it, and the report can be read.'],
+  ['maker', 'The maker’s statement', 'The maker says it meets the test, and names no lab.'],
+];
+export const proofOf = it => (it && it.kind === 'purifier' && PROOFS.some(k => k[0] === it.proof) ? it.proof : '');
 // Fetching. Water from outside the home is carried, and a litre weighs a kilogram. Once the household has said what one trip brings
 // and how many trips a day it would make, that is the most any outside source gives in a day, whatever the source could give.
 //

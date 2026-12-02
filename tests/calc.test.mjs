@@ -1195,3 +1195,30 @@ test('grab bags as a reserve: supplies in a bag are not counted at home once the
   C.bagsAre(loc => loc === 'Go bag'); assert.equal(C.reserved(it('food', '', 'Go bag'), on), true); assert.equal(C.reserved(it('food', '', 'Bag 1'), on), false);
   C.bagsAre((loc, s) => !!(s && s.situation && s.situation.kinds && s.situation.kinds[loc] === 'bag'));
 });
+
+test('a power bank: one way to count it, whether its watt-hours are printed or worked out from mAh', () => {
+  const bank = o => ({ area: 'power', type: 'powerbank', qty: 1, ...o });
+  assert.deepEqual([C.MAH_VOLTS, C.BANK_GIVES, C.whOfMah(10000), C.whOfMah(20000), C.whOfMah('x')], [3.7, 0.85, 37, 74, 0]);
+  assert.equal(C.mahBasis(10000), '10,000 mAh × 3.7 V = 37 Wh stored (estimate; use the Wh printed on the label if there is one).');
+  const printed = bank({ cap: 37, basis: 'Wh as printed on the label.' }), worked = bank({ cap: 37, basis: C.mahBasis(10000) }), old = bank({ cap: 31, basis: '10,000 mAh × 3.7 V × 0.85 = 31 Wh (estimate; use the Wh printed on the label if there is one).' });
+  assert.deepEqual([printed, worked, old].map(C.whStored), [37, 37, 37]);                     // the same pack stores the same, however it was logged
+  assert.deepEqual([printed, worked, old].map(C.whGives), [31, 31, 31]);                     // and gives the same, to the whole watt-hour
+  assert.equal(C.whStored(bank({ cap: 63, basis: 'about × 0.85 = 63 Wh' })), 74.1);          // an old figure with no mAh beside it is turned back
+  assert.equal(C.whStored(bank({ cap: null })), null); assert.equal(C.whGives(bank({})), null); assert.equal(C.whStored(null), null);
+  // a station's loss is counted on the device, at its socket: its watt-hours are not cut here
+  assert.equal(C.whGives({ area: 'power', type: 'station', cap: 1000 }), 1000); assert.equal(C.whGives({ area: 'power', type: 'other', cap: 50 }), 50);
+  assert.equal(C.totals([printed, old, { area: 'power', type: 'station', qty: 2, cap: 500 }]).power, 31 + 31 + 1000);
+});
+
+import * as PL from '../js/ladders.js';
+test('home ladders and what treats water: five rungs of tests, and what tablets and a purifier stand on', () => {
+  assert.deepEqual(PL.LADDERS.map(l => [l.id, l.max, l.rungs.map(r => r.tier).join('')]), [['station', 5, '12345'], ['lantern', 5, '12345'], ['treatment', 5, '12345']]);
+  assert.equal(PL.rungOf('station', 'lfp').tier, 4); assert.equal(PL.rungOf('station', 'nothing'), null); assert.equal(PL.ladder('nothing'), null);
+  assert.equal(PL.LADDERS.every(l => l.src && l.src[1].startsWith('https://') && l.rungs.every(r => r.name && r.test)), true);
+  assert.deepEqual(WT.CHEMS.map(k => k[0]), ['clo2', 'chlorine', 'iodine']); assert.deepEqual(WT.PROOFS.map(k => k[0]), ['listed', 'lab', 'maker']);
+  assert.equal(WT.chemOf({ kind: 'tablets', chem: 'clo2' }), 'clo2'); assert.equal(WT.chemOf({ kind: 'filter', chem: 'clo2' }), ''); assert.equal(WT.chemOf({ kind: 'tablets', chem: 'x' }), '');
+  assert.equal(WT.proofOf({ kind: 'purifier', proof: 'maker' }), 'maker'); assert.equal(WT.proofOf({ kind: 'tablets', proof: 'maker' }), ''); assert.equal(WT.proofOf(null), '');
+  // the chemical changes what a pack is said to cover, never what counts: any tablets count with a filter before them
+  const safe = chem => WT.safeOf([{ area: 'water', type: 'treatment', kind: 'filter', qty: 1, cap: 100 }, { area: 'water', type: 'treatment', kind: 'tablets', chem, qty: 1, cap: 50 }]).litres;
+  assert.deepEqual([safe('clo2'), safe('chlorine'), safe(undefined)], [50, 50, 50]);
+});
