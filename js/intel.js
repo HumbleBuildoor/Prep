@@ -13,7 +13,8 @@ const NUMBER = '(\\d[\\d,]*(?:\\.\\d+)?)';
 // A unit followed at once by "/", or by "per minute" and the like, is a rate (litres a minute, watt-hours a kilo), not the figure
 // asked for. "20,000mAh / 74Wh", with space round the stroke, is two figures side by side.
 const RATE = '(?!\\/|\\s+(?:per|a|an|each)\\s+(?:min|minute|hour|hr|h|second|sec|s|day|kg|kilo|kilogram)\\b)';
-const unit = (words, by = 1) => [new RegExp(NUMBER + '\\s*(?:' + words + ')' + RATE, 'gi'), by];
+// Pages write "0.02-micron" and "10,000+ liters": a plus sign or a hyphen may stand between the figure and its unit.
+const unit = (words, by = 1) => [new RegExp(NUMBER + '\\+?[\\s-]*(?:' + words + ')' + RATE, 'gi'), by];
 
 /**
  * What can be asked about a piece. say: what the model is told to find. units: how the app reads the figure out of the quoted
@@ -45,14 +46,14 @@ export const KEYS = {
   ip: { label: 'Sealing', grade: true, say: 'its IP rating against water and dust, such as IPX4 or IP67', read: [[/\bIP\s?([X\d])\s?(\d)\b/i, m => `IP${m[1].toUpperCase()}${m[2]}`]] },
   litres: { label: 'Treats', unit: 'L', feeds: 'cap', lo: 0.1, hi: 10000000, say: 'how many litres one unit treats before it is spent or must be replaced (one cartridge, one tablet, one bottle of drops)',
     units: [unit('l\\b|litres?\\b|liters?\\b')] },
-  kind: { label: 'Kind', feeds: 'kind', words: ['filter', 'purifier', 'tablets', 'uv'],
+  kind: { label: 'Type', feeds: 'kind', words: ['filter', 'purifier', 'tablets', 'uv'], names: { filter: 'filter (not viruses)', purifier: 'purifier (stops viruses too)', tablets: 'tablets or drops', uv: 'UV pen' },
     say: 'which one it is by the maker\'s own claims: "filter" (bacteria and parasites, no claim for viruses), "purifier" (the maker claims viruses too), "tablets" (tablets or drops), "uv" (a UV light)' },
   tab: { label: 'Chemical', feeds: 'chem', names: { clo2: 'chlorine dioxide', chlorine: 'chlorine', iodine: 'iodine' }, say: 'for tablets or drops, which chemical they are: chlorine dioxide, chlorine (NaDCC and bleach are chlorine) or iodine',
     read: [[/chlorine dioxide|\bClO2\b/i, 'clo2'], [/\biodine\b/i, 'iodine'], [/\bNaDCC\b|dichloroisocyanurate|troclosene|hypochlorite|\bchlorine\b|\bbleach\b/i, 'chlorine']] },
   pore: { label: 'Pore size', unit: 'micron', grade: true, lo: 0.001, hi: 5, say: 'the pore size in microns', units: [unit('microns?\\b|µm|μm|um\\b')] },
   std: { label: 'Tested to', grade: true, say: 'the named test for microbes it passed: NSF P231, NSF P248, the EPA guide standard, or the WHO scheme',
     read: [[/\bP231\b/i, 'NSF P231'], [/\bP248\b/i, 'NSF P248'], [/\bEPA\b[^.;]{0,60}\b(?:guide|standard|protocol)/i, 'EPA guide standard'], [/\bWHO\b|World Health Organi[sz]ation/, 'WHO scheme']] },
-  backflush: flag('Can be cleaned in the field', 'it can be backflushed, or cleans itself', /back[- ]?flush|back[- ]?wash|self[- ]clean/i),
+  backflush: flag('Can be cleaned in the field', 'it can be backflushed, or cleans itself', /back[- ]?flush|back[- ]?wash|self[- ]clean|cleans itself|field[- ](?:clean|maintain|servic)/i, { neg: false, not: /(?:cannot|can['’]t|not|never) be (?:back|clean)|no way to clean/i }),      // "self-cleaning: no backflushing needed" is a yes
   eol: flag('Shows or stops when spent', 'it stops flowing, or shows clearly, when its cartridge is spent', /stops? (?:flowing|pumping|working)|(?:will not|won\'t|no longer) (?:flow|pump)|fail[- ]?safe|end[- ]of[- ]life|indicator/i, { neg: false }),
   barrier: flag('A barrier, not a medium', 'it filters through hollow fibre or a membrane', /hollow[- ]fib(?:er|re)|ultrafilt|membrane/i),
   lumens: { label: 'Light', unit: 'lm', grade: true, lo: 1, hi: 1000000, say: 'the brightest setting in lumens', units: [unit('lm\\b|lumens?\\b')] },
@@ -188,7 +189,7 @@ const overlap = (a, b) => { const x = str(a).toLowerCase(), y = str(b).toLowerCa
  * 'value' (not one of the words allowed, or a spec whose numbers are not in its quote). clean() adds 'pack' (litres for tablets).
  */
 export function checkFact(f, asks, reply) {
-  const key = str(f && f.key), K = KEYS[key], spec = key === 'spec';
+  const key = (k => (/spec/i.test(k) && !KEYS[k] ? 'spec' : k))(str(f && f.key).replace(/^key[_ ]/i, '')), K = KEYS[key], spec = key === 'spec';      // the model sometimes writes "key_spec"
   if (!spec && (!K || !asks.includes(key))) return { drop: 'key' };
   const url = str(f.url), nu = normUrl(url), quote = str(f.quote).slice(0, 240);
   if (!nu || !(reply.results || []).some(r => normUrl(r.url) === nu)) return { drop: 'source' };
@@ -211,7 +212,7 @@ export function checkFact(f, asks, reply) {
     const value = str(f.value).toLowerCase();
     if (!K.words.includes(value)) return { drop: 'value' };
     if (value === 'purifier' && !PURIFIER_PROOF.test(quote)) return { drop: 'proof' };
-    return { ...base, label: K.label, value, unit: '', feeds: K.feeds || null, proof: mine.some(c => overlap(c.text, quote) || (value === 'purifier' && PURIFIER_PROOF.test(c.text))) ? 'page' : 'quote' };
+    return { ...base, label: K.label, value, ...(K.names ? { text: K.names[value] } : {}), unit: '', feeds: K.feeds || null, proof: mine.some(c => overlap(c.text, quote) || (value === 'purifier' && PURIFIER_PROOF.test(c.text))) ? 'page' : 'quote' };
   }
   const said = numOf(f.value), found = figures(key, quote), hit = said === null ? null : found.find(x => same(x.v, said) || same(x.raw, said));
   if (!hit) return { drop: 'unit' };
@@ -278,7 +279,7 @@ export function ticked(draft, f, it) {
 
 const fig = v => (Number.isInteger(v) ? v.toLocaleString('en-US') : String(v));
 /** How a fact reads in a line: "Energy 1,024 Wh", "Kind purifier", "Takes 3 × AAA". */
-export const sayFact = f => (f.value === true ? f.label : `${f.label} ${typeof f.value === 'number' ? fig(f.value) : f.text || f.value}${f.unit ? ' ' + f.unit : ''}`);
+export const sayFact = f => (f.value === true ? f.label : `${f.label}${typeof f.value === 'number' ? ' ' + fig(f.value) : ': ' + (f.text || f.value)}${f.unit ? ' ' + f.unit : ''}`);
 
 /**
  * What the ticked facts change on the item: { patch, filled }. iso: the day it was looked up; day: that date as the app writes dates.
