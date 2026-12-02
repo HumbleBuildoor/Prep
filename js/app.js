@@ -28,7 +28,7 @@ import * as IN from './intake.js';
 import * as PO from './payoff.js';
 import * as WL from './waterladder.js';
 
-const APP_VERSION = '1.66.0';
+const APP_VERSION = '1.67.0';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -942,6 +942,30 @@ async function fetchClimate(lat, lon) {
   if (!c) throw new Error('no climate');
   return { ...c, altM: C.num(j.elevation) === null ? null : Math.max(0, Math.round(j.elevation)) };
 }
+/**
+ * The rain where the phone is, from ten years of daily totals: for each month the average, a poor week, and the longest dry run
+ * (water.js). The position is rounded to about 10 km before it leaves the phone, and is not kept.
+ */
+async function fetchRain(lat, lon) {
+  const r1 = v => Math.round(v * 10) / 10, y = new Date().getFullYear();
+  const res = await fetch(`${WEATHER}?latitude=${r1(lat)}&longitude=${r1(lon)}&start_date=${y - 10}-01-01&end_date=${y - 1}-12-31&daily=precipitation_sum&timezone=auto`);
+  if (!res.ok) throw new Error('weather ' + res.status);
+  const j = await res.json(), d = j && j.daily, st = d && WT.rainStats(d.time, d.precipitation_sum);
+  if (!st) throw new Error('no rain');
+  return { ...st, at: today() };
+}
+/** Asks the phone where it is, once, and reads the rain there. True when the figures were saved. */
+async function pullRain() {
+  if (!navigator.geolocation) { toast('This browser cannot give a location.'); return false; }
+  toast('Finding where you are…');
+  let pos;
+  try { pos = await new Promise((res, rej) => navigator.geolocation.getCurrentPosition(res, rej, { enableHighAccuracy: false, timeout: 20000, maximumAge: 3600000 })); }
+  catch (e) { toast(e && e.code === 1 ? 'Location is switched off for this app. Allow it in your browser settings.' : 'Could not find where you are.'); return false; }
+  toast('Reading ten years of rain there…');
+  try { S.settings.rain = await fetchRain(pos.coords.latitude, pos.coords.longitude); }
+  catch (e) { toast(navigator.onLine === false ? 'You are offline. Try again with a connection.' : 'Could not reach the weather service. Try again later.'); return false; }
+  return guard(saveSettings);
+}
 const PIN_ICON = '<path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>';
 
 function openFit() {
@@ -1240,6 +1264,7 @@ function openWaterPart(id) {
         <p class="note slt-for">${esc(P.what)} · <b class="slt-tier">${P.tier ? esc(WL.TIERS[P.tier]) : 'No tier yet'}</b></p>
         ${loTrack(P, P.tier, P.next)}
         ${P.next ? `<p class="wps-next"><span class="mono">Next</span><b>${esc(P.next.miss.replace(/^./, c => c.toUpperCase()))}</b></p>` : '<p class="wps-next"><span class="mono">Top of its ladder</span></p>'}
+        ${partFacts(id)}
         ${P.rungs.some(r => r.can || r.said) ? '<span class="mono slt-ask">Tap a rung to say you have it</span>' : ''}
         <div class="slt-rungs" role="group" aria-label="The ladder of ${esc(P.name.toLowerCase())}">${P.rungs.map(row).join('')}</div>
         <p class="note slt-src">A tier is a test you can check, never a brand or a price. The tiers are the app’s own reading of its water research.</p>
@@ -1251,6 +1276,8 @@ function openWaterPart(id) {
       const b = e.target.closest('[data-x], [data-rung]');
       if (!b || busy) return;
       if (b.dataset.x === 'close') return dlg.close();
+      if (b.dataset.x === 'ask') { dlg.close(); return openSituation(SIT.SECTIONS.findIndex(x => x.id === 'water') + 1); }
+      if (b.dataset.x === 'rain') { busy = true; b.disabled = true; const got = await pullRain(); busy = false; if (got) { refresh(); toast('Rain read for where you are.'); } if (dlg.querySelector('.dlg.wps')) paint(); return; }
       if (b.dataset.x === 'tool') { dlg.close(); const [act] = TOOL[id];
         if (act === 'wp-items') { Object.assign(S.f, { area: 'water', loc: '', q: '', st: '' }); location.hash = '#supplies'; } else if (act === 'hold') openHold(); else if (act === 'ways') openWays('treat'); else openSituation(SIT.SECTIONS.findIndex(x => x.id === 'water') + 1);
         return; }
@@ -1263,6 +1290,30 @@ function openWaterPart(id) {
       if (ok) { refresh(); paint(); }
     };
   });
+}
+/**
+ * The figures behind a part, on its sheet. Fill: what one dry spell of rationing takes, against what could be filled. Fetch: what a
+ * day's trips bring, against a day here, and the rain a poor week of this month gives. Both from the household's own answers.
+ */
+function partFacts(id) {
+  const s = S.settings, a = (s.situation || {}).answers || {}, L = v => (v >= 100 || Math.abs(v - Math.round(v)) < 0.05 ? n0(v) : n1(v));
+  const w = waterNow('basic'), fact = (k, v, small = '', cls = '') => `<div class="wf${cls ? ' ' + cls : ''}"><span class="mono">${k}</span><b>${v}</b>${small ? `<small>${small}</small>` : ''}</div>`;
+  if (id === 'fill') {
+    const sums = HOLD.fillSums(HOLD.read(s).fill || []), dry = WT.RATION.offH / 24, nd = w.D * dry, nw = (w.W + w.T) * dry, bar = (have, need) => `<span class="wf-bar" aria-hidden="true"><i style="width:${need > 0 ? Math.round(Math.min(1, have / need) * 100) : 100}%"></i></span>`;
+    return `<div class="wfacts" role="group" aria-label="Rationing, two days on and two days off: a dry spell of 55 hours takes ${L(nd)} litres to drink and ${L(nw)} litres to wash${w.T > 0 ? ' and flush' : ''}. You could fill ${L(sums.drink)} litres to drink and ${L(sums.wash)} litres to wash.">
+      <span class="mono wf-h">Rationing · a 55-hour dry spell</span>
+      ${fact('To drink', `${L(sums.drink)} / ${L(nd)} L`, bar(sums.drink, nd), sums.drink >= nd - 0.05 ? 'ok' : 'short')}${fact(w.T > 0 ? 'To wash, flush' : 'To wash', `${L(sums.wash)} / ${L(nw)} L`, bar(sums.wash, nw), sums.wash >= nw - 0.05 ? 'ok' : 'short')}</div>`;
+  }
+  if (id === 'fetch') {
+    const day = w.D + w.W + w.T, fd = w.fetchDay, hasRain = [].concat(a.source || []).includes('rain'), m2 = C.num(a.rainM2), st = s.rain, mo = new Date().getMonth(), month = new Date(2024, mo, 1).toLocaleDateString(LOC, { month: 'long' });
+    const hand = fd ? fact('By hand', `${L(fd)} L a day`, `${L(C.num(a.fetchL))} L a trip × ${n0(C.num(a.fetchTrips))} · ${fd >= day - 0.05 ? 'more than a day here takes' : `${Math.round(fd / day * 100)}% of a day here`}`)
+      : `${fact('By hand', 'Not said')}<button class="btn small" type="button" data-x="ask">Say what a trip brings</button>`;
+    const rain = !hasRain ? '' : !(m2 > 0) ? `${fact('Rain', 'Sheet not said')}<button class="btn small" type="button" data-x="ask">Say how big your sheet is</button>`
+      : !st ? `${fact('Rain', 'Not read yet', `${L(m2)} m² sheet`)}<button class="btn small" type="button" data-x="rain">Read the rain where you are</button><p class="note">Your position is rounded to about 10 km, sent once to the weather service, and not kept.</p>`
+      : `${fact('Rain', `${L(WT.rainDay(st, m2, today()))} L a day`, `a poor ${esc(month)} week on ${L(m2)} m² · longest dry run ${n0(st.dry[mo] || 0)} d · to wash and flush only`)}<button class="link" type="button" data-x="rain">Moved? Read the rain again</button>`;
+    return `<div class="wfacts" role="group" aria-label="What fetching and rain bring">${hand}${rain}${fd ? '<p class="note">If water is handed out nearby, this is what your trips bring. Whether it comes is not yours to decide, so no day counts on it.</p>' : ''}</div>`;
+  }
+  return '';
 }
 /** The first check of the ladder that still asks for drinking water at home: { n: its level, c: the check, key }. Null when none does. */
 function waterNext() {
@@ -1284,9 +1335,11 @@ function waterNow(posture) {
   // A warned cut is the one where there is time to fill: the household's own containers and tub count, as if warning were sure.
   const warned = { ...ys, situation: { ...(ys.situation || {}), answers: { ...((ys.situation || {}).answers || {}), containersL: mine.containersL, tubL: mine.tubL, warning: 'usually' } } };
   const cases = [['warned', 'Warned', water(scn('wp-warned', { grid: true }), warned)], ['sudden', 'Sudden', water(scn('wp-sudden', { grid: true }), ys)],
-    ['power', 'Power cut', water(scn('wp-power', { tap: true }), ys)], ['unsafe', 'Unsafe tap', water(scn('wp-unsafe', { grid: true, tapState: 'unsafe' }), ys)]]
+    ['power', 'Power cut', water(scn('wp-power', { tap: true }), ys)], ['unsafe', 'Unsafe tap', water(scn('wp-unsafe', { grid: true, tapState: 'unsafe' }), ys)],
+    ['ration', 'Rationed', water(scn('wp-ration', { grid: true, tapState: 'ration' }), warned)]]      // rationing is a schedule, so what could be filled is filled
     .map(([id, name, n]) => ({ id, name, days: !n ? READ_MAX : daysOf(n) }));
-  return { posture, days: daysOf(off), wash: wl ? Math.min(READ_MAX, wl.days) : null, D: p.D || 0, W: p.W || 0, T: p.T || 0, toilet: p.toilet || null, stock: p.stock || {}, cases };
+  return { posture, days: daysOf(off), wash: wl ? Math.min(READ_MAX, wl.days) : null, D: p.D || 0, W: p.W || 0, T: p.T || 0, toilet: p.toilet || null, stock: p.stock || {}, cases,
+    fetchDay: p.fetch ? p.fetch.day : null, rainL: p.rainL || 0 };
 }
 /** The tank: its water to the level of the days, the marks it is read against, and a tick on each one passed. */
 function tankSVG(t, logged) {
@@ -1332,7 +1385,8 @@ function viewWater() {
       ${tile('stored', 'Stored', `${L(drinkL)} L`, st.wash > 0 ? `to drink · ${L(st.wash)} L to wash` : 'to drink', drinkL > 0, '', part('stored').next && part('stored').next.auto === false && nx && nx.c.add ? `Next: <b>${esc(nx.c.add)}</b>` : '')}
       ${tile('fill', 'Fill', hold.fill === null ? 'Not said' : `${L(fillL)} L`, hold.fill === null ? '' : fillL > 0 && w.D > 0 && fl.drink > 0 ? `to fill · +${fmtDays(fl.drink / w.D)} d warned` : 'to fill', fillL > 0)}
       ${tile('safe', 'Make safe', String(ways.n), ways.n === 1 ? 'way to do it' : 'ways to do it', ways.n > 0, `<span class="wp-germ" aria-hidden="true">${germ.map(([g, ok]) => `<i class="${ok ? 'ok' : ''}">${g}</i>`).join('')}</span>`)}
-      ${tile('fetch', 'Fetch', src.length ? src.map(x => SRC[x]).join(', ') : a.source === undefined || (Array.isArray(a.source) && !a.source.length) ? 'Not said' : 'Nothing near', src.length && C.num(a.carryL) > 0 ? `${L(C.num(a.carryL))} L a day by hand` : '', src.length > 0)}</div>`;
+      ${tile('fetch', 'Fetch', w.fetchDay ? `${L(w.fetchDay)} L` : src.length ? src.map(x => SRC[x]).join(', ') : a.source === undefined || (Array.isArray(a.source) && !a.source.length) ? 'Not said' : 'Nothing near',
+        w.fetchDay ? `a day by hand${src.length ? ' · ' + src.map(x => SRC[x]).join(', ').toLowerCase() : ''}` : '', src.length > 0 || !!w.fetchDay)}</div>`;
   const weak = WR.parts.filter(p => p.tier === WR.grade).map(p => p.name);
   const grade = `<div class="wp-grade t${WR.grade}" role="img" aria-label="Water grade: ${WR.grade ? esc(WL.TIERS[WR.grade]) : 'none yet'}. It is the lowest of the four parts${weak.length < 4 ? `: ${esc(weak.join(', '))}` : ''}."><span class="mono">Water grade</span><b>${WR.grade ? esc(WL.TIERS[WR.grade]) : 'None yet'}</b><small>${weak.length < 4 ? `held back by ${esc(weak.join(', ').toLowerCase())}` : 'the lowest of the four parts'}</small></div>`;
   const cases = `<section class="wp-cases" aria-label="When the tap stops"><span class="mono">When the tap stops · days to drink</span><div class="wp-case-row">${w.cases.map(c => `<div class="wp-case" role="img" aria-label="${c.name}: ${c.days === null ? 'nothing logged' : c.days >= READ_MAX ? 'covered for as long as it lasts' : `${dn(c.days)} days`}">${c.days !== null && c.days >= READ_MAX ? `<b class="ok">${svg('<path d="m5 12.5 4.500 4.500L19 7.500"/>')}</b>` : `<b>${dn(c.days)}</b>`}<span class="mono">${c.name}</span></div>`).join('')}</div></section>`;
@@ -1391,6 +1445,8 @@ function fillLeft(list) {
  * Water your home holds: the room there is for stored water, counted in containers, and what could be filled when a cut is coming.
  * The picture comes first: what is stored, the room left, and what filling would add. Changes are kept as they are made.
  */
+/** Logged containers that stand at home with their litres known, and are not yet among what would be filled. */
+const holdGear = fill => { const used = new Set((fill || []).map(r => r.gear).filter(Boolean)); return live().filter(it => GEAR.holdsWater(it) && C.num(it.holdsL) > 0 && (C.num(it.qty) || 0) > 0 && !PLACE_KINDS.includes(kindOf(it.location)) && !isCarried(it) && !used.has(it.id)); };
 function openHold() {
   const s = S.settings;
   let h = HOLD.read(s), edit = null, dirty = false, before = LVL.assess(levelChecks()).passed;
@@ -1439,6 +1495,9 @@ function openHold() {
           return `<li><button class="pdev" type="button" data-row="${esc(r.id)}" aria-label="${esc(r.name)}${n > 1 ? `, ${n} of them` : ''}: ${n1(HOLD.rowL(r))} litres ${wash ? 'to wash' : 'to drink'}. Change it."><span class="pd-ico${wash ? ' wash' : ''}">${svg(k.icon)}</span>
             <span class="pd-main"><b>${esc(r.name)}${n > 1 ? ` × ${n}` : ''}</b><small>${n > 1 ? `${n1(r.l)} L each · ` : ''}${wash ? 'to wash' : 'to drink'}${r.est ? ' · typical size' : ''}</small></span><b class="pd-wh">${n1(HOLD.rowL(r))} L</b><i aria-hidden="true">›</i></button></li>`; }).join('')}</ul>
         ${fill === null ? '<button class="link" type="button" data-x="none">I have nothing to fill</button>' : fill.length ? '' : '<p class="note">Nothing to fill. Containers are cheap, and filling them when a cut is announced is the best single step.</p>'}
+        ${(g => (g.length ? `<span class="mono">From your gear</span><ul class="pdevs">${g.map(it => { const n = Math.max(1, Math.round(C.num(it.qty) || 1)), wash = it.kind === 'bucket';
+          return `<li><button class="pdev gear" type="button" data-gear="${esc(it.id)}" aria-label="${esc(pieceTitle(it))}${n > 1 ? `, ${n} of them` : ''}: ${n1(n * C.num(it.holdsL))} litres. Add it to what you would fill."><span class="pd-ico${wash ? ' wash' : ''}">${svg(HOLD.kindOf(wash ? 'bucket' : 'jerry').icon)}</span>
+            <span class="pd-main"><b>${esc(pieceTitle(it))}${n > 1 ? ` × ${n}` : ''}</b><small>${n1(it.holdsL)} L each · tap to add it</small></span><b class="pd-wh">${n1(n * C.num(it.holdsL))} L</b><i aria-hidden="true">+</i></button></li>`; }).join('')}</ul>` : ''))(holdGear(fill))}
         <span class="mono">Add a container that stands empty</span>
         <div class="ptiles">${HOLD.KINDS.map(k => `<button class="ptile" type="button" data-add="${k.id}">${svg(k.icon)}<b>${esc(k.name || 'Other')}</b></button>`).join('')}</div>
         <p class="note hsafe">Drink only from clean containers that close and are made for food or drink. A tub and open buckets are for washing and flushing.</p>
@@ -1496,6 +1555,12 @@ function openHold() {
         return;
       }
       if (x.x === 'none') { h.fill = []; put(); await persist('Noted.'); const y = dlg.scrollTop; list(); dlg.scrollTop = y; return refresh(); }
+      if (x.gear) {      // a logged container becomes a row of what would be filled, once: the row remembers which piece it came from
+        const it = live().find(i => i.id === x.gear); if (!it) return;
+        const wash = it.kind === 'bucket';
+        h.fill = [...(h.fill || []), { id: uid(), kind: wash ? 'bucket' : 'jerry', name: pieceTitle(it).slice(0, 40), l: C.num(it.holdsL), n: Math.max(1, Math.min(99, Math.round(C.num(it.qty) || 1))), use: wash ? 'wash' : 'drink', est: false, gear: it.id }];
+        put(); await persist(`${pieceTitle(it)} added to what you would fill.`); const y = dlg.scrollTop; list(); dlg.scrollTop = y; return refresh();
+      }
       if (x.add) { const k = HOLD.kindOf(x.add); edit = { id: uid(), kind: k.id, name: k.name, l: k.l, n: 1, use: k.use, est: k.l !== null }; paint(); dlg.scrollTop = 0; return; }
       if (x.row) { const r = (h.fill || []).find(d => d.id === x.row); if (r) { edit = { ...r }; paint(); dlg.scrollTop = 0; } return; }
       if (!edit) return;
@@ -1508,7 +1573,7 @@ function openHold() {
       if (x.x === 'keep') {
         const name = String(edit.name || '').trim() || HOLD.kindOf(edit.kind).name || 'Container', l = C.num(edit.l), n = Math.max(1, Math.min(99, Math.round(C.num(edit.n) || 1)));
         if (l === null || l <= 0) return err('hd-err', 'Say how many litres it holds.');
-        const row = { id: edit.id, kind: edit.kind, name, l, n, use: edit.use === 'wash' ? 'wash' : 'drink', est: !!edit.est && l === HOLD.kindOf(edit.kind).l };
+        const row = { id: edit.id, kind: edit.kind, name, l, n, use: edit.use === 'wash' ? 'wash' : 'drink', est: !!edit.est && l === HOLD.kindOf(edit.kind).l, ...(edit.gear ? { gear: edit.gear } : {}) };
         const cur = h.fill || [], at = cur.findIndex(d => d.id === row.id);
         h.fill = at < 0 ? cur.concat(row) : cur.map(d => (d.id === row.id ? row : d));
         edit = null; put();

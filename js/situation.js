@@ -46,6 +46,12 @@ export const SECTIONS = [
     { id: 'source', q: 'Any water nearby if the taps stay off?', opts: [['pool', 'A pool'], ['river', 'River or lake'], ['rain', 'Rain I could collect'], ['none', 'Nothing', 'No other water source nearby, so long cuts depend entirely on what you store.'], [DK[0], DK[1]]], multi: true, find: 'Look for water near home you could use if the taps stay off: a pool, a river, somewhere to catch rain.' },
     { id: 'carryL', q: 'With the lifts out, how many litres could you carry up in a day?', num: 'L', opts: [[DK[0], DK[1]]],
       when: a => a.homeType !== 'landed' && a.floor !== 'ground' && [].concat(a.source || []).some(x => x === 'pool' || x === 'river'), find: 'Carry a full container up the stairs once to see how many litres a day is realistic.' },
+    // Fetching and rain are the household's own figures: what a trip brings, how many trips, how big a sheet.
+    { id: 'fetchL', q: 'Fetching water: how many litres could you bring home in one trip?', num: 'L', hint: 'What your containers hold, and what you can carry or wheel. A litre weighs a kilogram.', opts: [[DK[0], DK[1]]],
+      find: 'Fill your containers once and carry them home, to learn what one trip brings.' },
+    { id: 'fetchTrips', q: 'And how many trips in a day?', num: 'a day', opts: [[DK[0], DK[1]]], find: 'Decide how many trips a day for water you could keep up.' },
+    { id: 'rainM2', q: 'Catching rain: how big is the sheet you would spread?', num: 'm²', hint: 'Length × width in metres, of what lies open to the sky. A sheet of 2 m by 1 m is 2 m².', opts: [[DK[0], DK[1]]],
+      when: a => [].concat(a.source || []).includes('rain'), find: 'Measure the sheet or tarp you would catch rain with.' },
   ] },
   { id: 'toilet', title: 'Toilet and hygiene', intro: 'Flushing needs far more water than drinking.', qs: [
     { id: 'toiletPlan', q: 'With no tap water, what is the toilet plan?', opts: [['flush', 'Flush with a bucket'], ['bags', 'Lined bucket and bags'], ['none', 'No plan yet', 'No toilet plan for a water cut. Strong bags and a bucket solve it for very little.']] },

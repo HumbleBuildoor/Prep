@@ -89,6 +89,6 @@ export function write(s, h) {
     s.situation = Object.assign({ answers: {}, notes: {}, kinds: {}, other: {} }, s.situation || {});
     s.situation.answers = { ...s.situation.answers, containersL: sums.drink, tubL: sums.wash };
   }
-  s.hold = { v: 1, space: sum === null ? null : space, fill: fill ? fill.map(r => ({ id: r.id, kind: r.kind, name: String(r.name || '').slice(0, 40), l: Math.max(0, num(r.l) || 0), n: Math.max(1, Math.round(num(r.n) || 1)), use: r.use === 'wash' ? 'wash' : 'drink', est: !!r.est })) : null };
+  s.hold = { v: 1, space: sum === null ? null : space, fill: fill ? fill.map(r => ({ id: r.id, kind: r.kind, name: String(r.name || '').slice(0, 40), l: Math.max(0, num(r.l) || 0), n: Math.max(1, Math.round(num(r.n) || 1)), use: r.use === 'wash' ? 'wash' : 'drink', est: !!r.est, ...(r.gear ? { gear: String(r.gear) } : {}) })) : null };      // gear: the logged container this row was made from
   return s;
 }

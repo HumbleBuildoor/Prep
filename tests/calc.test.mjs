@@ -512,6 +512,84 @@ test('making water safe: only what covers bacteria, viruses and parasites counts
   near(WT.plan(OFF, [wi('washing', 5, 20), wi('treatment', 1, 1000, 'filter')], WS, {}, { pets: 3, target: 14, boil: 30 }).drinkDays, 30 / 8.9);
 });
 
+test('fetching: what a day\'s trips bring is the most any outside source gives', () => {
+  const sealed = wi('drinking', 40, 1.5), pure = wi('treatment', 1, 1000, 'purifier'), river = { source: ['river'], boilOk: 'no' };
+  const free = wplan(WCUT, [sealed, pure], river), tight = wplan(WCUT, [sealed, pure], { ...river, fetchL: 5, fetchTrips: 1 });
+  assert.ok(free.drinkDays > 100); assert.equal(free.fetch.day, null);          // with nothing said, a river gives all that can be made safe
+  near(tight.drinkDays, 8 + 5 / 6.9); assert.equal(tight.fetch.day, 5);         // the store for 7.8 days, then 5 L a day is short of 6.9
+  assert.ok(wplan(WCUT, [sealed, pure], { ...river, fetchL: 10, fetchTrips: 2 }).drinkDays > 100);      // 20 L a day covers the day
+  near(wplan(WCUT, [sealed], { source: ['pool'], fetchL: 2, fetchTrips: 1 }).washDays, 2 + 3.7 / 4);      // a pool washes, 2 L a day of the 4: the rest from the 5.7 L drinking spares
+  assert.equal(wplan(WCUT, [sealed], { source: ['pool'], fetchL: 5 }).washDays, Infinity);               // one figure alone is not a limit yet
+  // A day's carrying is shared. Drinking that a river covers for good goes on taking its 6.9 L of the 8 L every day,
+  // so washing has 1.1 L of it and the tubs do the rest: 10 L at 2.9 L a day.
+  const shared = wplan(WCUT, [wi('washing', 1, 10)], { source: ['river'], fetchL: 8, fetchTrips: 1 });
+  assert.equal(shared.drinkDays, Infinity); near(shared.washDays, 3 + (1.1 + 10 - 3 * 2.9) / 4);
+  // The stairs still count when the lifts are out: the smaller of the two is the limit.
+  const OFF = { place: 'home', tap: false, grid: false, shops: false }, up = { ...river, homeType: 'condo', floor: 'high', carryL: 3, fetchL: 10, fetchTrips: 2 };
+  assert.equal(WT.plan(OFF, [sealed, pure], WS, up, { pets: 3, target: 7 }).fetch.stairs, true);
+  near(WT.plan(OFF, [sealed, pure], WS, up, { pets: 3, target: 7 }).drinkDays, WT.plan(OFF, [sealed, pure], WS, { ...up, fetchL: null }, { pets: 3, target: 7 }).drinkDays);
+});
+
+test('rain: a poor week of the month, on the household\'s own sheet, for washing and flushing only', () => {
+  const time = [], mm = [];
+  for (let d = new Date(Date.UTC(2023, 0, 1)); d < new Date(Date.UTC(2025, 0, 1)); d = new Date(d.getTime() + 864e5)) { const m = d.getUTCMonth(); time.push(d.toISOString().slice(0, 10)); mm.push(m === 0 ? 7 : m === 1 ? 0 : m === 2 ? 14 : 3); }
+  const st = WT.rainStats(time, mm);
+  assert.equal(st.years, 2); assert.deepEqual(st.mean.slice(0, 4), [7, 0, 14, 3]); assert.deepEqual(st.poor.slice(0, 4), [7, 0, 14, 3]);
+  assert.deepEqual(st.dry, [0, 29, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);          // February of the leap year: 29 days with no rain
+  assert.equal(WT.rainStats(time.slice(0, 200), mm.slice(0, 200)), null);    // less than a year says nothing
+  // A week's worth in one day is still a poor week if most weeks get less.
+  const burst = WT.rainStats(time, time.map((t, i) => (i % 28 === 0 ? 56 : 0)));
+  assert.ok(burst.mean[3] > 1.5 && burst.mean[3] < 2.5); assert.equal(burst.poor[3], 0); assert.ok(burst.dry[3] >= 27);
+  assert.equal(WT.RUNOFF, 0.8);
+  assert.equal(WT.rainDay(st, 2, '2026-01-15'), 11.2); assert.equal(WT.rainDay(st, 2, '2026-02-15'), 0); assert.equal(WT.rainDay(null, 2, '2026-01-15'), 0); assert.equal(WT.rainDay(st, 0, '2026-01-15'), 0); assert.equal(WT.rainDay(st, 2, ''), 0);
+  // In a plan: rain washes before the stock does, never adds a day of drinking, and counts only for a home that said it can catch it.
+  const sealed = wi('drinking', 40, 1.5), tubs = wi('washing', 2, 20), a = { source: ['rain'], boilOk: 'no' }, run = (ans, rainL) => WT.plan(WCUT, [sealed, tubs], WS, ans, { pets: 3, target: 7, rainL });
+  near(run(a, 0).washDays, 10); near(run(a, 2).washDays, 20.5); assert.equal(run(a, 4).washDays, Infinity);      // 2 L of rain a day: the tubs last twice as long, and rain still does half of the day after
+  near(run({ boilOk: 'no' }, 4).washDays, 10); assert.equal(run({ boilOk: 'no' }, 4).rainL, 0);
+  near(run(a, 50).drinkDays, 54 / 6.9); assert.equal(run(a, 2).rainL, 2);
+  // With a way to make the tubs safe to drink, rain that washes would leave them for drinking: no day of drinking stands on weather.
+  const pure = wi('treatment', 1, 1000, 'purifier'), withP = (rainL) => WT.plan(WCUT, [sealed, tubs, pure], WS, a, { pets: 3, target: 7, rainL });
+  assert.equal(withP(8).drinkDays, withP(0).drinkDays); assert.ok(withP(8).washDays > withP(0).washDays); assert.equal(withP(8).boiledL, withP(0).boiledL);
+  const flush = { ...a, toiletPlan: 'flush', flushL: 4, flushes: 2 };
+  assert.equal(run(flush, 12).flushDays, Infinity); assert.equal(run(flush, 12).washDays, Infinity);       // 12 L of rain a day washes and flushes
+  near(run(flush, 4).flushDays, 40 / 8);                                     // rain washes, so the tubs are free to flush: 40 L at 8 L a day
+  // Through a scenario, the rain comes from the household's own settings: its sheet, and the records read for where it lives.
+  const sa = { ...S, rain: st, situation: { answers: { source: ['rain'], rainM2: 2 } } };
+  const items = [{ area: 'water', type: 'drinking', name: 'Water', qty: 40, cap: 1.5, location: 'Home', confirmed: true }];
+  assert.equal(C.evaluate(scn('water-cut'), items, sa, '2026-01-10').needs.find(n => n.id === 'water').info.rainL, 11.2);
+  assert.equal(C.evaluate(scn('water-cut'), items, sa, '2026-02-10').needs.find(n => n.id === 'water').info.rainL, 0);
+});
+
+test('rationing: two days on, two days off, lived on what was filled', () => {
+  const RAT = { place: 'home', tap: false, tapState: 'ration', grid: true, shops: true }, sealed = wi('drinking', 40, 1.5), dry = 55 / 24;
+  assert.deepEqual(WT.RATION, { onH: 41, offH: 55 });
+  const none = wplan(RAT, [sealed], {});
+  near(none.drinkDays, 3 * 4 + (54 - 3 * 6.9 * dry) / 6.9);                 // the store covers three dry spells, and part of a fourth
+  near(none.washDays, 0); assert.equal(none.ration.dryDays, dry); assert.equal(none.ration.cycleDays, 4); near(none.ration.shortD, 6.9 * dry);
+  const some = wplan(RAT, [sealed], { containersL: 10 });
+  near(some.drinkDays, 9 * 4 + (10 + 54 - 9 * (6.9 * dry - 10)) / 6.9);      // 10 L filled each time stretches the store over nine cycles
+  const full = wplan(RAT, [sealed], { containersL: 20, tubL: 10 });
+  assert.equal(full.drinkDays, Infinity); assert.equal(full.washDays, Infinity);       // enough to fill for a dry spell: it lasts for as long as the rationing does
+  assert.equal(full.fill.way, 'ration'); assert.equal(full.fill.counted, true);
+  assert.equal(wplan(RAT, [sealed], { containersL: 20, tubL: 10, warning: 'never' }).drinkDays, Infinity);      // rationing is a schedule: there is always warning
+  assert.equal(wplan(RAT, [], { containersL: 20 }).drinkDays, Infinity);      // even with nothing stored
+  assert.equal(wplan(RAT, [sealed], { heaterL: 30 }).drinkDays, Infinity);    // a heater's tank is filled by the supply too
+  // Flushing takes what is left of what was filled, then the washing store, never before washing.
+  const fl = { toiletPlan: 'flush', flushL: 4, flushes: 2 };
+  assert.equal(wplan(RAT, [sealed], { ...fl, containersL: 20, tubL: 40 }).flushDays, Infinity);
+  near(wplan(RAT, [sealed, wi('washing', 2, 20)], { ...fl, containersL: 20, tubL: 20 }).flushDays, 12 * 4 + (20 + (20 - 6.9 * dry) - 4 * dry + 40 - 12 * (8 * dry - (20 + (20 - 6.9 * dry) - 4 * dry))) / 8);
+  near(wplan(RAT, [sealed], { ...fl }).flushDays, 0);
+  // A pool or a river washes and flushes. Rain is not counted: rationing comes with drought.
+  const pool = wplan(RAT, [sealed], { ...fl, source: ['pool'] });
+  assert.equal(pool.washDays, Infinity); assert.equal(pool.flushDays, Infinity);
+  const rainy = WT.plan(RAT, [sealed], WS, { source: ['rain'] }, { pets: 3, target: 7, rainL: 50 });
+  near(rainy.washDays, 0); assert.equal(rainy.rainL, 0);
+  // A scenario reads it like any other.
+  const items = [{ area: 'water', type: 'drinking', name: 'Water', qty: 40, cap: 1.5, location: 'Home', confirmed: true }];
+  const need = C.evaluate({ id: 'r', name: '', place: 'home', tap: false, tapState: 'ration', grid: true, shops: true, days: 14, ration: 'household' }, items, S, TODAY).needs.find(n => n.id === 'water');
+  assert.ok(need.days > 0 && need.days < 14); assert.equal(need.info.ration.cycleDays, 4);
+});
+
 test('a tank of days: read against the lengths the ladder asks for', () => {
   assert.deepEqual(WT.MARKS, [3, 7, 14, 30, 90, 365]);
   const t = d => { const x = WT.tank(d); return [x.top, x.marks, x.next, x.prev, x.pct]; };

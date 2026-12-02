@@ -35,6 +35,47 @@ export const TREAT_KINDS = [
   ['purifier', 'Purifier, tested for viruses too', 'Covers bacteria, viruses and parasites.', 'Counts on its own. Only if it is tested for all three: NSF P231, or 2 or 3 stars from the WHO.'],
   ['uv', 'UV pen', 'Covers bacteria, viruses and parasites, in clear water.', 'Counts on its own. Strain cloudy water through cloth first, and keep its batteries charged.'],
 ];
+// Fetching. Water from outside the home is carried, and a litre weighs a kilogram. Once the household has said what one trip brings
+// and how many trips a day it would make, that is the most any outside source gives in a day, whatever the source could give.
+//
+// Rain. A millimetre of rain on a square metre is a litre. What is caught is less: evaporation, spills and the first dirty flush
+// that is thrown away. The share kept here is 0.8 (BRANZ, bulletin 503, rainwater harvesting; the SuSanA rainwater factsheet gives
+// over 0.9 for a metal roof down to 0.2 for thatch). Rain is washing and flushing water as it falls. It is not counted for
+// drinking: roof rain is linked to disease and needs full treatment first (Hamilton and others, npj Clean Water, 2019).
+// How much to count on is read from years of daily records for the place: a poor week of the month, not an average one.
+// It is never counted in rationing, which comes with drought: the rain fails when the taps do.
+export const RUNOFF = 0.8;
+/**
+ * What rain can be counted on, month by month, from years of daily totals. time: ISO days, mm: millimetres each day.
+ * Returns { mean: [12] mm a day, poor: [12] mm a day in a poor week (the lower quartile of the seven-day runs that begin in the
+ * month), dry: [12] the longest run of days under 1 mm that began in the month, years }. Null with less than a year of days.
+ */
+export function rainStats(time, mm) {
+  const days = [];
+  (time || []).forEach((t, i) => { const v = num((mm || [])[i]), m = Number(String(t).slice(5, 7)) - 1; if (v !== null && v >= 0 && m >= 0 && m < 12) days.push([m, v]); });
+  if (days.length < 365) return null;
+  const sum = Array(12).fill(0), n = Array(12).fill(0), weeks = Array.from({ length: 12 }, () => []), dry = Array(12).fill(0), r1 = v => Math.round(v * 10) / 10;
+  let run = 0, began = 0, week = 0;
+  days.forEach(([m, v], i) => {
+    sum[m] += v; n[m]++;
+    week += v; if (i >= 7) week -= days[i - 7][1];
+    if (i >= 6) weeks[days[i - 6][0]].push(week / 7);
+    if (v < 1) { if (!run) began = m; run++; if (run > dry[began]) dry[began] = run; } else run = 0;
+  });
+  const q25 = w => { const s = w.slice().sort((x, y) => x - y); return s[Math.floor((s.length - 1) * 0.25)]; };
+  return { mean: sum.map((x, k) => (n[k] ? r1(x / n[k]) : null)), poor: weeks.map(w => (w.length >= 20 ? r1(Math.max(0, q25(w))) : null)), dry, years: Math.round(days.length / 365.25) };
+}
+/** Litres of rain a day to count on: the household's own sheet, in a poor week of this month where it lives. 0 when either is not known. */
+export function rainDay(stats, m2, isoDay) {
+  const m = Number(String(isoDay || '').slice(5, 7)) - 1, poor = stats && Array.isArray(stats.poor) ? num(stats.poor[m]) : null, area = num(m2);
+  return poor !== null && area > 0 ? Math.round(area * poor * RUNOFF * 10) / 10 : 0;
+}
+
+// Rationing: supply that comes and goes on a schedule. The cycle is the one the Klang Valley lived on for about two months in 2014:
+// two days on, two days off, which was 41 hours of supply and then 55 hours dry (Malay Mail). A household lives on what it filled,
+// one dry spell at a time, and what it cannot fill it takes from its store. Each spell of supply fills the containers again.
+export const RATION = { onH: 41, offH: 55 };
+
 /** The lengths a store of water is read against, in days: the rungs of the ladder that are a length of time. */
 export const MARKS = [3, 7, 14, 30, 90, 365];
 /**
@@ -117,7 +158,9 @@ export function washLitres(s, posture) {
  * items    water items within reach in this scenario
  * s        settings: adults, kids, drinkL, drinkHotL, drinkMoveL, wash*L, reserveDays, petWaterEach
  * a        the questionnaire's answers (tapInCut, tapRun, heaterL, source, carryL, floor, homeType, boilOk, containersL, tubL, warning,
- *          toiletPlan, flushL, flushes)
+ *          toiletPlan, flushL, flushes, fetchL, fetchTrips)
+ * o        { pets, target, boil, share, posture, rainL: litres of rain a day to count on (rainDay), for a home that said it could catch rain }
+ * scn.tapState 'ration' is supply on a schedule (RATION): the days are worked out one cycle at a time, not day by day.
  * o        { pets: how many animals drink from this stock, target: days the scenario runs, posture?: override,
  *            boil?: litres that can be boiled (Infinity on a hob that works, a number on a stove's fuel, 0 with no way to boil).
  *            Left out, it is Infinity when mains power is on and 0 otherwise. }
@@ -176,7 +219,11 @@ export function plan(scn, items, s, a, o) {
   const pool = src.includes('pool'), river = src.includes('river');
   // With the lifts out on an upper floor, outside water is limited to what can be carried up in a day.
   const upper = a.homeType !== 'landed' && a.floor !== 'ground';
-  const carry = !scn.grid && upper ? Math.max(0, num(a.carryL) || 0) : Infinity;
+  // And to what a day's trips bring, once the household has said: its own litres a trip, and its own trips a day.
+  const fetchDay = num(a.fetchL) > 0 && num(a.fetchTrips) > 0 ? num(a.fetchL) * num(a.fetchTrips) : Infinity;
+  const carry = Math.min(!scn.grid && upper ? Math.max(0, num(a.carryL) || 0) : Infinity, fetchDay);
+  const rain = !away && src.includes('rain') && scn.tapState !== 'ration' ? Math.max(0, num(o.rainL) || 0) : 0;
+  out.fetch = away ? null : { day: fetchDay === Infinity ? null : fetchDay, stairs: !scn.grid && upper }; out.rainL = rain;
   // Boiling: unlimited on a hob that works, limited by fuel on a portable stove, and only if the household accepts boiled water.
   let boilLeft = a.boilOk === 'no' || away ? 0 : o.boil !== undefined ? Math.max(0, o.boil) : scn.grid ? Infinity : 0;
   const hob = boilLeft === Infinity;
@@ -191,11 +238,33 @@ export function plan(scn, items, s, a, o) {
     : tap.byPower ? (tap.assumed ? 'maybe' : a.tapInCut === 'no' || a.tapRun === 'once' ? 'no' : 'running')
     : a.warning === 'never' ? 'no' : a.warning === 'usually' ? 'warning' : 'maybe';
   const fillCounts = !scn.real && (way === 'running' || way === 'warning');
+  if (scn.tapState === 'ration' && !away) {
+    // One cycle: a dry spell, then supply. The dry spell is lived on what was filled (the heater's tank is filled by the supply too),
+    // and what that is short of comes from the store. Drinking first; what is left of the clean containers washes; what is left of
+    // that flushes. A pool or a river washes and flushes for as long as it can be reached.
+    const dry = RATION.offH / 24, cyc = (RATION.onH + RATION.offH) / 24, wet = pool || river, contAll = cont + stock.heater;
+    const needD = D * dry, shortD = Math.max(0, needD - contAll), spare = Math.max(0, contAll - needD);
+    const needW = wet ? 0 : W * dry, shortW = Math.max(0, needW - tub - spare), left = Math.max(0, tub + spare - needW);
+    const needT = wet ? 0 : T * dry, shortT = Math.max(0, needT - left);
+    // Whole cycles the store covers, then how far into the next dry spell what was filled and what is left of the store reach.
+    const span = (short, store, perDay, fill) => { if (short <= 1e-9) return Infinity; const n = Math.floor(store / short + 1e-9); return n * cyc + Math.min(dry, (fill + store - n * short) / perDay); };
+    out.drinkDays = D > 0 ? span(shortD, stock.sealed - stock.reserve + stock.filled, D, Math.min(contAll, needD)) : Infinity;
+    out.washDays = W > 0 ? span(shortW, stock.wash, W, Math.min(tub + spare, needW)) : Infinity;
+    out.flushDays = T > 0 ? (shortW > 1e-9 ? Math.min(dry, left / T) : span(shortT, stock.wash, T, Math.min(left, needT))) : Infinity;      // the store washes before it flushes
+    out.washCounted = W > 0; out.flushCounted = T > 0;
+    out.fill = { drink: cont, wash: tub, way: 'ration', counted: true, drinkDays: D > 0 ? cont / D : 0, washDays: W > 0 ? tub / W : 0 };
+    out.ration = { dryDays: dry, cycleDays: cyc, needD, needW: W * dry, needT: T * dry, shortD, shortW, shortT };
+    return out;
+  }
   let sealed = stock.sealed - stock.reserve, filled = stock.filled + stock.heater + (fillCounts ? cont : 0), wash = stock.wash + (fillCounts ? tub : 0), treat = stock.treat;
   let dDays = D > 0 ? null : Infinity, wDays = W > 0 ? null : Infinity, fDays = T > 0 ? null : Infinity;
+  const took = { dC: 0, wC: 0, wR: 0 };      // what drinking and washing go on taking of the day's carrying and rain, once they are met for good
   for (let t = 0; t < HORIZON && (dDays === null || wDays === null || fDays === null); t++) {
     const now = tapOn(t);
-    let carryLeft = carry, washDrew = 0;
+    // What can be carried in a day, and the day's rain, are shared: a need that is met for good goes on taking its share of each
+    // on the days after, so the next need is not handed the same litres twice. Rain is a flow: what a day does not use is not kept.
+    let carryLeft = Math.max(0, carry - (dDays === Infinity ? took.dC : 0) - (wDays === Infinity ? took.wC : 0)), washDrew = 0, rainLeft = Math.max(0, rain - (wDays === Infinity ? took.wR : 0));
+    let dC = 0, wC = 0, wR = 0;
     if (dDays === null) {
       let need = now === 'on' ? 0 : D, finite = false;
       if (need > 0) {
@@ -209,7 +278,7 @@ export function plan(scn, items, s, a, o) {
         if (now === 'unsafe') got = Math.min(need, cap);
         else if (away) { if (carried >= D - 1e-9) got = Math.min(need, treat); }
         else {
-          if (river) { got = Math.min(need, cap, carryLeft); carryLeft -= got; }
+          if (river) { got = Math.min(need, cap, carryLeft); carryLeft -= got; dC = got; }
           const fromStock = Math.min(need - got, cap - got, wash);
           if (fromStock > 0) { wash -= fromStock; got += fromStock; finite = true; }
         }
@@ -221,13 +290,14 @@ export function plan(scn, items, s, a, o) {
         need -= got;
       }
       if (need > 1e-9) dDays = t + (D - need) / D;
-      else if (!finite && steady(t)) dDays = Infinity;
+      else if (!finite && steady(t)) { dDays = Infinity; took.dC = dC; }
     }
     if (wDays === null) {
       let need = now === 'off' ? W : 0, finite = false;
       if (need > 0) {
         // What can be replaced is used before what is stored: a pool or river first, then washing stock.
-        if (pool || river) { const b2 = Math.min(need, carryLeft); carryLeft -= b2; need -= b2; }
+        if (pool || river) { const b2 = Math.min(need, carryLeft); carryLeft -= b2; need -= b2; wC = b2; }
+        if (rainLeft > 0) { const r = Math.min(need, rainLeft); rainLeft -= r; need -= r; wR = r; }
         const b1 = Math.min(need, wash); wash -= b1; need -= b1; washDrew = b1;
         if (b1 > 0) finite = true;
         if (need > 1e-9) {                                      // drinking water the rest of the scenario does not need
@@ -239,7 +309,7 @@ export function plan(scn, items, s, a, o) {
         }
       }
       if (need > 1e-9) wDays = t + (W - need) / W;
-      else if (!finite && steady(t) && (carry === Infinity || dDays !== null)) wDays = Infinity;
+      else if (!finite && steady(t) && (carry === Infinity || dDays !== null)) { wDays = Infinity; took.wC = wC; took.wR = wR; }
     }
     if (fDays === null) {
       // Flushing comes last. What can be replaced first, then the washing stock, less what washing and cooking will draw from it
@@ -247,6 +317,7 @@ export function plan(scn, items, s, a, o) {
       let need = now === 'off' ? T : 0, finite = false;
       if (need > 0) {
         if (pool || river) { const c1 = Math.min(need, carryLeft); carryLeft -= c1; need -= c1; }
+        if (rainLeft > 0) { const r = Math.min(need, rainLeft); rainLeft -= r; need -= r; }
         const keep = wDays === null ? washDrew * Math.max(0, target - (t + 1)) : 0;
         const c2 = Math.min(need, Math.max(0, wash - keep)); wash -= c2; need -= c2;
         if (c2 > 0) finite = true;
@@ -261,6 +332,9 @@ export function plan(scn, items, s, a, o) {
   out.flushDays = fDays === null ? HORIZON : fDays;
   out.washCounted = W > 0 && !(state === 'unsafe' && tap.stopsAfter === null);
   out.flushCounted = T > 0 && !(state === 'unsafe' && tap.stopsAfter === null);
+  // Rain is weather, and no day of drinking stands on it. Rain that washes leaves stored water unused, and with a way to make it
+  // safe that water could be drunk: so drinking is read from the same plan with no rain. Rain lengthens washing and flushing only.
+  if (rain > 0) { const dry = plan(scn, items, s, a, { ...o, rainL: 0 }); out.drinkDays = dry.drinkDays; out.boiledL = dry.boiledL; }
 
   // The first move: fill what can be filled before the taps stop. Not counted above, because it may not be possible.
   if (way) {

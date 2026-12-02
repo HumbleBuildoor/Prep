@@ -303,7 +303,7 @@ export function evaluate(scn, items, s, today, labelOf) {
   // Fuel boils water before it cooks food, so the water plan is told how much the fuel in reach could boil.
   const w = by('water');
   const boil = heat.kitchen ? Infinity : heat.stove && !away && minPerL > 0 ? fuelHave / minPerL : 0;
-  const wo = { pets: petsIn ? pets : 0, target, boil, share };
+  const wo = { pets: petsIn ? pets : 0, target, boil, share, rainL: W.rainDay(s.rain, a.rainM2, today) };
   const wp = W.plan(scn, w, s, a, wo);
   if (wp.needed) {
     const wl = (key, label, days, perDay, extra) => Object.assign({ key, label, have: Number.isFinite(days) ? days * perDay : Infinity, unit: 'L', perDay, days }, extra || {});
