@@ -27,6 +27,7 @@ An offline-first web app that takes a household from level 0 to level 100 of pre
 - **To do.** Every open mission in order, each with the level it belongs to, then gaps, open questions and dates.
 - **Live mode** for an event that is happening now: what to do first, how long each need lasts, and the day's water.
 - **Two looks.** Prep season is the full display. SHTF is black and still, to spare the battery. The choice is in Settings.
+- **Overwatch.** One line under the dial says the weightiest thing right now: a threat from outside, what runs out first, something the household's own answers flag, or a date. It is worked out by the app's own rules, offline, and nothing is sent. A tap opens its panel: today's moves, the watch, and the jobs. Asking Claude where things should go, or to review the stockpile, starts from there, with your own key and only when you press the button. The words can be turned off; the mark stays, and holds still in the SHTF look.
 - **One thing first.** Each screen opens on one number and one next step. Home is the rank, the days of water, food and power, and one mission; the levels, the ranks, fallbacks, proof and the scenarios are one tap down. To do is a short line for each mission, and each group is a row with its count. State is the people, the places and the plan.
 - **Photos** of each item, with optional label reading and advice from Claude through your own Anthropic API key.
 

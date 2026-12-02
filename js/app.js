@@ -27,8 +27,9 @@ import { GLYPH } from './glyphs.js';
 import * as IN from './intake.js';
 import * as PO from './payoff.js';
 import * as WL from './waterladder.js';
+import * as OW from './overwatch.js';
 
-const APP_VERSION = '1.69.1';
+const APP_VERSION = '1.70.0';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -2055,9 +2056,7 @@ function viewMore() {
       <p class="note">Oil is the category named "${esc(s.oilCategory)}" and sweeteners the one named "${esc(s.sweetCategory)}".</p>${save}`) + '</form>' +
 
     fold('key', 'Claude: labels and advice', S.apiKey ? `Key ends ${esc(S.apiKey.slice(-4))}` : '<span class="d-eatfirst">No key</span>', `
-      <p class="note">With your own Anthropic API key, Claude reads the pack from your photos and fills in the form for you to check. The same key runs Ask Claude, here. The key stays on this phone. Photos go to Anthropic only when you tap Read label, and your list of items (never photos) only when you tap Ask Claude. Use a key made for this app, with a spend limit.</p>
-      ${live().length ? `<div class="ask2"><button class="btn" type="button" data-act="advise" data-v="place">${svg(PIN_ICON, ' width="20" height="20"')}Where things should go</button>
-      <button class="btn" type="button" data-act="advise" data-v="review">${svg('<path d="M9 11.5l2 2 4-4.5M5 4h14v16H5z"/>', ' width="20" height="20"')}Review my stockpile</button></div><p class="note">Ask Claude sends your list, never photos.</p>` : ''}
+      <p class="note">With your own Anthropic API key, Claude reads the pack from your photos and fills in the form for you to check. The same key runs Placement and Review, in Overwatch. The key stays on this phone. Photos go to Anthropic only when you tap Read label, and your list of items (never photos) only when you tap Ask Claude. Use a key made for this app, with a spend limit.</p>
       <label class="f">API key<input id="k-key" class="secret" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="${S.apiKey ? 'Saved. Paste a new one to replace it' : 'sk-ant-…'}"></label>
       <label class="f">Model<select id="k-model">${MODELS.map(m => opt(m.id, m.label, s.apiModel)).join('')}</select></label>
       <label class="f">Dates on packs are usually written<select id="k-dates">${opt('', `From this phone${(DATE_ORDERS.find(o => o[0] === phoneDates()) || [])[1] ? ': ' + DATE_ORDERS.find(o => o[0] === phoneDates())[1].toLowerCase() : ''}`, s.packDates || '')}${DATE_ORDERS.map(o => opt(o[0], o[1], s.packDates || '')).join('')}</select></label>
@@ -4165,7 +4164,10 @@ function levelCard(more = {}) {
   // What needs attention, by name: the lights on the dial are small, so each one that is red or amber is also a button here.
   const need = mon.list.filter(x => ['warn', 'watch'].includes(mon.states[x.id].level)).sort((p, q) => (mon.states[q.id].level === 'warn') - (mon.states[p.id].level === 'warn'));
   if (need.length) h += `<div class="needs" role="group" aria-label="Needs attention">${need.slice(0, 4).map(x => `<button class="need lv-${mon.states[x.id].level}" type="button" data-act="levels" data-sys="${x.id}" aria-label="${esc(x.name)}: ${mon.states[x.id].level === 'warn' ? 'red' : 'to watch'}. Open it."><i aria-hidden="true"></i>${esc(x.name)}</button>`).join('')}${need.length > 4 ? `<button class="need more" type="button" data-act="monitor" aria-label="And ${need.length - 4} more. Open the command centre.">+${need.length - 4}</button>` : ''}</div>`;
-  h += `<button class="lvl-scan${need.length ? ' named' : ''}" type="button" data-act="monitor" aria-label="Command centre. ${esc(mw.said)}. Open it."><span class="sc-line sc-${mw.sys.cls}"><i aria-hidden="true"></i>${esc(mw.sys.line)}</span><span class="sc-line sc-${mw.out.cls}"><i aria-hidden="true"></i>${esc(mw.out.line)}</span></button>`;
+  // Overwatch speaks under the dial: one line, the weightiest thing, from the app's own rules. Muted, the mark alone stays.
+  const ow = owMoves(all, mw)[0];
+  h += owMuted() ? `<button class="owline quiet" type="button" data-act="overwatch" aria-label="Overwatch. Its words are off. Open it.">${OW_MARK}<span class="mono">Overwatch</span></button>`
+    : `<button class="owline k-${ow.kind}" type="button" data-act="overwatch" aria-label="Overwatch: ${esc(OW.line([ow]))} Open it.">${OW_MARK}<span class="ow-t"><b>${esc(OW.line([ow]))}</b></span><i aria-hidden="true">›</i></button>`;
   h += `<div class="reads-top mono">If everything stopped today</div><div class="reads">${stops.map((r, i) => { const d = r.days, x = held ? Math.max(0, (held[i].days ?? 0) - (d ?? 0)) : 0, cls = d === null ? 'none' : d < 1 ? 'bad' : d < 3 ? 'low' : 'ok';
       return `<button class="read r-${cls}" type="button" data-act="board" data-v="${r.id}" aria-label="${r.label}: ${d === null ? 'not logged' : `${readDays(d)} days`}${x >= 0.05 ? `, and ${fmtDays(x)} more held back in the grab bags` : ''}. Open the ${r.label.toLowerCase()} ${r.id === 'water' ? 'page' : 'board'}."><span class="mono">${areaIcon(r.id)}${r.label}</span><span class="read-n"><b>${readDays(d)}</b><small>${d === null ? 'not logged' : r.id === 'power' && ownUse() ? 'days at your use' : 'days'}</small></span><span class="bar${x >= 0.05 ? ' has-res' : ''}"><i style="width:${d === null ? 0 : Math.round(Math.min(1, d / 14) * 100)}%;animation-delay:${0.4 + i * 0.15}s"></i>${x >= 0.05 ? `<i class="res" style="width:${Math.max(2, Math.round(Math.min(1, x / 14) * 100))}%"></i>` : ''}</span></button>`; }).join('')}</div>${held && stops.some((r, i) => (held[i].days ?? 0) - (r.days ?? 0) >= 0.05) ? '<button class="reads-res mono" type="button" data-act="reserve"><i></i>more in the grab bags, held back for leaving</button>' : ''}`;
   if (m) {
@@ -4192,6 +4194,65 @@ function levelCard(more = {}) {
   more.rungs = `<button class="rungs" data-act="ladder" aria-label="Open the ladder of ranks"><span class="rungs-top"><span class="mono">Ranks</span></span>
       <span class="rung-row">${LVL.LEVELS.map(L => `<span class="rung${L.n <= v.passed ? ' done' : v.next && L.n === v.next.n ? ' now' : ''}"><i></i><small>${L.n / 10}</small></span>`).join('')}</span></button>`;
   return h + '</section>';
+}
+
+// ---------- Overwatch ----------
+// One panel for everything the app works out or asks a model about. Step one is rules only: what matters most today, the watch
+// outside, and the ways into the jobs. Nothing here calls a model unless a button that says so is pressed.
+const OW_MARK = '<svg class="owm" viewBox="0 0 48 48" aria-hidden="true"><circle class="owm-ring r1" cx="24" cy="24" r="21" pathLength="100" stroke-dasharray="22 11 30 37"/><circle class="owm-ring r2" cx="24" cy="24" r="15.5" pathLength="100" stroke-dasharray="40 10 12 38"/><circle class="owm-ring r3" cx="24" cy="24" r="10" pathLength="100" stroke-dasharray="7 5.5"/><circle class="owm-halo" cx="24" cy="24" r="4.2"/><circle class="owm-core" cx="24" cy="24" r="4.2"/></svg>';
+/** Whether Overwatch's words on Home are off, on this device. */
+const owMuted = () => { try { return localStorage.getItem('prep.ow.mute') === '1'; } catch (e) { return false; } };
+/** What matters most right now, from the app's own figures: the watch outside, what runs out first, the household's flags, dates. */
+function owMoves(all, mw) {
+  const r = all || stopEval(), w = mw || monitorWords(monitorNow(r)), m = todoModel(), am = activeMission();
+  return OW.moves({ reads: stopDays(null, r), threat: ['warn', 'watch'].includes(w.ping) ? { text: w.out.line, level: w.ping } : null,
+    flags: m.flags.map(x => ({ text: x.f.text, where: x.f.section })), due30: m.dates.d30.length, mission: am ? { title: am.b.title, add: am.c.add || '' } : null });
+}
+function openOverwatch() {
+  openDlg(() => {
+    const GO = { watch: 'Open', todo: 'To do', mission: 'Start' };
+    const paint = () => {
+      const all = stopEval(), mon = monitorNow(all), mw = monitorWords(mon), ms = owMoves(all, mw).slice(0, 3), muted = owMuted(), n = live().length;
+      const job = (x, icon, name, sub, on = true) => `<button class="ow-job${on ? '' : ' wait'}" type="button" ${on ? `data-x="${x}"` : 'aria-disabled="true" tabindex="-1"'} aria-label="${name}: ${sub}">${svg(icon)}<b>${name}</b><small>${sub}</small></button>`;
+      dlg.innerHTML = `<div class="dlg ow"><div class="dlg-head"><span class="ow-h">${OW_MARK}<h2>Overwatch</h2></span><button class="btn small" type="button" data-x="close">Close</button></div>
+        <span class="ow-brain" role="note"><i aria-hidden="true"></i>Rules · works offline · nothing is sent</span>
+        <span class="mono ow-sec">Today</span>
+        <div class="ow-moves">${ms.map((x, i) => `<div class="ow-move k-${x.kind}"><span class="ow-n" aria-hidden="true">${i + 1}</span><span class="ow-mt"><b>${esc(x.text)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span>${x.go ? `<button class="btn small" type="button" data-go="${esc(x.go)}">${GO[x.go] || 'Open'}</button>` : ''}</div>`).join('')}</div>
+        <span class="mono ow-sec">Watch</span>
+        <button class="lvl-scan" type="button" data-x="monitor" aria-label="Command centre. ${esc(mw.said)}. Open it."><span class="sc-line sc-${mw.sys.cls}"><i aria-hidden="true"></i>${esc(mw.sys.line)}</span><span class="sc-line sc-${mw.out.cls}"><i aria-hidden="true"></i>${esc(mw.out.line)}</span></button>
+        <span class="mono ow-sec">Jobs</span>
+        <div class="ow-jobs">${job('intake', '<path d="M12 4v10M8 10l4 4 4-4M5 19h14"/>', 'Intake', 'Bring in a list you keep')}
+          ${job('place', '<path d="M4 8h12M12 4l4 4-4 4M20 16H8M12 12l-4 4 4 4"/>', 'Placement', n ? 'Asks Claude where things should go' : 'Log something first', n > 0)}
+          ${job('review', '<path d="M9 11.5l2 2 4-4.5M5 4h14v16H5z"/>', 'Review', n ? 'Asks Claude to check your stockpile' : 'Log something first', n > 0)}
+          ${job('', '<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.500"/>', 'Gear intel', 'Coming', false)}
+          ${job('', '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.500 2.300c-.7.4-1 .9-1 1.700M12 17h0"/>', 'Explain', 'Coming', false)}</div>
+        <p class="note">Placement and Review send your list to Claude with your own key, never photos, and only after you press the button on their own screen.</p>
+        <div class="ow-foot"><label class="c"><input id="ow-mute" type="checkbox"${muted ? '' : ' checked'}><span>Say it on Home</span></label></div></div>`;
+    };
+    paint();
+    dlg.onchange = e => {
+      if (e.target.id !== 'ow-mute') return;
+      try { if (e.target.checked) localStorage.removeItem('prep.ow.mute'); else localStorage.setItem('prep.ow.mute', '1'); } catch (err) { /* storage blocked: the choice lasts until the app is closed */ }
+      if (S.view === 'ready') render();
+      toast(e.target.checked ? 'Overwatch speaks on Home.' : 'Words off on Home. The mark stays.');
+    };
+    dlg.onclick = e => {
+      const b = e.target.closest('[data-x], [data-go]'); if (!b) return;
+      const x = b.dataset.x, go = b.dataset.go;
+      if (x === 'close') return dlg.close();
+      if (x === 'monitor') return openMonitor();
+      if (x === 'intake') return openIntake();
+      if (x === 'place' || x === 'review') return openAdvisor(x);
+      if (!go) return;
+      dlg.close();
+      if (go === 'watch') openMonitor();
+      else if (go === 'todo') location.hash = '#todo';
+      else if (go === 'mission') { const am = activeMission(); if (am) goAct(am.c.act, am.key); }
+      else if (go.startsWith('board:')) { const id = go.slice(6);
+        if (id === 'water') location.hash = '#water';
+        else { Object.assign(S.f, { area: id, loc: '', q: '', st: '' }); if (S.view === 'supplies') { render(); main.scrollTop = 0; } else location.hash = '#supplies'; } }
+    };
+  });
 }
 
 /** Does what a level check asks for: opens the right screen. */
@@ -4283,14 +4344,17 @@ const PILLARS = [
   { id: 'water', name: 'Water', act: 'go', v: '#water', days: true }, { id: 'food', name: 'Food', act: 'board', v: 'food', days: true }, { id: 'power', name: 'Power', act: 'board', v: 'power', days: true },
   { id: 'health', name: 'Health', wait: 'next' }, { id: 'shelter', name: 'Shelter', wait: 'soon' }, { id: 'comms', name: 'Comms', wait: 'soon' },
   { id: 'leaving', name: 'Leaving', act: 'places' }, { id: 'operator', name: 'Operator', act: 'go', v: '#operator' }, { id: 'security', name: 'Security', wait: 'later' },
+  { id: 'overwatch', name: 'Overwatch', act: 'overwatch' },
 ];
 const pillarIcon = id => ({ water: AREA_ICON.water, food: AREA_ICON.food, power: AREA_ICON.power, health: ICON.skill, shelter: GEAR.CAP_ICON.shelter, comms: GEAR.CAP_ICON.comms, leaving: ICON.place, operator: ICON.you,
-  security: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>' })[id];
+  security: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  overwatch: '<circle cx="12" cy="12" r="2.2"/><path d="M12 3a9 9 0 0 1 9 9M3 12a9 9 0 0 0 9 9M12 6.800A5.200 5.200 0 0 0 6.800 12M17.200 12A5.200 5.200 0 0 1 12 17.200"/>' })[id];
 /** Opens the pillars above the bar. Each one that is built carries its own figure: days at home, the loadout's set, the places listed. */
 function openPillars() {
   const pil = pilBox, btn = $('#nav .nav-pil'), stops = stopDays(), lo = loadoutNow(), kit = lo.kits[S.me ?? -1] || lo.kits[lo.least], set = LO.setName(kit.grade.set), places = PLACE_KINDS.reduce((x, k) => x + locsOf(k).length, 0);
-  const fig = p => { if (p.wait) return p.wait; if (p.days) { const d = (stops.find(r => r.id === p.id) || {}).days; return d === null || d === undefined ? 'not logged' : `${readDays(d)} d`; } return p.id === 'operator' ? set || 'No set yet' : plural(places, 'place'); };
-  const said = p => (p.wait ? 'not built yet' : p.days ? (fig(p) === 'not logged' ? 'nothing logged' : `${fig(p).replace(' d', '')} days at home`) : p.id === 'operator' ? `${set || 'no set yet'}, ${kit.coverage.filled} of ${kit.coverage.of} slots filled` : `${plural(places, 'place')} listed`);
+  const fig = p => { if (p.wait) return p.wait; if (p.days) { const d = (stops.find(r => r.id === p.id) || {}).days; return d === null || d === undefined ? 'not logged' : `${readDays(d)} d`; } return p.id === 'operator' ? set || 'No set yet' : p.id === 'overwatch' ? (owTop.kind === 'ok' ? 'all quiet' : plural(owN, 'move')) : plural(places, 'place'); };
+  const said = p => (p.wait ? 'not built yet' : p.days ? (fig(p) === 'not logged' ? 'nothing logged' : `${fig(p).replace(' d', '')} days at home`) : p.id === 'operator' ? `${set || 'no set yet'}, ${kit.coverage.filled} of ${kit.coverage.of} slots filled` : p.id === 'overwatch' ? (owTop.kind === 'ok' ? 'all quiet' : `${plural(owN, 'move')} to look at`) : `${plural(places, 'place')} listed`);
+  const owAll = owMoves(), owTop = owAll[0], owN = owAll.length;
   const wait = PILLARS.filter(p => p.wait);
   pil.innerHTML = `<div class="pil-grid" role="menu" aria-label="Pillars">${PILLARS.filter(p => !p.wait).map(p => `<button class="pil-t" type="button" role="menuitem" ${p.wait ? 'aria-disabled="true" tabindex="-1"' : `data-act="${p.act}"${p.v ? ` data-v="${p.v}"` : ''}`} data-p="${p.id}" aria-label="${p.name}: ${esc(said(p))}">${svg(pillarIcon(p.id))}<b>${p.name}</b><small class="mono">${esc(fig(p))}</small></button>`).join('')}</div>
     ${wait.length ? `<p class="pil-wait mono" aria-label="Not built yet: ${wait.map(p => p.name).join(', ')}">Coming · ${wait.map(p => p.name).join(' · ')}</p>` : ''}
@@ -5891,6 +5955,7 @@ document.addEventListener('click', async e => {
     case 'journey': openJourney(b.dataset.v || undefined); break;
     case 'levels': { const sys = e.target.closest('[data-sys]'); if (sys) openSystem(sys.dataset.sys); else if (journeyState().finished) openLevels(); else openJourney(); break; }
     case 'monitor': openMonitor(b.dataset.v === 'edit'); break;
+    case 'overwatch': openOverwatch(); break;
     case 'ladder': openLevels(); break;
     case 'thing': openThing(b.dataset.v); break;
     case 'places': openPlaces(); break;
