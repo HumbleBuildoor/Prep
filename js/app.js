@@ -25,8 +25,9 @@ import * as LO from './loadout.js';
 import * as FIG from './figure.js';
 import { GLYPH } from './glyphs.js';
 import * as IN from './intake.js';
+import * as PO from './payoff.js';
 
-const APP_VERSION = '1.64.0';
+const APP_VERSION = '1.65.0';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -147,6 +148,7 @@ async function guard(fn) {
 
 /** Saves an item together with its log entry, in one step: both are written, or neither. */
 async function commit(item, type, delta) {
+  PAY.dirty = true;      // something the household did: what it bought is shown once the screen is at rest
   item.updatedAt = nowISO();
   const ev = { id: uid(), itemId: item.id, item: item.name, type, delta: round3(delta || 0), qtyAfter: item.qty, at: item.updatedAt, device: S.deviceId };
   await DB.putAll([['items', item], ['events', ev]]);
@@ -181,7 +183,7 @@ function applyUse() {
   if (Array.isArray(s.devices) && s.devices.length) { s.useWh = Math.round(C.powerFor(s, false)); s.useFrom = 'devices'; }
   else if (s.useFrom === 'devices') { s.useWh = null; s.useFrom = null; }
 }
-async function saveSettings() { applyFit(); applyUse(); await DB.put('meta', S.settings, 'settings'); await stampMeta('settings'); }
+async function saveSettings() { PAY.dirty = true; applyFit(); applyUse(); await DB.put('meta', S.settings, 'settings'); await stampMeta('settings'); }
 async function saveScenarios() { await DB.put('meta', S.scenarios, 'scenarios'); await stampMeta('scenarios'); }
 async function saveLive() { await DB.put('meta', S.live, 'live'); await stampMeta('live'); }
 // Settings and scenarios carry the time they last changed, so the newest version wins when devices sync.
@@ -691,7 +693,7 @@ const weakLine = weak => (weak ? `Weakest: <b>${esc(weak.scn.name)}</b>, ${weak.
 function viewReady() {
   const items = live(), sc = scenarioState();
   maybeSky();
-  let h = nowStrip() + levelCard();
+  let h = payCard() + nowStrip() + levelCard();
   if (!items.length) {
     h += `<div class="card"><h2>Start here</h2><p class="note">Add your first item with a photo of the pack, or bring in a backup file.</p>
       <div class="actions start"><button class="btn primary" data-act="add">Add item</button><a class="btn" href="#more">Import a backup</a></div></div>`;
@@ -2001,6 +2003,7 @@ function render() {
   let pos = null;
   try { pos = a.selectionStart; } catch (e) { /* not a text field */ }
   main.innerHTML = '<div class="wrap">' + (S.error ? `<div class="card"><h2>Something went wrong</h2><p class="note">${esc(S.error)}</p></div>` : VIEWS[S.view]()) + '</div>';
+  if (S.view === 'ready' && PAY.card) payGlow();
   document.querySelectorAll('#nav a').forEach(l => {
     if (l.getAttribute('href') === '#' + tabOf(S.view, mode)) l.setAttribute('aria-current', 'page'); else l.removeAttribute('aria-current');
   });
@@ -2038,11 +2041,87 @@ function route() {
   closePillars();
   S.intro = true;
   S.view = VIEWS[h] ? h : h === 'due' ? 'todo' : isLive() ? 'now' : 'ready';      // #due is the old name of the To do tab
+  if (S.view !== 'ready') PAY.card = null;      // what the last action bought is shown on Home, until it is left
   render();
   main.scrollTop = 0;
 }
 
-function refresh() { const a = settleJourney(), b = settleLadder(); if (a || b) guard(saveSettings); render(); renderBanner(); }
+function refresh() { const a = settleJourney(), b = settleLadder(); if (a || b) guard(saveSettings); render(); renderBanner(); payTick(); }
+
+// ---------- the payoff ----------
+// Every useful thing a household does ends by showing what it bought (payoff.js). The app does not follow actions one by one: it
+// keeps a reading of its whole state from when the screen was last at rest, and after anything is saved it reads the state again
+// and shows what moved for the better. A small moment is one line, where the person is. A big one goes to Home, the bird's-eye view,
+// with what changed lit, a sound and a buzz. Never in Live mode: there it is a line and nothing more. It waits for every sheet to be
+// closed, so a job done in several steps is shown once, whole. Under a test driver it stays off unless the test asks for it.
+const PAY = { base: null, dirty: false, t: 0, card: null, ctx: null };
+const payOn = () => { try { return !navigator.webdriver || sessionStorage.getItem('prep.pay') === '1'; } catch (e) { return true; } };
+const payRest = () => !S.error && !SYNC.busy && !dlg.open && !document.querySelector('dialog[open]');
+/** The app's own figures, read whole: what payoff.js compares. */
+function paySnap() {
+  const R = rankNow(), stops = stopDays(), lo = loadoutNow(), kit = lo.kits[S.me ?? -1] || lo.kits[lo.least] || { coverage: { filled: 0, of: 0 }, grade: { set: 0 } }, items = live(), gb = GEAR.board(items);
+  return { rank: { n: R.cur.n, name: R.cur.name }, pct: R.pct, next: R.v.next ? R.v.next.name : '', days: Object.fromEntries(stops.map(x => [x.id, x.days])),
+    ways: Object.fromEntries((waysNow().jobs || []).map(j => [j.id, { n: j.n, to: (WAYS.JOBS.find(J => J.id === j.id) || { to: '' }).to }])),
+    things: Object.fromEntries(thingsNow().map(T => [T.id, { level: T.level, name: T.name }])), slots: { have: kit.coverage.filled, of: kit.coverage.of }, set: { n: kit.grade.set, name: LO.setName(kit.grade.set) || '' },
+    worn: items.filter(isWorn).length, safeL: C.totals(items).treat, caps: { have: gb.groups.filter(g => g.cap !== 'other').length, of: GEAR.CAPS.length }, pieces: gb.all, items: items.length,
+    confirm: items.filter(it => askOf(it).length).length, drafts: items.filter(it => C.missing(it).length).length };
+}
+function payTick() { if (!payOn()) return; clearTimeout(PAY.t); PAY.t = setTimeout(payRun, 450); }
+function payRun() {
+  if (!payRest()) { PAY.t = setTimeout(payRun, 500); return; }
+  let now;
+  try { now = paySnap(); } catch (e) { return; }
+  const was = PAY.base, dirty = PAY.dirty;
+  PAY.base = now; PAY.dirty = false;
+  if (!dirty || !was) return;
+  const ch = PO.diff(was, now), sz = PO.size(ch, was, now);
+  if (sz === 'big' && !isLive()) payBig(ch);
+  else if (PO.quiet(ch)) payLine({ head: ch[0].head, fig: `No days or rank moved yet${now.next ? ` · next: ${now.next}` : ''}` }, null);
+  else if (sz === 'big' || sz === 'line') payLine(PO.line(ch), ch);
+  else if (sz === 'none') payLine({ head: PO.nothing(now), fig: '' }, null);
+}
+/** A small moment: one line above the bar, where the person is. A tap opens Home with what changed lit. */
+function payLine(l, ch) {
+  let el = $('#payoff');
+  if (!el) { el = document.createElement('button'); el.id = 'payoff'; el.type = 'button'; el.setAttribute('aria-live', 'polite'); document.body.appendChild(el);
+    el.onclick = () => { const c = el._ch; payHide(); if (c && !isLive()) { PAY.card = c; if (S.view === 'ready') { render(); main.scrollTop = 0; } else location.hash = '#ready'; } }; }
+  el._ch = ch && ch.length ? ch : null;
+  el.className = el._ch ? 'up' : 'flat';
+  el.innerHTML = `${el._ch ? '<i aria-hidden="true">▲</i>' : ''}<span><b>${esc(l.head)}</b>${l.fig ? `<small>${esc(l.fig)}</small>` : ''}</span>`;
+  el.hidden = false;
+  clearTimeout(payLine.t); payLine.t = setTimeout(payHide, 6500);
+}
+function payHide() { const el = $('#payoff'); if (el) { el.hidden = true; el._ch = null; } }
+/** A big moment: Home, with what changed on a card and lit on the dial's own figures, a sound and a buzz. */
+function payBig(ch) {
+  PAY.card = ch; payHide();
+  try { if (navigator.vibrate) navigator.vibrate([30, 50, 70]); } catch (e) { /* no buzz on this device */ }
+  payChime();
+  if (S.view === 'ready') { render(); main.scrollTop = 0; } else location.hash = '#ready';
+}
+/** Two rising notes. The sound is made here, so there is no file to fetch, and only once a tap has let the page make sound. */
+function payChime() {
+  const c = PAY.ctx;
+  if (!c || c.state !== 'running') return;
+  try { [[523.25, 0], [783.99, 0.13]].forEach(([f, at]) => { const o = c.createOscillator(), g = c.createGain(), t = c.currentTime + at;
+    o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.12, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.32);
+    o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + 0.34); }); } catch (e) { /* no sound */ }
+}
+document.addEventListener('pointerdown', () => { if (!payOn() || isLive()) return; try { PAY.ctx = PAY.ctx || new (window.AudioContext || window.webkitAudioContext)(); if (PAY.ctx.state === 'suspended') PAY.ctx.resume(); } catch (e) { /* no sound */ } }, { passive: true });
+/** The card on Home: what the last thing done bought, the weightiest first. */
+function payCard() {
+  const ch = PAY.card;
+  if (!ch || !ch.length) return '';
+  const top = ch.slice(0, 4), more = ch.length - top.length;
+  return `<section class="payc" role="status" aria-label="What that bought you: ${esc(top.map(c => `${c.head}, ${c.fig}`).join('. '))}${more ? `. And ${more} more.` : '.'}">
+    <div class="payc-h"><span class="mono">What that bought you</span><button class="btn small" type="button" data-act="pay-done">Done</button></div>
+    <ul>${top.map(c => `<li><i aria-hidden="true">▲</i><b>${esc(c.head)}</b><span>${esc(c.fig)}</span></li>`).join('')}</ul>${more ? `<p class="note">And ${more} more.</p>` : ''}</section>`;
+}
+/** Lights the figures on Home that the card is about. */
+function payGlow() {
+  const keys = new Set((PAY.card || []).map(c => c.key).filter(Boolean));
+  for (const k of keys) { const el = k === 'rank' ? $('.lvl', main) : $(`.reads .read[data-v="${k}"]`, main); if (el) el.classList.add('pay-glow'); }
+}
 
 // ---------- dialogs ----------
 let dlgCleanup = null;
@@ -3374,6 +3453,22 @@ const splitStep = (parts, v, up) => {
   if (from && v !== from) { if (up && n(from) > 0) parts[from] = n(from) - 1; else if (!up) parts[from] = n(from) + 1; }
   return parts;
 };
+/** Gear can be carried whether or not a loadout has a slot for it: a money belt, a pouch, a second knife. Supplies are not carried this way. */
+const canCarry = it => !!it && (!!carryThing(it) || GEAR.isGear(it) || it.area === 'kit');
+/** Carried by an adult, and in no slot: shown under that adult's loadout as also carried. */
+const isWorn = it => !!it && !it.deleted && Number.isInteger(it.op) && it.op >= 0 && it.op < adultsN() && !LO.ladder(it.lo) && (C.num(it.qty) || 0) > 0 && !PLACE_KINDS.includes(kindOf(it.location));
+/** Puts one of a piece on an adult with no slot for it. Of several, one is carried and the others stay. Returns the id of the carried one. */
+async function wear(id, i) {
+  const it = live().find(x => x.id === id), q = it ? C.num(it.qty) || 0 : 0;
+  if (!it || q <= 0) return '';
+  const as = { op: i, lo: '', rung: '' };
+  let got = it.id;
+  if (q > 1) { got = uid(); await commit({ ...it, qty: round3(q - 1) }, 'MOVE', -1); await commit({ ...it, ...as, id: got, qty: 1, createdAt: nowISO() }, 'MOVE', 1); }
+  else await commit({ ...it, ...as }, 'EDIT', 0);
+  return got;
+}
+/** Carries one of a piece: into its slot when a loadout has one for it, and beside the loadout when it has none. */
+const carryIt = (id, i) => { const it = live().find(x => x.id === id), thing = it ? carryThing(it) : ''; return thing ? equip(id, i, thing) : wear(id, i); };
 const carryOp = v => (/^op:\d+$/.test(String(v)) && Number(String(v).slice(3)) < adultsN() ? Number(String(v).slice(3)) : null);
 /** The pieces offered when a new one is added for a thing: { label, icon, set }. Two at most, the ones most often carried. */
 const loNew = thing => (thing === 'power' ? TEMPLATES.power.map(t => ({ label: t.label, icon: AREA_ICON.power, set: { area: 'power', ...t.set } })) : loTiles(thing).slice(0, 2).map(t => ({ label: t.label, icon: t.icon, set: t.set })));
@@ -4345,6 +4440,7 @@ function viewOperator() {
           ${fld ? '' : `<text class="lo-count${cov.filled >= cov.of ? ' full' : ''}" x="${G.cx}" y="${G.h - 10}" text-anchor="middle">${cov.filled >= cov.of ? 'FULLY SLOTTED' : `<tspan>${cov.filled}</tspan> / ${cov.of} SLOTTED`}</text>`}</svg>
         ${LO_WORN.map(([id, side, top]) => tile(id, `left:${((side < 0 ? G.pad : G.w - G.pad - G.box) / G.w * 100).toFixed(3)}%;top:${(top / G.h * 100).toFixed(3)}%`)).join('')}</div>
       ${LO.LAYERS.filter(l => l.id !== 'worn').map(tray).join('')}
+      ${(w => (w.length ? `<section class="lo-also" aria-label="Also carried: ${w.length}"><span class="mono">Also carried <b>${w.length}</b></span><ul>${w.map(it => `<li><button class="also-main" type="button" data-act="edit" data-id="${esc(it.id)}">${esc(pieceTitle(it))}</button><button class="btn small" type="button" data-act="op-off" data-id="${esc(it.id)}" aria-label="Take off: ${esc(pieceTitle(it))}">Take off</button></li>`).join('')}</ul></section>` : ''))(live().filter(it => isWorn(it) && it.op === i))}
       ${fld ? `${fixes}<div class="lo-legend" aria-hidden="true">${[['ready', 'Ready'], ['soon', 'Soon'], ['due', 'Due'], ['expired', 'Expired'], ['none', 'No upkeep']].map(([k, nm]) => `<span class="k-${k}"><i></i>${nm}</span>`).join('')}</div>`
         : `<div class="lo-legend" aria-hidden="true">${[1, 2, 3, 4, 5].map(t => `<span class="t${t}"><i></i>${esc(LO.TIERS[t])}</span>`).join('')}</div>`}
     </section>
@@ -5241,10 +5337,10 @@ function openIntake(file) {
       delete e.op; delete e.lo; delete e.split;
       if (e.do !== 'add') continue;
       // A count split over places by hand: the steppers are the count and the places, so neither is asked again.
-      const sp = (edits[e.i] || {}).split, P = sp ? splitPlan(sp, !!carryThing(e.item)) : null;
+      const sp = (edits[e.i] || {}).split, P = sp ? splitPlan(sp, canCarry(e.item)) : null;
       if (P && P.total > 0) { e.split = P; e.item.qty = P.total; e.item.location = P.base; e.ask = e.ask.filter(a => a !== 'place' && a !== 'qty'); continue; }
       const x = edits[e.i] || {}, thing = carryThing(e.item);
-      if (!thing || (x.loc !== undefined && carryOp(x.loc) === null)) continue;
+      if (!canCarry(e.item) || (x.loc !== undefined && carryOp(x.loc) === null)) continue;
       const op = x.loc !== undefined ? carryOp(x.loc) : !e.carry ? null : adultsN() === 1 ? 0 : S.me !== null && S.me < adultsN() ? S.me : null;
       if (op !== null) { e.op = op; e.lo = thing; e.item.location = homeLoc(); e.ask = e.ask.filter(a => a !== 'place'); }
       else if (e.carry && !e.ask.includes('place')) e.ask.push('place');      // carried, and the list does not say by whom
@@ -5274,7 +5370,7 @@ function openIntake(file) {
   const titleOf = e => [e.item.brand, e.item.model].filter(Boolean).join(' ') || e.item.name || 'No name';
   const editor = e => `<li class="in-edit">${e.do === 'update' ? `<p class="note">Its name and figures go onto the one you logged before, so it is not counted twice.</p><div class="actions start"><button class="btn small" data-x="asnew" data-i="${e.i}">Add as a new item instead</button></div>`
     : `<label class="f">What it is<select data-e="what" data-i="${e.i}">${whatOpts(e.value)}</select></label>
-      ${(edits[e.i] || {}).split ? splitHTML(edits[e.i].split, !!carryThing(e.item), ` data-i="${e.i}"`) : `<div class="grid2"><label class="f">Where it is kept<select data-e="where" data-i="${e.i}">${e.ask.includes('place') ? '<option value="" selected disabled>Choose where</option>' : ''}${s.locations.map(l => opt(l, l, e.op !== undefined || e.ask.includes('place') ? '' : e.item.location)).join('')}${carryThing(e.item) ? carryOpts().map(([v, l]) => opt(v, l, e.op !== undefined ? 'op:' + e.op : '')).join('') : ''}</select></label>
+      ${(edits[e.i] || {}).split ? splitHTML(edits[e.i].split, canCarry(e.item), ` data-i="${e.i}"`) : `<div class="grid2"><label class="f">Where it is kept<select data-e="where" data-i="${e.i}">${e.ask.includes('place') ? '<option value="" selected disabled>Choose where</option>' : ''}${s.locations.map(l => opt(l, l, e.op !== undefined || e.ask.includes('place') ? '' : e.item.location)).join('')}${canCarry(e.item) ? carryOpts().map(([v, l]) => opt(v, l, e.op !== undefined ? 'op:' + e.op : '')).join('') : ''}</select></label>
         <label class="f">How many<input data-e="qty" data-i="${e.i}" type="number" inputmode="decimal" min="0" step="1" value="${esc(e.item.qty)}"></label></div>
       ${(C.num(e.item.qty) || 0) > 1 ? `<div class="actions start"><button class="btn small" type="button" data-x="split" data-i="${e.i}">Split between places</button></div>` : ''}`}
       ${GEAR.holdsWater(e.item) ? `<label class="f">Litres each<input data-e="litres" data-i="${e.i}" type="number" inputmode="decimal" min="0" step="any" value="${esc(val(e.item.holdsL))}"></label>` : ''}
@@ -5337,9 +5433,9 @@ function openIntake(file) {
         await commit(it, 'IMPORT', it.qty); added++;
         if (e.split) {      // saved whole at its base, then shared out: so many to each other place, and one to each adult who carries it
           await applyMoves(e.split.moves.map(m => ({ id: it.id, qty: m.qty, to: m.to })));
-          for (const op of e.split.ops) if (await equip(it.id, op, carryThing(it))) carried++;
+          for (const op of e.split.ops) if (await carryIt(it.id, op)) carried++;
         } else if (e.op !== undefined) {      // one is carried, in its slot; any others stay with the gear at home
-          const got = await equip(it.id, e.op, e.lo), mine = got && got !== it.id ? live().find(z => z.id === got) : null;
+          const got = await carryIt(it.id, e.op), mine = got && got !== it.id ? live().find(z => z.id === got) : null;
           if (mine && (mine.ask || !mine.confirmed)) { const n = { ...mine, confirmed: true, countedAt: tdy }; delete n.ask; await commit(n, 'EDIT', 0); }
           if (got) carried++;
         }
@@ -5428,8 +5524,8 @@ function openConfirm() {
         return `<li class="cf${x.later ? ' off' : ''}" data-id="${esc(it.id)}"><div class="cf-h"><span class="thumb sm a-${esc(it.area)}">${it.area === 'kit' || GEAR.isGear(it) ? gearIcon(it) : areaIcon(it.area)}</span>
           <span class="row-text"><span class="nm">${esc(GEAR.isGear(it) ? GEAR.title(it) : it.name)}</span>${GEAR.isGear(it) && GEAR.identified(it) && it.name ? `<span class="mt">${esc(it.name)}</span>` : ''}</span>
           <button class="chip" data-x="later" aria-pressed="${x.later}">Later</button></div>
-          ${x.parts ? splitHTML(x.parts, !!carryThing(it) && !isCarried(it), '') : ''}
-          ${a.includes('place') && !x.parts ? `<div class="chiprow" role="group" aria-label="Where it is kept">${locs.map(l => `<button class="chip" data-x="loc" data-v="${esc(l)}" aria-pressed="${!x.split && x.loc === l}">${esc(l)}</button>`).join('')}${carryThing(it) && !isCarried(it) ? carryOpts().filter((_, k) => S.me === null || S.me >= adultsN() || S.me === k).map(([cv, cl]) => `<button class="chip" data-x="loc" data-v="${cv}" aria-pressed="${!x.split && x.loc === cv}">${esc(cl)}</button>`).join('') : ''}${per ? `<button class="chip" data-x="split" aria-pressed="${x.split}">${esc(n1(per))} in each bag</button>` : ''}${x.qty > 1 ? '<button class="chip" data-x="parts">Split…</button>' : ''}</div>` : ''}
+          ${x.parts ? splitHTML(x.parts, canCarry(it) && !isCarried(it) && !isWorn(it), '') : ''}
+          ${a.includes('place') && !x.parts ? `<div class="chiprow" role="group" aria-label="Where it is kept">${locs.map(l => `<button class="chip" data-x="loc" data-v="${esc(l)}" aria-pressed="${!x.split && x.loc === l}">${esc(l)}</button>`).join('')}${canCarry(it) && !isCarried(it) && !isWorn(it) ? carryOpts().filter((_, k) => S.me === null || S.me >= adultsN() || S.me === k).map(([cv, cl]) => `<button class="chip" data-x="loc" data-v="${cv}" aria-pressed="${!x.split && x.loc === cv}">${esc(cl)}</button>`).join('') : ''}${per ? `<button class="chip" data-x="split" aria-pressed="${x.split}">${esc(n1(per))} in each bag</button>` : ''}${x.qty > 1 ? '<button class="chip" data-x="parts">Split…</button>' : ''}</div>` : ''}
           ${a.includes('qty') && !x.parts ? `<div class="cf-q"><span class="mono">How many</span><div class="jstepper"><button class="btn" type="button" data-x="less" aria-label="One fewer">−</button><b>${esc(n1(x.qty))}</b><button class="btn" type="button" data-x="more" aria-label="One more">+</button></div></div>` : ''}
           ${a.includes('litres') ? `<label class="cf-q"><span class="mono">Litres each</span><input class="cf-l" type="number" inputmode="decimal" min="0" step="any" value="${esc(val(x.litres))}" placeholder="?" aria-label="Litres one of them holds"></label>` : ''}</li>`; }).join('')}</ul>
       <div class="actions in-go"><button class="btn primary" data-x="confirm"${n && !busy ? '' : ' disabled'}>Confirm ${plural(n, 'item')}</button></div></div>`;
@@ -5462,19 +5558,19 @@ function openConfirm() {
             if (a.includes('litres') && c.litres !== null && c.litres > 0) next.holdsL = round3(c.litres);
             if (a.includes('litres') && !(C.num(next.holdsL) > 0)) next.ask = ['litres']; else delete next.ask;
             if (a.includes('qty')) { next.qty = round3(c.qty); next.confirmed = true; next.countedAt = tdy; }
-            const P = a.includes('place') && c.parts ? splitPlan(c.parts, !!carryThing(cur) && !isCarried(cur)) : null;
+            const P = a.includes('place') && c.parts ? splitPlan(c.parts, canCarry(cur) && !isCarried(cur) && !isWorn(cur)) : null;
             if (P && P.total > 0) {      // split by hand: the steppers are the count and the places
               Object.assign(next, { qty: P.total, location: P.base, confirmed: true, countedAt: tdy });
               await commit(next, 'EDIT', P.total - had);
               await applyMoves(P.moves.map(m => ({ id: next.id, qty: m.qty, to: m.to })));
-              for (const o of P.ops) await equip(next.id, o, carryThing(next));
+              for (const o of P.ops) await carryIt(next.id, o);
               if (next.ask) left++; else done++;
               continue;
             }
             const split = a.includes('place') && c.split && each({ qty: C.num(next.qty) || 0 }), op = a.includes('place') && !split ? carryOp(c.loc) : null;
             if (a.includes('place')) next.location = split ? bags[0] : op !== null ? homeLoc() : c.loc;
             await commit(next, 'EDIT', (C.num(next.qty) || 0) - had);
-            if (op !== null && carryThing(next)) await equip(next.id, op, carryThing(next));
+            if (op !== null && canCarry(next)) await carryIt(next.id, op);
             if (split) await applyMoves(bags.slice(1).map(to => ({ id: next.id, qty: split, to })));
             if (next.ask) left++; else done++;
           }
@@ -5506,6 +5602,7 @@ async function exportBackup(withPhotos) {
 }
 
 async function importBackup(file) {
+  PAY.base = null;      // a backup brought in is not something done: the next reading starts afresh
   let data;
   try { data = JSON.parse(await file.text()); } catch (e) { data = null; }
   if (!data || data.app !== 'prep' || !Array.isArray(data.items)) {
@@ -5621,6 +5718,8 @@ document.addEventListener('click', async e => {
       else if (it) openItem(id);
       break;
     }
+    case 'pay-done': PAY.card = null; render(); break;
+    case 'op-off': { const it = live().find(x => x.id === id); if (it) { const n = { ...it }; delete n.op; delete n.lo; delete n.rung; if (await guard(() => commit(n, 'EDIT', 0))) refresh(); } break; }
     case 'op-me': S.me = S.me === S.op.i ? null : S.op.i; await guard(() => (S.me === null ? DB.del('meta', 'me') : DB.put('meta', S.me, 'me'))); render(); break;
     case 'proof': goAct('proof:' + (b.dataset.v || '')); break;
     case 'gloc': S.f.gloc = b.dataset.v; render(); break;

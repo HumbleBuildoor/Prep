@@ -471,7 +471,7 @@ const KIND_WORDS = [
   ['home', /\b(home|house|flat|apartment|condo|kitchen|bedroom|room|cupboard|cabinet|shelf|shelves|drawer|desk|wardrobe|garage|pantry|closet|office|balcony)\b/],
 ];
 // Words for what is on a person every day, and so in no place of the home.
-const CARRY_WORDS = /\b(edc|every ?day carry|on (?:me|my person|person|body)|carried (?:daily|every ?day)|pockets?|key ?(?:chain|ring)s?|on (?:my )?(?:belt|wrist))\b/;
+const CARRY_WORDS = /\b(edc|every ?day carry|on (?:me|my person|person|body)|carried (?:daily|every ?day)|pockets?|worn|key ?(?:chain|ring)s?|on (?:my )?(?:belt|wrist))\b/;
 /**
  * Where a row is kept, as one of the household's own places. ctx: { places: [{ name, kind }], home, unsureTo }.
  * Words for everyday carry come back as { carry: true }, kept at home: the app then asks who carries it.

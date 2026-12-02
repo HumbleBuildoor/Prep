@@ -1173,3 +1173,20 @@ body.tac .lvl-scan { align-items: flex-start; margin-top: 0; }
 .wp-cta { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 56px; padding: 0 16px; border: 0; border-radius: var(--r); background: var(--ink); color: var(--bg); font: 600 17px var(--body); cursor: pointer; }
 .wp-cta span { font-weight: 500; white-space: nowrap; }
 @media (max-width: 350px) { .wp-n b { font-size: 54px; } .wp-case b { font-size: 20px; } }
+
+/* 1.65: the payoff, and what is carried beside a loadout */
+#payoff { position: fixed; left: 12px; right: 12px; bottom: 126px; margin: 0 auto; width: fit-content; z-index: 49; display: flex; align-items: center; gap: 10px; max-width: min(calc(100vw - 24px), 460px); padding: 10px 16px; border: 1px solid var(--ok); border-radius: 14px; background: var(--ok-soft); color: var(--ink); font: inherit; text-align: left; cursor: pointer; box-shadow: 0 6px 24px rgba(0, 0, 0, .35); animation: pay-in .35s ease-out; }
+#payoff[hidden] { display: none; } #payoff.flat { border-color: var(--line); background: var(--surface); cursor: default; }
+#payoff i { color: var(--ok); font-style: normal; font-size: 13px; } #payoff span { display: grid; gap: 1px; } #payoff b { font-weight: 600; font-size: 15px; } #payoff small { font: 500 12px var(--mono); color: var(--muted); }
+@keyframes pay-in { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+.payc { border: 1px solid var(--ok); background: var(--ok-soft); border-radius: var(--r); padding: 14px; display: grid; gap: 10px; animation: payc-in .45s ease-out; }
+.payc-h { display: flex; align-items: center; justify-content: space-between; gap: 12px; } .payc-h .mono { color: var(--ok); }
+.payc ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.payc li { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 10px; align-items: baseline; } .payc li i { color: var(--ok); font-style: normal; font-size: 12px; } .payc li b { font-weight: 600; } .payc li span { font: 500 13px var(--mono); color: var(--muted); white-space: nowrap; }
+@keyframes payc-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+.pay-glow { box-shadow: 0 0 0 2px var(--ok), 0 0 18px rgba(125, 197, 141, .45); animation: pay-glow 1.6s ease-in-out 3; }
+@keyframes pay-glow { 50% { box-shadow: 0 0 0 2px var(--ok), 0 0 4px rgba(125, 197, 141, .2); } }
+@media (prefers-reduced-motion: reduce) { #payoff, .payc, .pay-glow { animation: none; } }
+.lo-also { display: grid; gap: 6px; margin-top: 6px; } .lo-also ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.lo-also li { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); padding: 4px 6px 4px 12px; }
+.also-main { flex: 1; min-height: 40px; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
