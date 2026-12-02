@@ -28,8 +28,9 @@ import * as IN from './intake.js';
 import * as PO from './payoff.js';
 import * as WL from './waterladder.js';
 import * as OW from './overwatch.js';
+import * as CP from './compass.js';
 
-const APP_VERSION = '1.71.0';
+const APP_VERSION = '1.72.0';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -4062,7 +4063,47 @@ function gauge(score, mon, ping) {
       <g class="sweep"><path class="wedge" d="M${X} ${Y}L${X + 82} ${Y}A82 82 0 0 0 ${wx} ${wy}Z"/><line x1="${X}" y1="${Y}" x2="${X + 82}" y2="${Y}"/></g>${ping ? `<circle class="ping" cx="${X}" cy="${Y}" r="82"/>` : ''}${lights}</g>
     <circle class="g-track" cx="${X}" cy="${Y}" r="${R}" stroke-dasharray="${arc.toFixed(1)} ${L.toFixed(1)}" transform="rotate(135 ${X} ${Y})"/>
     ${on > 0.5 ? `<circle class="g-arc" cx="${X}" cy="${Y}" r="${R}" stroke-dasharray="${on.toFixed(1)} ${L.toFixed(1)}" style="--full:${L.toFixed(1)}" transform="rotate(135 ${X} ${Y})"/>` : ''}
-    <g class="g-ticks">${ticks}</g></svg>`;
+    <g class="g-ticks">${ticks}</g>
+    <g class="north${COMPASS.on ? (COMPASS.h === null ? ' wait' : ' on') : ''}" data-north transform="rotate(${COMPASS.on && COMPASS.h !== null ? (-COMPASS.h).toFixed(1) : 0} ${X} ${Y})"><circle class="hit" cx="${X}" cy="${Y - 116}" r="18"/><path d="M${X} ${Y - 105}l-7 -12h14z"/><text x="${X}" y="${Y - 120}" text-anchor="middle">N</text></g></svg>`;
+}
+// ---------- the compass ----------
+// A north marker on the dial's ring, and a heading in words in the SHTF look. The reading is the phone's own, asked for only once
+// the marker is tapped: an iPhone asks its owner each time the app is opened. Nothing is sent anywhere.
+const COMPASS = { on: false, h: null, raf: 0 };
+const compassWanted = () => { try { return localStorage.getItem('prep.compass') === '1'; } catch (e) { return false; } };
+const hdgText = () => (COMPASS.on && COMPASS.h !== null ? `HDG ${String(Math.round(COMPASS.h) % 360).padStart(3, '0')}° ${CP.cardinal(COMPASS.h)}` : COMPASS.on ? 'Compass · waiting for a reading' : 'Compass off · tap');
+/** Moves the marker and the words to the latest heading, without drawing the page again. */
+function compassPaint() {
+  const h = COMPASS.on && COMPASS.h !== null ? COMPASS.h : null;
+  for (const g of document.querySelectorAll('.north')) { g.setAttribute('transform', `rotate(${h === null ? 0 : (-h).toFixed(1)} 150 128)`); g.setAttribute('class', `north${COMPASS.on ? (h === null ? ' wait' : ' on') : ''}`); }
+  for (const t of document.querySelectorAll('.hdg')) t.textContent = hdgText();
+}
+function compassEvent(e) {
+  const h = CP.headingOf(e, (screen.orientation && screen.orientation.angle) || 0);
+  if (h === null) return;
+  COMPASS.h = CP.smooth(COMPASS.h, h);
+  if (!COMPASS.raf) COMPASS.raf = requestAnimationFrame(() => { COMPASS.raf = 0; compassPaint(); });
+}
+/** Starts listening to the phone's compass. ask: this was a tap, so an iPhone may be asked for its permission. */
+async function compassStart(ask) {
+  const D = window.DeviceOrientationEvent;
+  if (!D) { if (ask) toast('This phone gives no compass to the browser.'); return false; }
+  if (typeof D.requestPermission === 'function') {
+    // An iPhone answers only to a tap, and refuses otherwise: then the marker waits to be tapped. Other phones answer at once.
+    try { if ((await D.requestPermission()) !== 'granted') { if (ask) toast('Motion access was refused. Allow it for this site in the browser settings.'); return false; } }
+    catch (e) { if (ask) toast('The phone did not allow the compass.'); return false; }
+  }
+  window.addEventListener('deviceorientationabsolute', compassEvent); window.addEventListener('deviceorientation', compassEvent);
+  COMPASS.on = true; COMPASS.h = null;
+  return true;
+}
+function compassStop() { window.removeEventListener('deviceorientationabsolute', compassEvent); window.removeEventListener('deviceorientation', compassEvent); COMPASS.on = false; COMPASS.h = null; }
+async function toggleCompass() {
+  if (COMPASS.on) { compassStop(); try { localStorage.removeItem('prep.compass'); } catch (e) { /* storage blocked */ } compassPaint(); toast('Compass off.'); return; }
+  if (!(await compassStart(true))) return;
+  try { localStorage.setItem('prep.compass', '1'); } catch (e) { /* storage blocked: it lasts until the app is closed */ }
+  compassPaint(); toast('Compass on. Hold the phone flat. It can be out near metal: check it against a landmark.');
+  setTimeout(() => { if (COMPASS.on && COMPASS.h === null) toast('No heading from this phone yet. Some phones give none to the browser.'); }, 5000);
 }
 /** One system, opened from its light: its figure, what it means, how its colour is decided, and the way to act on it. */
 function openSystem(id) {
@@ -4167,6 +4208,7 @@ function levelCard(more = {}) {
   h += `<button class="lvl" data-act="levels" aria-label="Rank ${rank.n}, ${esc(rank.name)}. ${R.nxt ? (v.built ? `${R.pct}% of the way to ${esc(R.nxt.name)}: ${esc(v.next.name)}.` : `Next is ${esc(R.nxt.name)}: ${esc(v.next.name)}, which the app does not check yet.`) : 'The top rank.'} ${done ? `${esc(done)} is done.` : 'Nothing passed yet.'}${v.passed >= LVL.ESSENTIAL ? ' The essentials are covered.' : ''}${pf.of ? (pf.proven ? ' Proven by drill.' : ` ${pf.done} of ${plural(pf.of, 'drill')} in date.`) : ''} Open the ladder."><span class="dial">${gauge(R.nxt && v.built ? R.pct : 100, mon, mw.ping)}
       <span class="lvl-n">${CHEVRONS(rank.n)}<b>${esc(rank.name)}</b><small>Rank ${rank.tag}${pf.of ? `<span class="pv${pf.proven ? ' all' : ''}" aria-hidden="true">${pf.held.map(x => `<i class="${x.fresh ? 'on' : ''}"></i>`).join('')}</span>` : ''}</small></span>
       <span class="lvl-rank"><span class="mono">${v.passed >= LVL.ESSENTIAL ? `<b class="ess">Essentials covered</b>${R.nxt && v.built ? ` · ${R.pct}% to ${esc(R.nxt.name)}` : ''}` : R.nxt ? `<b>${R.pct}%</b> to ${esc(R.nxt.name)}` : 'Top rank'}</span></span></span></button>`;
+  h += `<button class="hdg mono" type="button" data-act="compass" aria-label="Compass. Tap to turn it on or off.">${hdgText()}</button>`;      // shown in the SHTF look, where there is no dial
   // What needs attention, by name: the lights on the dial are small, so each one that is red or amber is also a button here.
   const need = mon.list.filter(x => ['warn', 'watch'].includes(mon.states[x.id].level)).sort((p, q) => (mon.states[q.id].level === 'warn') - (mon.states[p.id].level === 'warn'));
   if (need.length) h += `<div class="needs" role="group" aria-label="Needs attention">${need.slice(0, 4).map(x => `<button class="need lv-${mon.states[x.id].level}" type="button" data-act="levels" data-sys="${x.id}" aria-label="${esc(x.name)}: ${mon.states[x.id].level === 'warn' ? 'red' : 'to watch'}. Open it."><i aria-hidden="true"></i>${esc(x.name)}</button>`).join('')}${need.length > 4 ? `<button class="need more" type="button" data-act="monitor" aria-label="And ${need.length - 4} more. Open the command centre.">+${need.length - 4}</button>` : ''}</div>`;
@@ -4220,9 +4262,9 @@ function owMoves(all, mw) {
  * household's own key. A model running at home is the third, and is not built yet: it says so.
  */
 function owBrains() {
-  const key = !!S.apiKey, B = [['on', 'Rules engine', 'live'], [key ? 'on' : 'off', 'Claude', key ? 'ready' : 'add a key'], ['soon', 'Local AI', 'soon']];
-  return `<div class="ow-brains" role="group" aria-label="What Overwatch thinks with: the rules engine is live, Claude is ${key ? 'ready' : 'waiting for a key'}, a local model is coming.">${B.map(([st, nm, say]) => `<span class="ow-b b-${st}"><i aria-hidden="true"></i><b>${nm}</b><small>${say}</small></span>`).join('')}</div>
-    <p class="note ow-what">A hybrid mind. It reads your whole setup on this phone and answers at once; it calls Claude for deeper analysis when you ask; and a model on your own machine can take over when the internet is gone.</p>`;
+  const key = !!S.apiKey, B = [['on', 'Rules engine', 'live'], [key ? 'on' : 'off', 'Online AI', key ? 'Claude · ready' : 'add a key'], ['soon', 'Local AI', 'soon']];
+  return `<div class="ow-brains" role="group" aria-label="What Overwatch thinks with: the rules engine is live, the online AI is ${key ? 'ready, with Claude' : 'waiting for a key'}, a local model is coming.">${B.map(([st, nm, say]) => `<span class="ow-b b-${st}"><i aria-hidden="true"></i><b>${nm}</b><small>${say}</small></span>`).join('')}</div>
+    <p class="note ow-what">A hybrid mind. It reads your whole setup on this phone and answers at once; it calls an online AI for deeper analysis when you ask; and a model on your own machine can take over when the internet is gone.</p>`;
 }
 function openOverwatch() {
   openDlg(() => {
@@ -4238,11 +4280,11 @@ function openOverwatch() {
         <button class="lvl-scan" type="button" data-x="monitor" aria-label="Command centre. ${esc(mw.said)}. Open it."><span class="sc-line sc-${mw.sys.cls}"><i aria-hidden="true"></i>${esc(mw.sys.line)}</span><span class="sc-line sc-${mw.out.cls}"><i aria-hidden="true"></i>${esc(mw.out.line)}</span></button>
         <span class="mono ow-sec">Jobs</span>
         <div class="ow-jobs">${job('intake', '<path d="M12 4v10M8 10l4 4 4-4M5 19h14"/>', 'Intake', 'Bring in a list you keep')}
-          ${job('place', '<path d="M4 8h12M12 4l4 4-4 4M20 16H8M12 12l-4 4 4 4"/>', 'Placement', n ? 'Asks Claude where things should go' : 'Log something first', n > 0)}
-          ${job('review', '<path d="M9 11.5l2 2 4-4.5M5 4h14v16H5z"/>', 'Review', n ? 'Asks Claude to check your stockpile' : 'Log something first', n > 0)}
+          ${job('place', '<path d="M4 8h12M12 4l4 4-4 4M20 16H8M12 12l-4 4 4 4"/>', 'Placement', n ? 'Online AI: where things should go' : 'Log something first', n > 0)}
+          ${job('review', '<path d="M9 11.5l2 2 4-4.5M5 4h14v16H5z"/>', 'Review', n ? 'Online AI: checks your stockpile' : 'Log something first', n > 0)}
           ${job('', '<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.500"/>', 'Gear intel', 'Coming', false)}
           ${job('explain', '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.500 2.300c-.7.4-1 .9-1 1.700M12 17h0"/>', 'Explain', 'Why a number is what it is')}</div>
-        <p class="note">Placement and Review send your list to Claude with your own key, never photos, and only after you press the button on their own screen.</p>
+        <p class="note">The online AI is Claude today, with your own key. Placement and Review send it your list, never photos, and only after you press the button on their own screen.</p>
         <div class="ow-foot"><label class="c"><input id="ow-mute" type="checkbox"${muted ? '' : ' checked'}><span>Say it on Home</span></label></div></div>`;
     };
     paint();
@@ -6020,7 +6062,8 @@ document.addEventListener('click', async e => {
     }
     case 'todo-back': await todoOff(b.dataset.k, ''); break;
     case 'journey': openJourney(b.dataset.v || undefined); break;
-    case 'levels': { const sys = e.target.closest('[data-sys]'); if (sys) openSystem(sys.dataset.sys); else if (journeyState().finished) openLevels(); else openJourney(); break; }
+    case 'compass': await toggleCompass(); break;
+    case 'levels': { const sys = e.target.closest('[data-sys]'); if (e.target.closest('[data-north]')) await toggleCompass(); else if (sys) openSystem(sys.dataset.sys); else if (journeyState().finished) openLevels(); else openJourney(); break; }
     case 'monitor': openMonitor(b.dataset.v === 'edit'); break;
     case 'overwatch': openOverwatch(); break;
     case 'explain': openExplain(b.dataset.v || ''); break;
@@ -6381,6 +6424,7 @@ async function start() {
   }
   { const a = settleJourney(), b = settleLadder(); if (a || b) guard(saveSettings); }
   route(); renderBanner();
+  if (compassWanted()) compassStart(false).then(ok => { if (ok) compassPaint(); });      // kept on from last time; an iPhone waits for a tap
   try { if (!S.error && S.view === 'ready' && journeyCtx().fresh && !sessionStorage.getItem('prep.noauto')) openJourney(); } catch (e) { /* the card on Home still offers it */ }
   try { const from = sessionStorage.getItem('prep.updatedFrom'); if (from) { sessionStorage.removeItem('prep.updatedFrom'); if (from !== APP_VERSION) toast(`Updated to version ${APP_VERSION}.`); } } catch (e) { /* ignore */ }
   try {
