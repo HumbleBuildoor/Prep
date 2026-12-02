@@ -29,7 +29,7 @@ import * as PO from './payoff.js';
 import * as WL from './waterladder.js';
 import * as OW from './overwatch.js';
 
-const APP_VERSION = '1.70.0';
+const APP_VERSION = '1.70.1';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -4166,8 +4166,8 @@ function levelCard(more = {}) {
   if (need.length) h += `<div class="needs" role="group" aria-label="Needs attention">${need.slice(0, 4).map(x => `<button class="need lv-${mon.states[x.id].level}" type="button" data-act="levels" data-sys="${x.id}" aria-label="${esc(x.name)}: ${mon.states[x.id].level === 'warn' ? 'red' : 'to watch'}. Open it."><i aria-hidden="true"></i>${esc(x.name)}</button>`).join('')}${need.length > 4 ? `<button class="need more" type="button" data-act="monitor" aria-label="And ${need.length - 4} more. Open the command centre.">+${need.length - 4}</button>` : ''}</div>`;
   // Overwatch speaks under the dial: one line, the weightiest thing, from the app's own rules. Muted, the mark alone stays.
   const ow = owMoves(all, mw)[0];
-  h += owMuted() ? `<button class="owline quiet" type="button" data-act="overwatch" aria-label="Overwatch. Its words are off. Open it.">${OW_MARK}<span class="mono">Overwatch</span></button>`
-    : `<button class="owline k-${ow.kind}" type="button" data-act="overwatch" aria-label="Overwatch: ${esc(OW.line([ow]))} Open it.">${OW_MARK}<span class="ow-t"><b>${esc(OW.line([ow]))}</b></span><i aria-hidden="true">›</i></button>`;
+  h += owMuted() ? `<button class="owline quiet" type="button" data-act="overwatch" aria-label="Overwatch AI. Its words are off. Open it.">${OW_MARK}<span class="mono">Overwatch AI</span></button>`
+    : `<button class="owline k-${ow.kind}" type="button" data-act="overwatch" aria-label="Overwatch AI: ${esc(OW.line([ow]))} Open it.">${OW_MARK}<span class="ow-t"><span class="mono">Overwatch AI</span><b>${esc(OW.line([ow]))}</b></span><i aria-hidden="true">›</i></button>`;
   h += `<div class="reads-top mono">If everything stopped today</div><div class="reads">${stops.map((r, i) => { const d = r.days, x = held ? Math.max(0, (held[i].days ?? 0) - (d ?? 0)) : 0, cls = d === null ? 'none' : d < 1 ? 'bad' : d < 3 ? 'low' : 'ok';
       return `<button class="read r-${cls}" type="button" data-act="board" data-v="${r.id}" aria-label="${r.label}: ${d === null ? 'not logged' : `${readDays(d)} days`}${x >= 0.05 ? `, and ${fmtDays(x)} more held back in the grab bags` : ''}. Open the ${r.label.toLowerCase()} ${r.id === 'water' ? 'page' : 'board'}."><span class="mono">${areaIcon(r.id)}${r.label}</span><span class="read-n"><b>${readDays(d)}</b><small>${d === null ? 'not logged' : r.id === 'power' && ownUse() ? 'days at your use' : 'days'}</small></span><span class="bar${x >= 0.05 ? ' has-res' : ''}"><i style="width:${d === null ? 0 : Math.round(Math.min(1, d / 14) * 100)}%;animation-delay:${0.4 + i * 0.15}s"></i>${x >= 0.05 ? `<i class="res" style="width:${Math.max(2, Math.round(Math.min(1, x / 14) * 100))}%"></i>` : ''}</span></button>`; }).join('')}</div>${held && stops.some((r, i) => (held[i].days ?? 0) - (r.days ?? 0) >= 0.05) ? '<button class="reads-res mono" type="button" data-act="reserve"><i></i>more in the grab bags, held back for leaving</button>' : ''}`;
   if (m) {
@@ -4214,8 +4214,8 @@ function openOverwatch() {
     const paint = () => {
       const all = stopEval(), mon = monitorNow(all), mw = monitorWords(mon), ms = owMoves(all, mw).slice(0, 3), muted = owMuted(), n = live().length;
       const job = (x, icon, name, sub, on = true) => `<button class="ow-job${on ? '' : ' wait'}" type="button" ${on ? `data-x="${x}"` : 'aria-disabled="true" tabindex="-1"'} aria-label="${name}: ${sub}">${svg(icon)}<b>${name}</b><small>${sub}</small></button>`;
-      dlg.innerHTML = `<div class="dlg ow"><div class="dlg-head"><span class="ow-h">${OW_MARK}<h2>Overwatch</h2></span><button class="btn small" type="button" data-x="close">Close</button></div>
-        <span class="ow-brain" role="note"><i aria-hidden="true"></i>Rules · works offline · nothing is sent</span>
+      dlg.innerHTML = `<div class="dlg ow"><div class="dlg-head"><span class="ow-h">${OW_MARK}<h2>Overwatch AI</h2></span><button class="btn small" type="button" data-x="close">Close</button></div>
+        <span class="ow-brain" role="note"><i aria-hidden="true"></i>The app's own rules · works offline · nothing is sent</span>
         <span class="mono ow-sec">Today</span>
         <div class="ow-moves">${ms.map((x, i) => `<div class="ow-move k-${x.kind}"><span class="ow-n" aria-hidden="true">${i + 1}</span><span class="ow-mt"><b>${esc(x.text)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span>${x.go ? `<button class="btn small" type="button" data-go="${esc(x.go)}">${GO[x.go] || 'Open'}</button>` : ''}</div>`).join('')}</div>
         <span class="mono ow-sec">Watch</span>

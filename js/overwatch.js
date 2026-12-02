@@ -11,16 +11,22 @@ const stop = t => { const s = String(t || '').trim(); return /[.!?]$/.test(s) ? 
  *   flags    [{ text, where }]       what the household's own answers flag
  *   due30    how many dated things run out within 30 days
  *   mission  { title, add } | null   the mission that is active
+ * The order: a warning outside; anything under a day at home; a watch outside; what is not logged; what runs out first; flags; dates.
  * Each move is { id, kind, text, sub, go }: kind is warn | watch | gap | flag | date | ok, and go names where a tap leads
  * (watch, board:<id>, todo, mission, or '').
  */
 export function moves(st) {
   const s = st || {}, reads = Array.isArray(s.reads) ? s.reads : [], out = [];
-  if (s.threat && s.threat.text) out.push({ id: 'threat', kind: s.threat.level === 'warn' ? 'warn' : 'watch', text: s.threat.text, sub: 'From the forecast and the sky', go: 'watch' });
+  // Severity decides the order, not where a thing comes from: a warning outside, then what is red at home, then a watch outside.
+  const threat = s.threat && s.threat.text ? { id: 'threat', kind: s.threat.level === 'warn' ? 'warn' : 'watch', text: `Outside: ${s.threat.text}`, sub: 'From the forecast and the sky', go: 'watch' } : null;
+  if (threat && threat.kind === 'warn') out.push(threat);
   const none = reads.filter(r => r.days === null || r.days === undefined), known = reads.filter(r => r.days !== null && r.days !== undefined).sort((a, b) => a.days - b.days);
+  const red = known.filter(r => r.days < 1);
+  for (const r of red) out.push({ id: 'red:' + r.id, kind: 'warn', text: `${r.label} lasts ${one(r.days)} ${one(r.days) === '1' ? 'day' : 'days'} at home`, sub: 'Under a day if everything stopped', go: 'board:' + r.id });
+  if (threat && threat.kind === 'watch') out.push(threat);
   if (none.length) out.push({ id: 'none', kind: 'gap', text: `No ${none.map(r => r.label.toLowerCase()).join(', ').replace(/, ([^,]*)$/, ' or $1')} logged yet`, sub: 'Nothing can be counted until it is', go: 'board:' + none[0].id });
   // The weakest link: what runs out first, and how far ahead of the next thing. Under a day apart they end together.
-  if (known.length >= 2 && known[1].days - known[0].days >= 1) {
+  if (known.length >= 2 && known[1].days - known[0].days >= 1 && !red.includes(known[0])) {
     const a = known[0], b = known[1];
     out.push({ id: 'weak:' + a.id, kind: 'gap', text: `${a.label} ends ${one(b.days - a.days)} days before ${b.label.toLowerCase()}`, sub: `${a.label} ${one(a.days)} d · ${b.label.toLowerCase()} ${one(b.days)} d`, go: 'board:' + a.id });
   }
