@@ -25,6 +25,8 @@ test('only gear with a brand or a model can be looked up; missing figures first,
     { ...bank, id: 'b2', cap: '', basis: '', location: 'Lee bag' }, lamp];
   const cs = IN.candidates(items, fns);
   assert.deepEqual(cs.map(c => [c.it.id, c.state, c.title]), [['f1', 'none', 'Clearway Squeeze'], ['b1', 'none', 'Voltar Slim 20'], ['k1', 'plain', 'Edge Field 4'], ['l1', 'plain', 'Lumo · Lumo camp lantern'], ['s2', 'none', 'Voltar Trek 1000']]);
+  assert.equal(IN.candidates([{ ...station, intelAt: '2026-12-01' }], fns, '2026-12-02')[0].done, true);
+  assert.equal(IN.candidates([{ ...station, intelAt: '2025-11-01' }], fns, '2026-12-02')[0].done, false);      // over a year old: offered again
   assert.deepEqual(cs[1].ids, ['b1', 'b2']);      // the same product in two places is one piece, and stands where its worst item stands
 });
 

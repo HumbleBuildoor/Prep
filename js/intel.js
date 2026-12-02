@@ -70,15 +70,18 @@ export const sentAs = it => (str(it.model) ? [str(it.brand), str(it.model)].filt
 /**
  * The pieces that can be looked up: gear with a brand or a model, the ones whose figures are missing first, then the estimates.
  * The same product kept in several places is one piece, looked up once: ids names every item of it, it is the first.
- * A piece looked up before goes last. fns: { isGear, identified }.
+ * A piece looked up before goes last, unless that was over a year ago: then it is offered again. fns: { isGear, identified }.
  */
-export function candidates(items, fns) {
+export const STALE_DAYS = 365;      // a lookup older than this is offered again: makers revise their products and their pages
+/** Whether a piece was looked up, and not so long ago that it should be looked up again. today: 'YYYY-MM-DD'. */
+export const fresh = (it, today) => !!it.intelAt && (!today || (Date.parse(today) - Date.parse(it.intelAt)) / 864e5 <= STALE_DAYS);
+export function candidates(items, fns, today) {
   const groups = new Map();
   for (const it of (items || [])) {
     if (!it || it.deleted || !fns.isGear(it) || !fns.identified(it)) continue;
     const key = [it.area, it.type, it.kind || '', sentAs(it)].join('|').toLowerCase(), g = groups.get(key);
-    if (g) { g.ids.push(it.id); if (ORDER[stateOf(it)] < ORDER[g.state]) g.state = stateOf(it); g.done = g.done && !!it.intelAt; }
-    else groups.set(key, { it, ids: [it.id], asks: asksOf(it), state: stateOf(it), title: sentAs(it), done: !!it.intelAt });
+    if (g) { g.ids.push(it.id); if (ORDER[stateOf(it)] < ORDER[g.state]) g.state = stateOf(it); g.done = g.done && fresh(it, today); if (!g.at && it.intelAt) g.at = it.intelAt; }
+    else groups.set(key, { it, ids: [it.id], asks: asksOf(it), state: stateOf(it), title: sentAs(it), done: fresh(it, today), at: it.intelAt || '' });
   }
   return [...groups.values()].sort((a, b) => (a.done - b.done) || (ORDER[a.state] - ORDER[b.state]) || a.title.localeCompare(b.title));
 }

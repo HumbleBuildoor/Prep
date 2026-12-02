@@ -1287,7 +1287,10 @@ body.tac .owm-halo { opacity: 0; }
 .north { color: var(--muted); opacity: .55; cursor: pointer; } .north.on { color: var(--ink); opacity: 1; } .north.wait { color: var(--accent); opacity: 1; animation: need 1.2s ease-in-out infinite; }
 .gauge .north path { fill: currentColor; stroke: none; } .gauge .north .hit { fill: transparent; stroke: none; pointer-events: all; }
 .north text { fill: currentColor; font: 700 12px var(--mono, ui-monospace, Menlo, monospace); letter-spacing: .05em; }
-.hdg { display: none; } body.tac .hdg { display: block; align-self: flex-start; padding: 8px 0; border: 0; background: none; color: var(--ink); font-size: 13px; letter-spacing: .14em; text-transform: uppercase; }
+.hdg { display: inline-flex; align-items: center; gap: 8px; align-self: center; min-height: 40px; padding: 6px 14px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--muted); font-size: 12px; letter-spacing: .12em; text-transform: uppercase; }
+.hdg svg { width: 18px; height: 18px; } .hdg.on { color: var(--ink); border-color: var(--accent); } .hdg.on svg { color: var(--accent); } body.tac .hdg { align-self: flex-start; }
+body:not(.tac) .hdg { order: -1; align-self: flex-end; height: 40px; margin: 0 0 -54px; position: relative; z-index: 1; }      /* in the dial's empty top corner: it takes no room of its own */
+.pill.p-intel { border: 1px solid var(--line); color: var(--muted); background: none; }
 
 /* 1.73: the brain layer in the panel: the briefing, what waits, and this month's use */
 .owline.k-ai .owm { color: var(--accent); }

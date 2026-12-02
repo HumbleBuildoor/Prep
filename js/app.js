@@ -32,7 +32,7 @@ import * as WL from './waterladder.js';
 import * as OW from './overwatch.js';
 import * as CP from './compass.js';
 
-const APP_VERSION = '1.74.0';
+const APP_VERSION = '1.74.1';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -502,6 +502,7 @@ function rowHTML(it) {
     miss.length ? '<span class="pill p-draft">Needs details</span>' : '',
     isLow(it) ? `<span class="pill p-expired">${q === 0 ? 'Out' : 'Low'}</span>` : '',
     askOf(it).length ? '<span class="pill p-estimate">To confirm</span>' : '',
+    it.intelAt ? `<span class="pill p-intel" title="Looked up by Gear intel">AI looked up · ${esc(fdate(it.intelAt))}</span>` : '',
     it.area === 'food' && C.num(it.kcal) !== null && !['LABEL', 'ONLINE', 'GENERIC'].includes(it.source) ? '<span class="pill p-estimate">Estimate</span>' : '',
   ].join('');
   // A piece of gear known exactly is called by its brand and model, with what kind of thing it is underneath.
@@ -4098,12 +4099,12 @@ function gauge(score, mon, ping) {
 // the marker is tapped: an iPhone asks its owner each time the app is opened. Nothing is sent anywhere.
 const COMPASS = { on: false, h: null, raf: 0 };
 const compassWanted = () => { try { return localStorage.getItem('prep.compass') === '1'; } catch (e) { return false; } };
-const hdgText = () => (COMPASS.on && COMPASS.h !== null ? `HDG ${String(Math.round(COMPASS.h) % 360).padStart(3, '0')}° ${CP.cardinal(COMPASS.h)}` : COMPASS.on ? 'Compass · waiting for a reading' : 'Compass off · tap');
+const hdgText = () => (COMPASS.on && COMPASS.h !== null ? `HDG ${String(Math.round(COMPASS.h) % 360).padStart(3, '0')}° ${CP.cardinal(COMPASS.h)}` : COMPASS.on ? 'Compass · waiting' : 'Compass');
 /** Moves the marker and the words to the latest heading, without drawing the page again. */
 function compassPaint() {
   const h = COMPASS.on && COMPASS.h !== null ? COMPASS.h : null;
   for (const g of document.querySelectorAll('.north')) { g.setAttribute('transform', `rotate(${h === null ? 0 : (-h).toFixed(1)} 150 128)`); g.setAttribute('class', `north${COMPASS.on ? (h === null ? ' wait' : ' on') : ''}`); }
-  for (const t of document.querySelectorAll('.hdg')) t.textContent = hdgText();
+  for (const t of document.querySelectorAll('.hdg')) { t.classList.toggle('on', COMPASS.on); const w = t.querySelector('span'); if (w) w.textContent = hdgText(); }
 }
 function compassEvent(e) {
   const h = CP.headingOf(e, (screen.orientation && screen.orientation.angle) || 0);
@@ -4235,7 +4236,7 @@ function levelCard(more = {}) {
   h += `<button class="lvl" data-act="levels" aria-label="Rank ${rank.n}, ${esc(rank.name)}. ${R.nxt ? (v.built ? `${R.pct}% of the way to ${esc(R.nxt.name)}: ${esc(v.next.name)}.` : `Next is ${esc(R.nxt.name)}: ${esc(v.next.name)}, which the app does not check yet.`) : 'The top rank.'} ${done ? `${esc(done)} is done.` : 'Nothing passed yet.'}${v.passed >= LVL.ESSENTIAL ? ' The essentials are covered.' : ''}${pf.of ? (pf.proven ? ' Proven by drill.' : ` ${pf.done} of ${plural(pf.of, 'drill')} in date.`) : ''} Open the ladder."><span class="dial">${gauge(R.nxt && v.built ? R.pct : 100, mon, mw.ping)}
       <span class="lvl-n">${CHEVRONS(rank.n)}<b>${esc(rank.name)}</b><small>Rank ${rank.tag}${pf.of ? `<span class="pv${pf.proven ? ' all' : ''}" aria-hidden="true">${pf.held.map(x => `<i class="${x.fresh ? 'on' : ''}"></i>`).join('')}</span>` : ''}</small></span>
       <span class="lvl-rank"><span class="mono">${v.passed >= LVL.ESSENTIAL ? `<b class="ess">Essentials covered</b>${R.nxt && v.built ? ` · ${R.pct}% to ${esc(R.nxt.name)}` : ''}` : R.nxt ? `<b>${R.pct}%</b> to ${esc(R.nxt.name)}` : 'Top rank'}</span></span></span></button>`;
-  h += `<button class="hdg mono" type="button" data-act="compass" aria-label="Compass. Tap to turn it on or off.">${hdgText()}</button>`;      // shown in the SHTF look, where there is no dial
+  h += `<button class="hdg mono${COMPASS.on ? ' on' : ''}" type="button" data-act="compass" aria-label="Compass. Tap to turn it on or off.">${svg('<circle cx="12" cy="12" r="9"/><path d="m15.5 8.500-2 5-5 2 2-5z"/>')}<span>${hdgText()}</span></button>`;      // the one way to turn the compass on, in both looks
   // What needs attention, by name: the lights on the dial are small, so each one that is red or amber is also a button here.
   const need = mon.list.filter(x => ['warn', 'watch'].includes(mon.states[x.id].level)).sort((p, q) => (mon.states[q.id].level === 'warn') - (mon.states[p.id].level === 'warn'));
   if (need.length) h += `<div class="needs" role="group" aria-label="Needs attention">${need.slice(0, 4).map(x => `<button class="need lv-${mon.states[x.id].level}" type="button" data-act="levels" data-sys="${x.id}" aria-label="${esc(x.name)}: ${mon.states[x.id].level === 'warn' ? 'red' : 'to watch'}. Open it."><i aria-hidden="true"></i>${esc(x.name)}</button>`).join('')}${need.length > 4 ? `<button class="need more" type="button" data-act="monitor" aria-label="And ${need.length - 4} more. Open the command centre.">+${need.length - 4}</button>` : ''}</div>`;
@@ -5861,7 +5862,7 @@ function openAdvisor(kind, resume) {
 // Looks a piece of gear up on the web through the online model (js/intel.js). What comes back is checked: the page must be one the
 // search returned, and a figure is read from the words quoted, in the unit asked for. What passes is a draft: nothing is filled
 // until it is ticked. Sent for a piece: its brand, its model and what kind of thing it is. Never where it is, how many, or a note.
-const intelCands = () => GI.candidates(live(), { isGear: GEAR.isGear, identified: GEAR.identified });
+const intelCands = () => GI.candidates(live(), { isGear: GEAR.isGear, identified: GEAR.identified }, today());
 const intelWhat = it => { const t = GEAR.tileOf(it); return (t && t.label) || (it.area === 'kit' ? GEAR.capLabel(GEAR.capOf(it)) : typeLabel(it.area, it.type)); };
 const INTEL_CHARS = 60000;      // a guess at what two searches put in front of the model, until a run on this phone says better
 const intelEst = n => BR.times(owEst('intel', { chars: INTEL_CHARS, searches: GI.MAX_SEARCH }), n);
@@ -5886,7 +5887,7 @@ function openIntel(resume) {
         ${error ? `<div class="banner bad"><span>${esc(error)}</span></div>` : ''}
         ${cands.length ? `<div class="oi-list" role="group" aria-label="Pieces to look up">${cands.map(c => `<label class="oi-pick"><input type="checkbox" data-id="${esc(c.it.id)}"${sel.has(c.it.id) ? ' checked' : ''}>
           <span class="oi-pt"><b>${esc(c.title)}${c.ids.length > 1 ? ` <i class="oi-x">×${c.ids.length}</i>` : ''}</b><small>${esc([...c.asks.map(k => GI.KEYS[k].label), 'other facts'].join(' · '))}</small></span>
-          ${c.done ? `<i class="oi-st s-done">looked up ${esc(fdate(c.it.intelAt))}</i>` : INTEL_STATE[c.state] ? `<i class="oi-st s-${c.state}">${INTEL_STATE[c.state]}</i>` : ''}</label>`).join('')}</div>
+          ${c.done ? `<i class="oi-st s-done">looked up ${esc(fdate(c.at))}</i>` : c.at ? `<i class="oi-st s-estimate">old · ${esc(fdate(c.at))}</i>` : INTEL_STATE[c.state] ? `<i class="oi-st s-${c.state}">${INTEL_STATE[c.state]}</i>` : ''}</label>`).join('')}</div>
         <div class="askmsg oi-gate"><span class="gate-row"><i>Sends</i><span>Each ticked piece as it is named above, and what kind of thing it is.</span></span><span class="gate-row"><i>Keeps</i><span>Where it is, how many, your notes, photos.</span></span></div>
         <div class="actions">${S.apiKey ? `<span class="mono ow-cost">${n ? esc(estText(est)) : `up to ${GI.MAX_PIECES} a run`}</span><button class="btn primary" type="button" data-x="go"${n ? '' : ' disabled'}>Look up ${plural(n, 'piece')}</button>` : '<button class="btn primary" type="button" data-x="key">Add a key to look pieces up</button>'}</div>`
         : '<div class="empty"><p>No piece has a brand or a model yet. Add one on the Gear tab, and it can be looked up.</p><div class="actions start"><button class="btn" type="button" data-x="gear">Open Gear</button></div></div>'}</div>`;
@@ -5951,7 +5952,8 @@ function openIntel(resume) {
       if (!t.dataset.id) return;
       if (t.checked && sel.size >= GI.MAX_PIECES) { t.checked = false; return toast(`${GI.MAX_PIECES} pieces a run. Untick one first.`); }
       if (t.checked) sel.add(t.dataset.id); else sel.delete(t.dataset.id);
-      const top = dlg.scrollTop; paint(); dlg.scrollTop = top;
+      const list = dlg.querySelector('.oi-list'), top = dlg.scrollTop, at = list ? list.scrollTop : 0;      // the list scrolls on its own: it stays where it was
+      paint(); dlg.scrollTop = top; const l2 = dlg.querySelector('.oi-list'); if (l2) l2.scrollTop = at;
     };
     dlg.onclick = async e => {
       const b = e.target.closest('[data-x]');
