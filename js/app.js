@@ -34,7 +34,7 @@ import * as CP from './compass.js';
 import * as GR from './grade.js';
 import * as PK from './picks.js';
 
-const APP_VERSION = '1.78.0';
+const APP_VERSION = '1.79.0';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -3531,8 +3531,8 @@ const opName = i => String((S.settings.opNames || [])[i] || '').trim() || `Opera
  * The household's loadouts (js/loadout.js): a kit for each adult, read from the pieces they carry and from their ticks, and where
  * the household stands as a whole: its goals, the set every adult holds, and its least equipped adult. An adult with no list of
  * their own takes what the household once said it carries every day. A piece carries its own rung. Cash, papers and medicine are
- * held by a tick and take the rung chosen for them. A tourniquet counts once a bleeding-control class is in date, and an amateur
- * radio once a radio licence is: both are logged with the classes.
+ * held by a tick and take the rung chosen for them. A tourniquet counts once a bleeding-control class is in date. An amateur radio
+ * counts with or without a licence: the law only warns. Both are logged with the classes.
  */
 function loadoutNow() {
   const s = S.settings, n = adultsN(), certs = PROOF.read(s.proof, 0, today()).skills.filter(k => k.fresh), trained = certs.some(k => k.kind === 'bleed'), licensed = certs.some(k => k.kind === 'radio');
@@ -3560,7 +3560,8 @@ function loFlags(thing, i, lo) {
   return LO.flagsOf(thing).map(f => {
     const F = LO.FLAGS[f.id], by = LO.flagNote(f.id, region), o = { id: f.id, name: F.name, text: F.text, mine: '', note: by ? by.text : '', src: (by && by.src) || F.src || null, warn: false, done: false, act: '' };
     if (f.id === 'class') { o.done = lo.trained; if (o.done) o.text = 'A bleeding-control class is in date: a tourniquet counts.'; else o.act = 'Log a class'; }
-    if (f.id === 'licence') { o.done = lo.licensed; if (o.done) o.text = 'A radio licence is in date: an amateur radio counts.'; else o.act = 'Log a licence'; }
+    // The law only warns: an amateur radio counts with or without the licence, and one carried without it is marked for a look.
+    if (f.id === 'licence') { o.done = lo.licensed; if (o.done) o.text = 'A radio licence is in date.'; else { o.act = 'Log a licence'; o.warn = pieces.some(p => (GR.carried(thing, p).rung || {}).id === 'ham'); } }
     if (f.id === 'flight' && pieces.length) {
       const fl = LO.flight(pieces);
       o.warn = fl.over > 0 || fl.many;
@@ -3597,7 +3598,7 @@ const isCarried = it => !!it && Number.isInteger(it.op) && it.op >= 0 && it.op <
 // A power bank and a small bottle of water are items of their own areas, so they are matched by what they are.
 const LO_TILES = { light: [['light', 'torch'], ['light', 'headlamp'], ['light', 'lantern'], ['light', 'solarlight']], water: [['water', 'bottle']], mask: [['aid', 'masks']], whistle: [['comms', 'whistle']],
   gloves: [['tools', 'workgloves']], eyes: [['tools', 'eyewear']], shoes: [['carry', 'shoes']], outfit: [['shelter', 'outfit'], ['shelter', 'poncho']], tool: [['tools', 'multitool']], lighter: [['cook', 'lighter']],
-  hat: [['shelter', 'hat']], neck: [['shelter', 'neckwrap']], bag: [['carry', 'backpack']], watch: [['tools', 'watch']], radio: [['comms', 'radio']], pen: [['comms', 'pen']], tq: [['aid', 'tourniquet']] };
+  hat: [['shelter', 'hat']], neck: [['shelter', 'neckwrap']], bag: [['carry', 'backpack']], watch: [['tools', 'watch']], radio: [['comms', 'radio'], ['comms', 'walkie']], pen: [['comms', 'pen']], tq: [['aid', 'tourniquet']] };
 const loTiles = thing => (LO_TILES[thing] || []).map(([cap, key]) => GEAR.CATALOG[cap].find(t => t.key === key)).filter(Boolean);
 /** Whether a logged item can fill a thing of the loadout. */
 const loFits = (thing, it) => (thing === 'power' ? it.area === 'power' && it.type === 'powerbank' : thing === 'light' ? it.area === 'power' && it.type === 'light'      // any light: an older one has no kind
@@ -4671,7 +4672,7 @@ const tickDates = () => Array.from({ length: adultsN() }, (_, k) => Object.fromE
 const tickRungs = () => Array.from({ length: adultsN() }, (_, k) => ({ ...(((S.settings.loRungs || [])[k]) || {}) }));
 /** Where a slot stands, in a few words. */
 const loWords = sl => (sl.tier >= LO.BASIC ? LO.TIERS[sl.tier] + (LO.isTick(sl.id) ? '' : sl.via === 'tick' ? ', ticked with no piece logged' : !sl.graded ? ', not graded yet' : '') + (sl.maxed ? ', maxed' : '')
-  : sl.tier === 1 ? 'improvised, covered in a pinch' : sl.blocked === 'class' ? 'waits for a class' : sl.blocked ? 'waits for a licence' : 'empty');
+  : sl.tier === 1 ? 'improvised, covered in a pinch' : sl.blocked ? 'waits for a class' : 'empty');
 /** The name of the layer a thing is carried in: Worn, Pockets, Day bag. */
 const loLayer = L => (LO.LAYERS.find(l => l.id === L.layer) || {}).name || '';
 /** Where a thing sits, in the word its tile carries: the place on the body for what is worn, the layer for what is carried. */
@@ -4719,7 +4720,7 @@ function openSlot(thing, i) {
       // A piece with no rung, a plain tick, and a tick from before pieces could be picked all stand on the Basic rung.
       const on = r => (claim ? r.tier === LO.BASIC : held.some(h => (LO.rungOf(thing, h) ? h === r.id : r.tier === LO.BASIC)));
       const has = { class: lo.trained, licence: lo.licensed }, notes = loFlags(thing, i, lo);
-      const row = r => { const me = on(r), next = !!nx && nx.id === r.id, gate = !!r.needs && !has[r.needs], tag = r.flag === 'region' ? 'Country rules' : r.flag === 'sat' ? 'Needs cover' : '';
+      const row = r => { const me = on(r), next = !!nx && nx.id === r.id, gate = !!r.needs && !has[r.needs], tag = r.flag === 'region' ? 'Country rules' : r.flag === 'sat' ? 'Needs cover' : r.flag === 'licence' ? 'Licence to transmit' : '';
         const inner = `<i></i><span class="rg-t"><span class="mono">${esc(LO.TIERS[r.tier])}${me ? ' · yours' : ''}${next ? '<em>Next</em>' : ''}${gate ? `<em class="rg-lock">Needs a ${r.needs}</em>` : ''}${tag ? `<em class="rg-flag">${tag}</em>` : ''}</span><b>${esc(r.name)}</b><small>${esc(r.test)}</small></span>`;
         return can && !r.none ? `<button class="rg t${r.tier}${me ? ' mine' : ''}${next ? ' next' : ''}" type="button" data-rung="${r.id}" aria-pressed="${me}" aria-label="${esc(LO.TIERS[r.tier])}: ${esc(r.name)}. ${esc(r.test)}.${me ? ' Yours.' : ''}${gate ? ` Counts once a ${r.needs} is logged.` : ''}${tag ? ` ${tag}: see the note below.` : ''}">${inner}</button>`
           : `<div class="rg ref t${r.tier}${me ? ' mine' : ''}${next ? ' next' : ''}">${inner}</div>`; };

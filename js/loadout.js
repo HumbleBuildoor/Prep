@@ -55,12 +55,13 @@ export const LADDERS = [
     rg(2, 'wrap', 'Wraparound sunglasses', 'Covers the sides; the label says it blocks UV'),
     rg(3, 'z87', 'Safety glasses marked Z87+', 'Passed a quarter-inch steel ball at 150 feet per second'),
     rg(4, 'sealed', 'Rated, and sealed', 'Foam seal or goggle against dust and smoke, anti-fog, clear and dark lenses'),
-    rg(5, 'ballistic', 'Military ballistic eyewear with a prescription insert', 'The maker states a military ballistic rating')]),
+    rg(5, 'ballistic', 'Military ballistic eyewear, with your prescription if you wear one', 'MIL-PRF-32432 stated, or on the US Army’s approved list (APEL): a fragment test about four times as fast as Z87+')]),
   ld('mask', 'Mask', 'worn', 'face', true, ['US EPA, protect yourself from wildfire smoke and ash', 'https://www.epa.gov/wildfires/protect-yourself-wildfire-smoke-and-ash'], [
     rg(1, 'loose', 'Loose mask with ear loops', 'Does not seal to the face'),
-    rg(2, 'n95', 'Respirator marked N95, KN95 or FFP2, sealed in its pack', 'Its class filters at least 94 to 95% of test particles'),
-    rg(3, 'straps', 'NIOSH N95 or P100 with two head straps', 'Seal checked on your own face'),
-    rg(4, 'hood', 'Fire escape hood to EN 403, type M', 'Covers smoke, carbon monoxide and other fire gases; single use')]),
+    rg(2, 'n95', 'Respirator marked N95, KN95 or FFP2, sealed in its pack', 'Promises 94 to 95% of test particles. Without NIOSH approval, about 6 in 10 fell short when NIOSH tested them'),
+    rg(3, 'straps', 'NIOSH N95 or P100 with two head straps', 'NIOSH approval printed on it; seal checked on your own face'),
+    rg(4, 'hood', 'Fire escape hood to EN 403 or ASTM E2952', 'Smoke, carbon monoxide and other fire gases for 15 minutes; single use, sealed and in date'),
+    rg(5, 'reusable', 'Pro, plus a reusable half mask', 'A NIOSH-approved half mask with P100 filters and a spare pair, seal checked on your own face: for the days of smoke, ash or dust after')]),
   ld('neck', 'Neck wrap', 'worn', 'neck', false, S_UPF, [
     rg(1, 'collar', 'Shirt collar', 'Covers little', { none: true }),
     rg(2, 'bandana', 'Cotton bandana or scarf', 'Sun, dust and sweat; a sling or pad in a pinch'),
@@ -70,7 +71,7 @@ export const LADDERS = [
     rg(2, 'poncho', 'Packable poncho or rain jacket in the bag', 'Keeps rain off for the walk home'),
     rg(3, 'shell', 'Rain shell with taped seams, plus a UPF 50+ layer', 'Waterproof figure and UPF printed on the tags'),
     rg(4, 'seen', 'Rated, plus seen and dry', 'Reflective panel; spare dry layer in a dry bag'),
-    rg(5, 'three', 'Three-layer breathable shell', 'Comfort in long rain')]),
+    rg(5, 'three', 'Three-layer breathable shell', 'Three-layer fabric; a waterproof figure of 20,000 mm or more stated; vents under the arms')]),
   ld('gloves', 'Gloves', 'worn', 'hands', false, ['ANSI, hand protection classification (ANSI/ISEA 105)', 'https://blog.ansi.org/ansi/ansi-isea-105-2024-hand-protection-classification/'], [
     rg(1, 'bare', 'Bare hands', 'Cut by the first broken glass', { none: true }),
     rg(2, 'work', 'Leather or coated work gloves that fit', 'Grip and scrape protection'),
@@ -79,21 +80,21 @@ export const LADDERS = [
   ld('watch', 'Watch', 'worn', 'wrist', false, ['Federation of the Swiss Watch Industry, water resistance of watches', 'https://www.fhs.swiss/eng/resistancy.html'], [
     rg(1, 'phone', 'Phone clock', 'Time dies with the phone', { none: true }),
     rg(2, 'any', 'Any watch that runs without the phone', 'Keeps time for months on its own cell'),
-    rg(3, 'tough', 'Diver-grade or shock-resistant watch', 'Marked 100 m (10 bar) or more; readable in the dark'),
-    rg(4, 'sensor', 'Sensor or GPS watch', 'Compass, barometer and altimeter, or GPS with track-back; long battery or solar'),
+    rg(3, 'tough', 'Diver-grade or shock-resistant watch', 'Marked DIVER’S (each watch tested, ISO 6425) or 100 m (10 bar) or more; readable in the dark'),
+    rg(4, 'sensor', 'Sensor or GPS watch', 'Compass, barometer and altimeter, or built-in GPS that leads you back; a battery of 7 days or more, or solar'),
     rg(5, 'sat', 'Satellite watch', 'Sends an SOS with no phone and no mobile signal, with its plan paid up', { flag: 'sat' })]),
   ld('shoes', 'Shoes', 'worn', 'feet', false, S_ARMY, [
     rg(1, 'open', 'Sandals, heels or slippers', 'Cannot walk far over debris'),
     rg(2, 'closed', 'Closed shoes and socks', 'You could walk your get-home distance in them'),
     rg(3, 'walked', 'Proven on a real walk', 'You have walked that distance in them'),
     rg(4, 'socks', 'Rated, plus a sock system and protection', 'Thin synthetic liner under a thick wool sock; spare socks; safety shoes at the desk where debris is likely'),
-    rg(5, 'resole', 'Boots that can be resoled', 'The sole can be replaced when it wears out')]),
+    rg(5, 'ground', 'Pro, plus built for broken ground', 'A lugged sole that grips wet ground, a toe cap, and a plate or thick midsole underfoot')]),
   ld('bag', 'Day bag', 'worn', 'back', false, S_ARMY, [
     rg(1, 'tote', 'Tote, handbag or plastic bag', 'One hand is busy'),
     rg(2, 'pack', 'Any backpack or sling that closes', 'Both hands free'),
     rg(3, 'strap', 'Pack with a padded back and a chest or hip strap', 'Load sits close and stays put; rain cover or water-resistant fabric'),
     rg(4, 'plain', 'Rated, plus fast and plain', 'Quick-access pocket, inner organisation, a look that does not shout gear'),
-    rg(5, 'premium', 'Pro, in premium fabric with lifetime repair', 'The maker promises to repair it for life')]),
+    rg(5, 'frame', 'Pro, plus a frame and a hip belt that carry', 'A frame sheet or stays, and a padded hip belt that puts the weight on your hips; tried with your full load')]),
   ld('light', 'Light', 'pockets', '', true, ['Streamlight, ANSI/PLATO FL1 ratings', 'https://streamlight.com/docs/default-source/ansi-documents/ansistandards_2018.pdf'], [
     rg(1, 'phone', 'Phone torch', 'Drains the device you call for help with', { none: true }),
     rg(2, 'torch', 'Any pocket torch or headlamp', 'Lights a stairwell; charged or with a spare cell'),
@@ -118,9 +119,9 @@ export const LADDERS = [
   ld('tool', 'Tool', 'pockets', '', false, S_NPS, [
     rg(1, 'keys', 'Keys and coins', 'Opens a tin badly', { none: true }),
     rg(2, 'keychain', 'Keychain tool', 'Scissors, screwdriver, opener, tweezers'),
-    rg(3, 'pliers', 'Pliers multitool with locking tools', 'Tools lock open; the maker gives a long warranty'),
+    rg(3, 'pliers', 'Pliers multitool with locking tools', 'Pliers, a blade and drivers; the tools lock open, so none folds onto your hand'),
     rg(4, 'kit', 'Rated, plus a pocket repair kit', 'Bit set, tape wrapped on a card, cord, zip ties'),
-    rg(5, 'premium', 'Pro, in premium steel or titanium', 'The maker names the steel grade; a finer build, the same job')], { flag: 'blade' }),
+    rg(5, 'onehand', 'Pro, plus one-hand tools and cutters you can replace', 'Blade and tools open and lock with one hand; wire cutters that swap out when they chip; a bit driver')], { flag: 'blade' }),
   ld('lighter', 'Fire', 'pockets', '', false, S_NPS, [
     rg(1, 'none', 'Nothing carried', 'No flame', { none: true }),
     rg(2, 'gas', 'Disposable gas lighter', 'Lights first time'),
@@ -153,11 +154,12 @@ export const LADDERS = [
     rg(1, 'phone', 'Phone only', 'Silent when the network is down', { none: true }),
     rg(2, 'fm', 'Pocket FM radio with spare cells, or one with a hand crank', 'Receives news with no network; AM too, where your country still broadcasts on it'),
     rg(3, 'pair', 'Pair of licence-free two-way radios', 'On your country’s licence-free band, with its approval label', { flag: 'region' }),
-    rg(4, 'ham', 'Amateur radio handheld', 'Needs the exam and the licence', { needs: 'licence' }),
+    rg(4, 'ham', 'Amateur radio handheld', 'Reaches other operators and repeaters with no network; transmitting needs the exam and the licence', { flag: 'licence' }),
     rg(5, 'sat', 'Reaches rescue with no network', 'A two-way satellite messenger with its plan paid up; or a 406 MHz locator beacon registered in your country', { flag: 'sat' })]),
 ];
 // ---------- flags: what a slot says about the law, a flight, a class, a licence, the country and satellite cover ----------
-// A flag is a note, never a gate of its own: a class and a licence gate a rung through `needs`, and the note says why. text holds
+// A flag is a note, never a gate of its own. A class gates a rung through `needs`, because it is the skill the piece is no use
+// without, and the note says why. The law never gates: a licence is a note, and the rung counts without it. text holds
 // anywhere. by: a line for a country whose rule the app has read, with where it was read: [who, link]. No country is assumed: the
 // app passes the one the phone's clock is set to, and a country with no line gets the words that hold anywhere.
 const ACT357 = 'https://www.moha.gov.my/utama/images/Bahagian%20Keselamatan%20dan%20Ketenteraman%20Awam/AKTA/BAHAN%20KAKISAN/CORROSIVE%20AND%20EXPLOSIVE%20SUBSTANCES%20AND%20OFFENSIVE%20WEAPONS%20ACT%201958.pdf';
@@ -168,7 +170,7 @@ export const FLAGS = {
     src: ['ICAO, power bank restrictions (2026)', 'https://www.icao.int/news/new-power-bank-restrictions-will-safeguard-international-aviation'] },
   class: { name: 'Class', text: 'A tourniquet counts once a bleeding-control class is in date. Take it on the model you carry: the skill does not carry over from one model to another.',
     src: ['McCarty and others, lay people and four tourniquets after a class (2019)', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC6659166'] },
-  licence: { name: 'Licence', text: 'Use an amateur radio only with a licence. It counts once a radio licence is logged.' },
+  licence: { name: 'Licence', text: 'Transmitting on amateur bands needs a licence. The radio counts without one: this only warns.' },
   region: { name: 'Country', text: 'Which radios need no licence differs by country. Look for your country’s approval label.',
     by: { MY: { text: 'Malaysia: PMR446 radios, on 446 MHz at up to 0.5 W, need no licence when they carry a SIRIM or MCMC label.', src: ['MCMC Class Assignment No. 2 of 2025, as a Malaysian operator sums it up', 'https://hamradio.my/2026/05/malaysias-license-free-walkie-talkie-frequencies-the-2025-mcmc-update-you-need-to-know/'] } } },
   sat: { name: 'Satellite', text: 'Works only where its service covers. Check the maker’s list for your country before you buy. A messenger sends nothing without a paid plan. A 406 MHz locator beacon needs no plan: it is registered, free, and sends distress only.',
@@ -206,7 +208,9 @@ export const ladder = id => LADDERS.find(x => x.id === id) || null;
 // titanium or copper body: that is a finer build, not a better light, so such a piece stands at Pro, which it had to pass.
 // The fire ladder's old top rung was a refillable wick lighter: its fuel dries out in weeks, used or not, so it is a lighter like
 // any other, at Basic.
-const WAS = { light: { premium: 'headlamp' }, lighter: { metal: 'gas' } };
+// The tool's and the bag's old top rungs were Pro in a finer build (premium steel, a lifetime repair promise): such a piece stands
+// at Pro. The shoes' was a boot that can be resoled, which asked for nothing else: closed shoes, at Basic.
+const WAS = { light: { premium: 'headlamp' }, lighter: { metal: 'gas' }, tool: { premium: 'kit' }, bag: { premium: 'plain' }, shoes: { resole: 'closed' } };
 /** A rung of a thing's ladder by its id, or null: a rung of another ladder is not one of this ladder's. */
 export const rungOf = (id, rid) => { const L = ladder(id), now = (WAS[id] || {})[rid] || rid; return (L && L.rungs.find(r => r.id === now)) || null; };
 
@@ -223,7 +227,8 @@ export const nextRung = (id, tier) => { const L = ladder(id); return (L && L.run
  *   ticked   whether the thing is ticked. Cash, papers and medicine are held by the tick, and a piece only says how they are
  *            carried: without the tick it counts for nothing. A tick on anything else was made before pieces could be picked:
  *            it still counts, as Basic.
- *   proof    { class, licence }: what the household holds. A piece on a rung that needs one waits for it, as a tourniquet does.
+ *   proof    { class }: what the household holds. A piece on a rung that needs one waits for it, as a tourniquet does. Only a skill
+ *            is waited for: the law is a note on the slot (FLAGS), and no rung waits for a licence.
  *   tier     the tier of the best piece that counts, 0 when nothing does      via   'item', 'tick' or ''
  *   graded   whether that piece was put on a rung. One that was not reads as Basic, and the page can ask which rung it is.
  *   blocked  what a piece here is waiting for, when one is: 'class' or 'licence'

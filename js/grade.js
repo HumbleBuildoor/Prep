@@ -12,13 +12,16 @@ import * as HL from './ladders.js';
 import { num, whStored, whGives } from './calc.js';
 
 export const TIERS = LO.TIERS;
-const LANTERNS = ['lantern', 'solarlight'], GAS = ['cassette', 'canister'];
+const LANTERNS = ['lantern', 'solarlight'], GAS = ['cassette', 'canister'], RADIOS = ['radio', 'walkie'];
+export const WATCH_DAYS = 7;
 /** The ladder a piece is graded on: { where: 'lo' | 'home', id }, or null for a piece no ladder tests facts about. */
 export function ladderFor(it) {
   if (!it) return null;
   if (it.area === 'power') return it.type === 'light' ? (LANTERNS.includes(it.kind) ? { where: 'home', id: 'lantern' } : { where: 'lo', id: 'light' })
     : it.type === 'station' ? { where: 'home', id: 'station' } : it.type === 'powerbank' ? { where: 'lo', id: 'power' } : null;
   if (it.area === 'water' && it.type === 'treatment') return { where: 'home', id: 'treatment' };
+  // Kit that fills a slot of a loadout and whose rungs are facts on a label or a page: a watch, eyewear, a radio.
+  if (it.area === 'kit') return it.kind === 'watch' ? { where: 'lo', id: 'watch' } : it.kind === 'eyewear' ? { where: 'lo', id: 'eyes' } : RADIOS.includes(it.kind) ? { where: 'lo', id: 'radio' } : null;
   if (it.area === 'fuel' && it.type === 'stove') return GAS.includes(it.kind) ? { where: 'home', id: 'stove' } : null;      // wood, charcoal and spirit stoves stand below the line, and no fact lifts them
   return null;
 }
@@ -47,6 +50,27 @@ const RULES = {
     fl1: (it, s) => ({ checks: [has(s.lumens, 'its lumens'), any([s.runtime, s.low_h], 'its run time'), least(liquid(s.ip), 4, 'a water rating (IPX4 or better)')], you: '' }),
     headlamp: (it, s) => ({ checks: [[it.kind === 'headlamp' ? true : null, 'hands-free: a headlamp, or a clip or stand'], has(s.low_h, 'a low mode, with its run time'), any([s.usb_c, s.aa, s.dual], 'USB-C charging or common cells'), has(s.lock, 'a lock')], you: '' }),
     held: (it, s) => ({ checks: [has(s.regulated, 'regulated output'), has(s.dual, 'two kinds of cell'), least(liquid(s.ip), 7, 'a rating against a dunking (IPX7 or better)'), has(s.drop_m, 'a drop rating')], you: '' }),
+  },
+  'lo:watch': {
+    any: () => ({ checks: [], you: 'that it runs without the phone' }),
+    tough: (it, s) => ({ checks: [least(s.wr, 100, 'water resistance of 100 m (10 bar) or more')], you: 'that you can read it in the dark' }),      // a watch marked DIVER’S is rated to 100 m or more by its own standard
+    // The battery line is the app's own: a week sits between a smartwatch's day or two and an outdoor watch's weeks, and keeps the
+    // ladder from going backwards on what Basic already gives, a watch that runs for months.
+    sensor: (it, s) => ({ checks: [any([s.gps, s.abc], 'GPS built in, or a compass, barometer and altimeter'), [known(s.solar) || (known(s.batt_d) && num(s.batt_d) >= WATCH_DAYS) ? true : known(s.batt_d) ? false : null, `a battery of ${WATCH_DAYS} days or more, or solar charging`]], you: 'that it can lead you back the way you came' }),
+    sat: (it, s) => ({ checks: [has(s.sat, 'an SOS by satellite')], you: 'that its plan is paid up, and its service covers where you are' }),
+  },
+  'lo:eyes': {
+    wrap: () => ({ checks: [], you: 'that it wraps round the sides and blocks UV' }),
+    z87: (it, s) => ({ checks: [any([s.z87, s.milspec], 'an impact rating: Z87+')], you: '' }),      // the military test is the harder one
+    sealed: (it, s) => ({ checks: [has(s.seal, 'a foam seal, or a goggle'), has(s.antifog, 'anti-fog lenses'), has(s.lenses, 'clear and dark lenses')], you: '' }),
+    ballistic: (it, s) => ({ checks: [has(s.milspec, 'a military ballistic rating')], you: 'your prescription in it, if you wear one' }),
+  },
+  // A radio's rungs are kinds of radio, so a higher kind passes the lower checks: a satellite messenger is not asked for a licence-free band.
+  'lo:radio': {
+    fm: () => ({ checks: [], you: 'that it has spare cells, or a crank' }),
+    pair: (it, s) => ({ checks: [any([s.licfree, s.ham, s.sat], 'a licence-free band, such as PMR446 or FRS')], you: 'that there are two, and they carry your country’s approval label' }),
+    ham: (it, s) => ({ checks: [any([s.ham, s.sat], 'an amateur band')], you: 'the licence, before you transmit' }),
+    sat: (it, s) => ({ checks: [has(s.sat, 'an SOS or messages by satellite, or a 406 MHz beacon')], you: 'that its plan is paid up, or the beacon is registered' }),
   },
   'home:station': {
     any: it => ({ checks: [has(num(it.cap), 'its watt-hours')], you: it.tested === true ? '' : 'that it runs your essentials: try it once' }),

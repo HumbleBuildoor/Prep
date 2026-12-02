@@ -98,3 +98,31 @@ test('a stove: only a gas stove has a ladder, and it ends at certified with a cu
   assert.deepEqual(at(safe), [3, 'safe', null]); assert.match(safe.you, /carbon monoxide alarm/);
   assert.deepEqual(at(G.gradeOf(stove({ spec: { cert: 'CSA', burn: 160 } }))), [2, 'gas', 'safe']);
 });
+
+test('kit that fills a slot is graded by its facts too: a watch, eyewear, a radio', () => {
+  const kit = (kind, o) => ({ id: 'k', area: 'kit', type: 'tools', kind, qty: 1, ...o });
+  assert.deepEqual(G.ladderFor(kit('watch')), { where: 'lo', id: 'watch' }); assert.deepEqual(G.ladderFor(kit('eyewear')), { where: 'lo', id: 'eyes' });
+  assert.deepEqual(G.ladderFor(kit('walkie')), { where: 'lo', id: 'radio' }); assert.equal(G.ladderFor(kit('tape')), null);
+  // a watch: its water rating, then sensors and a battery that lasts, then a call for help by satellite
+  assert.deepEqual(at(G.gradeOf(kit('watch'))), [2, 'any', 'tough']);
+  assert.deepEqual(at(G.gradeOf(kit('watch', { spec: { wr: 50 } }))), [2, 'any', 'tough']); assert.deepEqual(G.gradeOf(kit('watch', { spec: { wr: 50 } })).next.fails, ['water resistance of 100 m (10 bar) or more']);
+  assert.deepEqual(at(G.gradeOf(kit('watch', { spec: { wr: 200 } }))), [3, 'tough', 'sensor']);
+  // the battery line is a figure: a week or more, or solar. A watch that needs a charger every other day stays at Rated, whatever else it has
+  const short = G.gradeOf(kit('watch', { spec: { wr: 100, gps: true, batt_d: 1.8, sat: true } }));
+  assert.deepEqual(at(short), [3, 'tough', 'sensor']); assert.deepEqual(short.next.fails, ['a battery of 7 days or more, or solar charging']); assert.equal(G.WATCH_DAYS, 7);
+  assert.deepEqual(G.gradeOf(kit('watch', { spec: { wr: 100, gps: true } })).next.miss, ['a battery of 7 days or more, or solar charging']); assert.equal(G.gradeOf(kit('watch', { spec: { wr: 100, gps: true } })).next.unknown, true);
+  assert.deepEqual(at(G.gradeOf(kit('watch', { spec: { wr: 100, gps: true, solar: true } }))), [4, 'sensor', 'sat']);
+  const sw = G.gradeOf(kit('watch', { spec: { wr: 100, abc: true, batt_d: 28, sat: true } }));
+  assert.deepEqual(at(sw), [5, 'sat', null]); assert.match(sw.you, /plan is paid up/);
+  assert.deepEqual(at(G.gradeOf(kit('watch', { spec: { sat: true } }))), [2, 'any', 'tough']);      // a rung is held only with those below it
+  // eyewear: the impact rating, then sealing and lenses, then the military rating
+  assert.deepEqual(at(G.gradeOf(kit('eyewear', { spec: { z87: 'Z87+' } }))), [3, 'z87', 'sealed']); assert.deepEqual(at(G.gradeOf(kit('eyewear', { spec: { milspec: 'APEL' } }))), [3, 'z87', 'sealed']);      // the military test is the harder one
+  assert.deepEqual(at(G.gradeOf(kit('eyewear', { spec: { z87: 'Z87+', seal: true, antifog: true, lenses: true, milspec: 'APEL' } }))), [5, 'ballistic', null]);
+  assert.deepEqual(G.gradeOf(kit('eyewear', { spec: { z87: 'Z87+', seal: true } })).next.miss, ['anti-fog lenses', 'clear and dark lenses']);
+  // a radio's rungs are kinds of radio: a satellite messenger is not asked for a licence-free band, and nothing waits for a licence
+  assert.deepEqual(at(G.gradeOf(kit('radio'))), [2, 'fm', 'pair']); assert.deepEqual(at(G.gradeOf(kit('walkie'))), [2, 'fm', 'pair']);      // a walkie-talkie is not licence-free until a page says so
+  assert.deepEqual(at(G.gradeOf(kit('walkie', { spec: { licfree: true } }))), [3, 'pair', 'ham']);
+  assert.deepEqual(at(G.gradeOf(kit('walkie', { spec: { ham: true } }))), [4, 'ham', 'sat']); assert.match(G.gradeOf(kit('walkie', { spec: { ham: true } })).you, /licence, before you transmit/);
+  assert.deepEqual(at(G.gradeOf(kit('radio', { spec: { sat: true } }))), [5, 'sat', null]);
+  assert.deepEqual([G.carried('radio', kit('radio', { spec: { sat: true } })).rung.id, G.carried('radio', kit('radio', { spec: { sat: true } })).by], ['sat', 'facts']);
+});

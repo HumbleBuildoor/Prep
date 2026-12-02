@@ -71,7 +71,27 @@ export const KEYS = {
   usb_c: flag('Charges by USB-C', 'it is recharged through a USB-C port', /\b(?:usb[- ]?c|type[- ]?c)\b/i),
   aa: flag('Takes common cells', 'it runs on AA, AAA or D cells', /\bAAA?\b|\bD[- ](?:cells?|batter\w+)/),
   crank: flag('Hand crank', 'it has a hand crank', /\bcrank/i),
-  solar: flag('Solar panel', 'it has a solar panel of its own', /\bsolar\b/i),
+  solar: flag('Solar charging', 'it charges from a solar panel of its own', /\bsolar\b/i),
+  // A watch
+  wr: { label: 'Water rating', unit: 'm', grade: true, lo: 10, hi: 11000, say: 'its water resistance, as a depth in metres or in ATM or bar', units: [unit('m\\b|met(?:er|re)s?\\b'), unit('atm\\b|bar\\b', 10)], also: /water|div(?:e|ing)|swim|depth|\batm\b|\bbar\b/i },
+  gps: flag('GPS built in', 'it has a GPS receiver of its own, not one borrowed from a phone', /\bGPS\b|\bGNSS\b|\bGLONASS\b/i, { not: /connected GPS|phone['’]?s? GPS|GPS (?:from|of|on|via) (?:your|the|a) (?:smart)?phone/i }),
+  abc: flag('Compass, barometer, altimeter', 'it has a compass, a barometer and an altimeter, all three named in the quoted words', /^(?=[\s\S]*\bcompass)(?=[\s\S]*\bbaromet)(?=[\s\S]*\baltimet)/i),
+  batt_d: { label: 'Battery', unit: 'days', grade: true, lo: 0.2, hi: 7300, dp: 1, say: 'its battery life in everyday watch mode, not in GPS mode, quoted with the word battery',
+    units: [unit('days?\\b'), unit('weeks?\\b', 7), unit('months?\\b', 30), unit('years?\\b', 365), unit('hours?\\b|hrs?\\b', 1 / 24)], also: /battery|charge/i },
+  // A radio, a messenger, a watch that calls for help. "No mobile network" is how such a page talks, so a no is only one that sits right before the word.
+  // A watch that finds its place by satellite and also shows the phone's texts does neither: the words must tie the message to the satellite.
+  sat: flag('Help by satellite', 'it sends an SOS or messages through satellites with no mobile network, or is a 406 MHz locator beacon',
+    /\bsatellite[- ](?:SOS|messag\w*|text\w*|communicat\w*|messenger)|\btwo-way satellite|\b(?:SOS|messag\w*|text\w*)\b[^.;]{0,60}\b(?:via|by|over|through|using)\b[^.;]{0,30}\bsatellites?\b|\b406\s?MHz\b|personal locator beacon/i, { neg: false, not: /\b(?:no|not|without)\b[^.;]{0,20}\bsatellite/i }),
+  licfree: flag('Licence-free band', 'it works on a licence-free band such as PMR446 or FRS', /\bPMR\s?446\b|\bFRS\b|licen[cs]e[- ]free|no licen[cs]e (?:is )?(?:required|needed)/i, { neg: false, not: /\bnot\b[^.;]{0,20}licen[cs]e[- ]free/i }),
+  ham: flag('Amateur band', 'it transmits on amateur (ham) radio bands', /\bamateur\b|\bham\b/i, { neg: false, not: /\b(?:not|non|no)[- ](?:an? |for )?(?:amateur|ham)\b/i }),      // such a page says "not for unlicensed use"
+  // Eyewear
+  z87: { label: 'Impact rating', grade: true, say: 'its impact rating in the page\'s own words, such as ANSI Z87+ or Z87.1 high impact',
+    read: [[/\bZ87(?:\.1)?(?:-20\d\d)?\s?\+/i, 'Z87+'], [/\bZ87[^.;]{0,40}high[- ](?:impact|velocity)|high[- ](?:impact|velocity)[^.;]{0,40}\bZ87/i, 'Z87+']] },
+  milspec: { label: 'Military rating', grade: true, say: 'a military ballistic rating it states, such as MIL-PRF-32432, or a place on the US Army approved list (APEL)',
+    read: [[/\bMIL-PRF-32432A?\b/i, 'MIL-PRF-32432'], [/\bMIL-PRF-31013\b/i, 'MIL-PRF-31013'], [/\bAPEL\b/, 'APEL']] },
+  seal: flag('Sealed to the face', 'it has a foam seal or gasket against the face, or is itself a goggle', /\bfoam\b|\bgasket\b|\bgoggles?\b/i, { not: /(?:under|over|beneath|with|fits?) (?:your |a |most |any )?goggles/i }),
+  antifog: flag('Anti-fog', 'its lenses are anti-fog', /anti[- ]?fog/i),
+  lenses: flag('Clear and dark lenses', 'it comes with both clear and dark lenses, or its lenses can be swapped', /interchangeable|clear and (?:smoke|dark|tinted|gr[ae]y)|(?:smoke|dark|tinted|gr[ae]y) and clear|spare lens|lens kit|photochromic/i),
   usb_out: flag('Charges a phone', 'it has a USB output that charges a phone', /\busb\b[^.;]{0,30}\bout(?:put)?\b|charges? (?:a |your |other |small )?(?:phones?|devices?)|power ?bank/i),
   burn: { label: 'Burns', unit: 'g/h', grade: true, lo: 1, hi: 5000, say: 'the gas it burns at full flame, in grams an hour', units: [unit('g\\s*\\/\\s*h\\b')] },
 };
@@ -88,6 +108,8 @@ const same = (a, b) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.a
 /** What is asked about a piece, by what kind of thing it is. A piece of plain kit is asked for other facts only. */
 export function asksOf(it) {
   if (!it) return [];
+  if (it.area === 'kit') return it.kind === 'watch' ? ['wr', 'gps', 'abc', 'solar', 'batt_d', 'sat'] : it.kind === 'eyewear' ? ['z87', 'milspec', 'seal', 'antifog', 'lenses']
+    : it.kind === 'radio' || it.kind === 'walkie' ? ['sat', 'licfree', 'ham'] : [];
   if (it.area === 'power' && it.type === 'light') return ['lantern', 'solarlight'].includes(it.kind) ? ['lumens', 'runtime', 'low_h', 'aa', 'crank', 'solar', 'usb_out']
     : ['lumens', 'runtime', 'low_h', 'ip', 'regulated', 'dual', 'lock', 'usb_c', 'aa', 'drop_m'];
   if (it.area === 'power') return it.type === 'station' ? ['wh', 'out_w', 'surge_w', 'cells', 'cycles', 'solar_w', 'car_in'] : ['wh', 'mah', 'pd_w', 'two_out', 'ip', 'gives_pct'];
@@ -178,7 +200,8 @@ export function parseReply(blocks) {
 /** The figures a piece of text states for a key, each already in the key's own unit. */
 function figures(key, text) {
   const out = [];
-  for (const [re, by] of KEYS[key].units || []) { re.lastIndex = 0; let m; while ((m = re.exec(String(text || '')))) { const v = Number(m[1].replace(/,/g, '')); if (Number.isFinite(v)) out.push({ raw: v, v: v * by }); } }
+  const dp = KEYS[key].dp, cut = v => (dp === undefined ? v : Math.round(v * 10 ** dp) / 10 ** dp);      // a figure turned from another unit is kept to the places the key names
+  for (const [re, by] of KEYS[key].units || []) { re.lastIndex = 0; let m; while ((m = re.exec(String(text || '')))) { const v = Number(m[1].replace(/,/g, '')); if (Number.isFinite(v)) out.push({ raw: v, v: by === 1 ? v : cut(v * by) }); } }
   return out;
 }
 // Words that turn a mention into something other than a yes: a denial, or a thing that is extra, apart or only fits.

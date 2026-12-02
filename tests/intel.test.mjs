@@ -207,3 +207,32 @@ test('a stove is asked for its mark and its cut-off beside its burn rate, and ea
   assert.deepEqual(IN.patchOf(stove, d.facts, '2026-12-03', '3 Dec 2026').patch.spec, { burn: 160, cert: 'CSA', cutoff: true });
   assert.deepEqual(IN.clean({ match: 'exact', facts: [{ key: 'cert', value: 'yes', url: u, quote: 'tested for quality' }, { key: 'cutoff', value: 'yes', url: u, quote: 'It has no safety shut-off' }] }, stove, rep).dropped, [{ key: 'cert', why: 'proof' }, { key: 'cutoff', why: 'proof' }]);
 });
+
+test('a watch, eyewear and a radio are asked the facts their ladders test, and each is read from the quoted words', () => {
+  const u = 'https://kit.example/p', rep = { results: [{ url: u, title: 'P' }], cites: [] }, kit = (kind, o) => ({ id: 'k', area: 'kit', type: 'tools', kind, brand: 'Chronel', model: 'T9', ...o });
+  const look = (it, facts) => IN.clean({ match: 'exact', facts: facts.map(([key, value, quote]) => ({ key, value, url: u, quote })) }, it, rep);
+  assert.deepEqual(IN.asksOf(kit('watch')), ['wr', 'gps', 'abc', 'solar', 'batt_d', 'sat']); assert.deepEqual(IN.asksOf(kit('eyewear')), ['z87', 'milspec', 'seal', 'antifog', 'lenses']);
+  assert.deepEqual(IN.asksOf(kit('walkie')), ['sat', 'licfree', 'ham']); assert.deepEqual(IN.asksOf(kit('tape')), []); assert.equal(IN.gradable(kit('watch')), true); assert.equal(IN.gradable(kit('tape')), false);
+  const w = look(kit('watch'), [['wr', 10, 'Water rating: 10 ATM'], ['gps', 'yes', 'Multi-band GPS built in'], ['abc', 'yes', 'altimeter, barometer and compass'], ['solar', 'yes', 'Solar charging lens'],
+    ['batt_d', 28, 'Battery life: up to 28 days in smartwatch mode'], ['sat', 'yes', 'Tracks more GPS satellites for accuracy'], ['wr', 3, 'accurate to 3 m']]);
+  assert.deepEqual(w.facts.map(f => [f.key, f.value]), [['wr', 100], ['gps', true], ['abc', true], ['solar', true], ['batt_d', 28]]);      // 10 ATM is 100 m; tracking GPS satellites is not calling for help
+  assert.deepEqual(w.dropped, [{ key: 'sat', why: 'proof' }, { key: 'wr', why: 'proof' }]);
+  const m = look(kit('radio'), [['sat', 'yes', 'With no cell coverage you can still send an SOS by satellite'], ['licfree', 'yes', 'PMR446: no licence required'], ['ham', 'yes', 'Not an amateur radio']]);
+  assert.deepEqual(m.facts.map(f => [f.key, f.value]), [['sat', true], ['licfree', true]]); assert.deepEqual(m.dropped, [{ key: 'ham', why: 'proof' }]);
+  assert.deepEqual(look(kit('radio'), [['sat', 'yes', 'This model has no satellite messaging']]).dropped, [{ key: 'sat', why: 'proof' }]);
+  assert.deepEqual(look(kit('radio'), [['sat', 'yes', '406 MHz personal locator beacon']]).facts.map(f => f.value), [true]);
+  for (const q of ['Two-way satellite messaging and interactive SOS', 'Send and receive text messages over a global satellite network', 'Emergency SOS via satellite']) assert.deepEqual(look(kit('watch'), [['sat', 'yes', q]]).facts.map(f => f.value), [true], q);
+  assert.deepEqual(look(kit('watch'), [['sat', 'yes', 'Uses several satellite systems for a better fix, and shows texts from your phone']]).dropped, [{ key: 'sat', why: 'proof' }]);
+  const e = look(kit('eyewear'), [['z87', 'yes', 'Meets ANSI Z87.1-2020+ high impact'], ['milspec', 'yes', 'Exceeds MIL-PRF-32432A ballistic requirements'], ['seal', 'yes', 'removable foam gasket'], ['antifog', 'yes', 'anti-fog coating'], ['lenses', 'yes', 'ships with clear and smoke lenses']]);
+  assert.deepEqual(e.facts.map(f => [f.key, f.value]), [['z87', 'Z87+'], ['milspec', 'MIL-PRF-32432'], ['seal', true], ['antifog', true], ['lenses', true]]);
+  assert.deepEqual(look(kit('eyewear'), [['z87', 'yes', 'Meets ANSI Z87.1 basic impact']]).dropped, [{ key: 'z87', why: 'proof' }]);      // the plain mark is not the high-impact one
+  // a watch that borrows the phone's GPS has none; one sensor is not three; hours and weeks are turned into days
+  assert.deepEqual(look(kit('watch'), [['gps', 'yes', 'Connected GPS uses the GPS of your phone']]).dropped, [{ key: 'gps', why: 'proof' }]);
+  assert.deepEqual(look(kit('watch'), [['abc', 'yes', 'with a digital compass']]).dropped, [{ key: 'abc', why: 'proof' }]);
+  assert.deepEqual(look(kit('watch'), [['batt_d', 42, 'Battery life: up to 42 hours'], ['wr', 100, 'Water resistant to 100 meters']]).facts.map(f => [f.key, f.value, IN.sayFact(f)]), [['batt_d', 1.8, 'Battery 1.8 days'], ['wr', 100, 'Water rating 100 m']]);
+  assert.deepEqual(look(kit('watch'), [['batt_d', 2, 'battery lasts up to 2 weeks']]).facts.map(f => f.value), [14]);
+  assert.deepEqual(look(kit('watch'), [['batt_d', 40, 'up to 40 hours of tracking']]).dropped, [{ key: 'batt_d', why: 'proof' }]);      // no word of the battery
+  assert.deepEqual(look(kit('walkie'), [['ham', 'yes', 'Requires an amateur radio licence, not for unlicensed use']]).facts.map(f => [f.key, f.value]), [['ham', true]]);
+  assert.deepEqual(look(kit('eyewear'), [['seal', 'yes', 'Slim arms fit under goggles and helmets']]).dropped, [{ key: 'seal', why: 'proof' }]);      // worn under a goggle is not a goggle
+  assert.deepEqual(look(kit('eyewear'), [['seal', 'yes', 'Low-profile goggle with a face foam']]).facts.map(f => f.value), [true]);
+});

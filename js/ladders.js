@@ -33,6 +33,13 @@ export const LADDERS = [
     rg(3, 'three', 'All three, with a condition', 'A filter and chlorine dioxide kept together; or a UV pen with a pre-filter and a charged battery'),
     rg(4, 'onestep', 'All three in one step', 'A purifier on a named test: NSF P231 or P248, the EPA guide standard, or 2 stars or more from the WHO'),
     rg(5, 'keeps', 'Pro, and it keeps working', 'It cleans itself or can be backflushed; it shows or stops when it is spent; it is a barrier, not a medium that fills up')]),
+  // What a household uses when the toilet cannot be flushed. It is not one piece: the Health pillar will read what the household
+  // holds against it. It ends at Pro: what emergency managers endorse. Sealed dry toilets wait for testers to agree.
+  ld('toilet', 'Toilet', ['Oregon State University Extension, sanitation and waste management', 'https://extension.oregonstate.edu/catalog/pub/em9334'], [
+    rg(1, 'flush', 'Your own toilet, flushed with a bucket', 'Works only while the drains do; in a flat, water poured in upstairs can overflow below'),
+    rg(2, 'bags', 'Strong bags that line your toilet', 'With something that soaks up; tied, and binned apart from other rubbish'),
+    rg(3, 'made', 'Toilet bags made for it', 'With their gelling powder, and enough of them for your household’s days'),
+    rg(4, 'twin', 'Two lidded buckets with a seat', 'Pee and poo apart; dry cover material after each use; soap and water, or a sanitiser of 60% alcohol or more, beside it')]),
 ];
 export const ladder = id => LADDERS.find(x => x.id === id) || null;
 export const rungOf = (id, rid) => { const L = ladder(id); return (L && L.rungs.find(r => r.id === rid)) || null; };
