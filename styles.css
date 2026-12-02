@@ -1223,3 +1223,15 @@ body.tac .lvl-scan { align-items: flex-start; margin-top: 0; }
 .lof-tick { display: flex; align-items: center; gap: 10px; flex: none; } .lof-tick input { width: 22px; height: 22px; accent-color: var(--accent); } .lof-tick .th-ico { width: 34px; height: 34px; display: grid; place-items: center; }
 .lof-row .row-text { display: grid; gap: 2px; min-width: 0; flex: 1; } .lof-row select { width: 100%; min-height: 40px; }
 .payc-go { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; text-align: left; padding: 10px 12px; border: 1px solid var(--ok); border-radius: 10px; background: none; color: inherit; font: inherit; font-weight: 600; } .payc-go i { font-style: normal; color: var(--ok); font-size: 18px; }
+
+/* 1.69.1: a light that needs attention keeps pulsing, and is named under the dial */
+.radar .sys.lv-watch .ico, .radar .sys.lv-warn .ico { animation: need 1.4s ease-in-out infinite; animation-delay: 0s; }
+.radar .sys.lv-watch .halo, .radar .sys.lv-warn .halo { animation: needhalo 1.4s ease-out infinite; animation-delay: 0s; }
+@keyframes need { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
+@keyframes needhalo { 0% { transform: scale(1); opacity: .9; } 80%, 100% { transform: scale(2.1); opacity: 0; } }
+.needs { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.need { display: inline-flex; align-items: center; gap: 8px; min-height: 34px; padding: 4px 12px; border: 1px solid currentColor; border-radius: 999px; background: none; font: inherit; font-size: 14px; font-weight: 600; color: var(--warn); }
+.need.lv-warn { color: var(--bad); } .need.more { color: var(--muted); } .need i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; animation: need 1.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .radar .sys.lv-watch .ico, .radar .sys.lv-warn .ico, .need i { animation: none; opacity: 1; } .radar .sys.lv-watch .halo, .radar .sys.lv-warn .halo { animation: none; opacity: .6; transform: scale(1.5); } }
+.lvl-scan.named .sc-line:first-child { display: none; }      /* the count gives way to the names above it */
+.needs { margin-top: -6px; }
