@@ -48,6 +48,8 @@ export const FACTS = {
   lumens: { label: 'Light', q: 'gives', type: 'num', unit: 'lm' },
   low_h: { label: 'Runs on low', q: 'gives', type: 'num', unit: 'h' },
   fan_h: { label: 'Runs', q: 'gives', type: 'num', unit: 'h' },
+  play_h: { label: 'Plays', q: 'gives', type: 'num', unit: 'h' },
+  use_h: { label: 'Hours a day in a cut', q: 'needs', type: 'num', unit: 'h' },
   people: { label: 'Sized for', q: 'gives', type: 'num', unit: 'people', whole: true },
   blade_cm: { label: 'Blade', q: 'is', type: 'num', unit: 'cm' },
   kg: { label: 'Powder', q: 'gives', type: 'num', unit: 'kg' },
@@ -55,18 +57,23 @@ export const FACTS = {
   g: { label: 'Weight', q: 'is', type: 'num', unit: 'g' },
 };
 
-// The facts a rule of the app uses today: the cells a device takes and the spares held (cellsMatch), and the litres a container
-// holds (the water rules). Only these are asked for; every other fact of a kind is offered, and never nagged about.
-const RULED = new Set(['cell', 'cell_n', 'ctype', 'recharge', 'charges', 'holds']);
+// The facts a rule of the app uses today: the cells a device takes and the spares held (cellsMatch), how a device, a charger or a
+// panel plugs in (powerTrace), and the litres a container holds (the water rules). Only these are asked for; every other fact of a
+// kind is offered, and never nagged about. How long one set of cells lasts, and the hours a day the household would use the device
+// in a cut, turn spare cells into days: they are asked only of a device that runs on cells it can swap.
+const RULED = new Set(['cell', 'cell_n', 'ctype', 'recharge', 'charges', 'holds', 'plug', 'plug_out', 'low_h', 'play_h', 'fan_h', 'use_h']);
+const HOURS = new Set(['low_h', 'play_h', 'fan_h', 'use_h']);
+/** The fact that says how long one set of cells lasts in a device, for the kinds that burn through cells by the hour. */
+export const runKey = it => (!it ? '' : it.area === 'power' && it.type === 'light' ? 'low_h' : it.area === 'kit' && it.kind === 'radio' ? 'play_h' : it.area === 'kit' && it.kind === 'fan' ? 'fan_h' : '');
 // The facts of each kind of gear. Weight is offered for every piece.
 const KIT = {
   jerry: ['holds'], bucket: ['holds'], bottle: ['holds'], pot: ['vol', 'wide_cm'], kettle: ['vol'], flask: ['vol'], candles: ['burn_h'],
   batteries: ['ctype', 'recharge'], cellcharger: ['charges', 'plug'], solar: ['watts', 'plug_out'], carcharger: ['watts', 'plug_out'], charger: ['watts', 'plug_out'], cables: ['end_a', 'end_b', 'watts'], jumper: ['plug'],
-  radio: ['cell', 'cell_n'], walkie: ['cell', 'cell_n'], satmsg: ['cell', 'cell_n'], satnet: ['draw_w', 'plug'], phone: ['plug'], library: ['draw_w'],
-  thermometer: ['cell', 'cell_n'], firstaid: ['people'], tarp: ['people'], net: ['people'], fan: ['cell', 'cell_n', 'fan_h'],
+  radio: ['cell', 'cell_n', 'play_h', 'use_h'], walkie: ['cell', 'cell_n'], satmsg: ['cell', 'cell_n'], satnet: ['draw_w', 'plug'], phone: ['plug'], library: ['draw_w'],
+  thermometer: ['cell', 'cell_n'], firstaid: ['people'], tarp: ['people'], net: ['people'], fan: ['cell', 'cell_n', 'fan_h', 'use_h'],
   multitool: ['blade_cm'], extinguisher: ['kg'], alarm: ['cell', 'cell_n'], watch: ['cell', 'cell_n'], washtap: ['vol'], backpack: ['vol', 'load'], drybag: ['vol'], trolley: ['load'],
 };
-const LIGHT = ['cell', 'cell_n', 'lumens', 'low_h'];
+const LIGHT = ['cell', 'cell_n', 'lumens', 'low_h', 'use_h'];
 
 /** The item's own value of a fact: a number, an id, a list of ids, true, or null when it is not known. */
 export function valueOf(it, key) {
@@ -90,7 +97,8 @@ export function fieldsOf(it) {
     : it.area === 'fuel' && it.type === 'stove' ? ['pot_cm', 'burn'] : null;
   if (all === null) return { main: [], more: [] };
   if (all.includes('cell')) { const c = valueOf(it, 'cell'); if (c === 'builtin' || c === 'pack') all = all.map(k => (k === 'cell_n' ? 'plug' : k)); else if (c === 'mains' || c === 'none') all = all.filter(k => k !== 'cell_n'); }
-  return { main: all.filter(k => RULED.has(k)), more: all.filter(k => !RULED.has(k)).concat('g') };
+  const swap = all.includes('cell') && isCell(valueOf(it, 'cell')), asked = k => RULED.has(k) && !(HOURS.has(k) && !swap) && !(k === 'plug' && (it.area === 'power' && it.type !== 'light'));      // a power bank's own plug is offered, not asked
+  return { main: all.filter(asked), more: all.filter(k => !asked(k)).concat('g') };
 }
 /** The facts a rule uses that the piece has not been given yet. A tick is never missing: unticked is an answer. */
 export const missing = it => fieldsOf(it).main.filter(k => FACTS[k].type !== 'flag' && !filled(it, k));
@@ -134,6 +142,8 @@ export function say(it, key) {
   if (key === 'pot_cm') return `pots to ${q1(v)} cm`;
   if (key === 'burn') return `${q1(v)} g of gas an hour`;
   if (key === 'low_h') return `${q1(v)} h on low`;
+  if (key === 'play_h') return `plays ${q1(v)} h`;
+  if (key === 'use_h') return '';      // a plan, not a fact about the piece: said where the days are
   if (key === 'burn_h') return `${q1(v)} h each`;
   if (key === 'wide_cm') return `${q1(v)} cm wide`;
   if (key === 'blade_cm') return `${q1(v)} cm blade`;
@@ -175,7 +185,9 @@ export function readText(it, text) {
  * The spare cells held, against the devices that take them. items: the live gear. Returns
  * { rows: [{ id, label, devices (pieces that take it), need (cells for one full set in every device; null when a device has not said
  *   how many), open (devices that have not said how many), have (spare cells held), sets (have ÷ need), refill (a charger held takes
- *   this cell, and some of the spares are rechargeable), state: 'none' | 'short' | 'ok' | 'spare' (cells no device takes) }],
+ *   this cell, and some of the spares are rechargeable), burn (cells used a day, at the hours the household gave), days (how long the
+ *   spares last at that rate; null when a device that burns cells by the hour has not said its hours), hours (those devices),
+ *   state: 'none' | 'short' | 'ok' | 'spare' (cells no device takes) }],
  *   unsaid (pieces that run on something, and have not said what), loose (spare cells with no type) }.
  * A row is listed where a device takes the cell or a spare is held: the shortest first.
  */
@@ -190,10 +202,69 @@ export function cellsMatch(items) {
     const open = dev.filter(it => !valueOf(it, 'cell_n')).length, need = dev.reduce((x, it) => x + (valueOf(it, 'cell_n') || 0) * (num(it.qty) || 0), 0);
     const have = sp.reduce((x, it) => x + (num(it.qty) || 0), 0), sets = need > 0 ? have / need : null;
     const refill = sp.some(it => valueOf(it, 'recharge')) && chargers.some(c => (valueOf(c, 'charges') || []).includes(id));
-    rows.push({ id, label, devices: dev.length, need: open ? null : need, open, have, sets: open ? null : sets, refill,
+    // Spare cells as days: each device that burns cells by the hour uses its cells × the hours a day it is on ÷ the hours one set lasts.
+    const burners = dev.filter(it => runKey(it)), hours = burners.filter(it => !(valueOf(it, runKey(it)) > 0) || !(valueOf(it, 'use_h') > 0) || !valueOf(it, 'cell_n')).length;
+    const burn = hours ? null : burners.reduce((x, it) => x + valueOf(it, 'cell_n') * (num(it.qty) || 0) * valueOf(it, 'use_h') / valueOf(it, runKey(it)), 0);
+    rows.push({ id, label, devices: dev.length, need: open ? null : need, open, have, sets: open ? null : sets, refill, burn, days: burn > 0 && have > 0 ? have / burn : null, hours,
       state: !dev.length ? 'spare' : !have ? 'none' : !open && have < need ? 'short' : 'ok' });
   }
   const rank = { none: 0, short: 1, ok: 2, spare: 3 };
   rows.sort((a, b) => rank[a.state] - rank[b.state] || (a.sets ?? 99) - (b.sets ?? 99));
   return { rows, unsaid: devices.filter(it => !filled(it, 'cell')).length, loose: spares.filter(it => !filled(it, 'ctype')).length };
+}
+
+// ---------- what keeps each device alive with the grid off ----------
+const USB = ['usbc', 'usba', 'micro', 'lightning'], DC = ['xt60', 'mc4', 'anderson', 'barrel'];
+const portName = id => nameOf(PORTS, id);
+
+/**
+ * Each device traced back to what feeds it when the mains are off. items: the live gear. ctx: { vehicle: the household keeps one }.
+ * A power bank gives USB, and a power station gives USB and a wall socket: that is what those words mean. Everything else is taken
+ * from what the household said: what each device runs on, how a charger and a panel plug in.
+ * Returns { devices: [{ id, name, state, how, fix }], n: { renew, store, dead, unsaid }, next: the device to see to first, or null }.
+ *   renew   it can be refilled for as long as the sun shines, a vehicle runs or a crank turns
+ *   store   it lasts while what is stored lasts: spare cells, or a power bank or station with nothing to refill it
+ *   dead    nothing here feeds it once it is empty: fix says what would, as a thing to look for and never a brand
+ *   unsaid  it has not said what it runs on, or how it charges
+ */
+export function powerTrace(items, ctx) {
+  const live = (items || []).filter(it => it && !it.deleted && (num(it.qty) || 0) > 0), kit = k => live.filter(it => it.area === 'kit' && it.kind === k), car = !!(ctx && ctx.vehicle);
+  const banks = live.filter(it => it.area === 'power' && it.type === 'powerbank'), stations = live.filter(it => it.area === 'power' && it.type === 'station');
+  const panels = kit('solar'), pUsb = panels.some(p => USB.includes(valueOf(p, 'plug_out'))), pDc = panels.some(p => DC.includes(valueOf(p, 'plug_out'))), pOpen = panels.some(p => !filled(p, 'plug_out'));
+  const carUsb = car && kit('carcharger').length > 0;
+  // A station is refilled by a panel with a plug for it, or from a vehicle's socket where the station says it can be.
+  const stRenew = stations.length > 0 && (pDc || (car && stations.some(s => (s.spec || {}).car_in === true)));
+  const usbStore = banks.length > 0 || stations.length > 0, usbRenew = pUsb || carUsb || stRenew, acStore = stations.length > 0;
+  const src = pUsb || (stRenew && pDc) ? 'the sun' : 'your vehicle';
+  const usbHow = () => (usbRenew ? (usbStore ? `charged from stored power, refilled by ${src}` : `charged by ${src}`) : 'charged from stored power');
+  const usbFix = usbStore ? (pOpen ? 'say what plug your solar panel has' : 'a solar panel with a USB plug, or a car charger') : 'a power bank';
+  const stFix = pOpen ? 'say what plug your solar panel has' : 'a solar panel with a plug your power station takes';
+  const byPlug = (p, name) => (USB.includes(p) ? { state: usbRenew ? 'renew' : usbStore ? 'store' : 'dead', how: usbRenew || usbStore ? usbHow() : '', fix: usbRenew ? '' : usbFix }
+    : p === 'wall' ? { state: stRenew ? 'renew' : acStore ? 'store' : 'dead', how: acStore ? `runs from your power station${stRenew ? `, refilled by ${src}` : ''}` : '', fix: stRenew ? '' : acStore ? stFix : 'a power station: it has a wall socket' }
+    : p === 'car' ? { state: car ? 'renew' : 'dead', how: car ? 'charged from your vehicle' : '', fix: car ? '' : 'a vehicle to charge it from, or a lead for another plug' }
+    : p ? { state: acStore ? (stRenew ? 'renew' : 'store') : 'dead', how: acStore ? 'charged from your power station' : '', fix: acStore ? (stRenew ? '' : stFix) : `a power station with a ${portName(p)} socket` }
+    : { state: 'unsaid', how: '', fix: `say how ${name} plugs in` });
+  const spares = kit('batteries'), chargers = kit('cellcharger');
+  const devices = [];
+  for (const it of live) {
+    const base = fieldsOf({ ...it, spec: {} }), all = [...base.main, ...base.more], isStore = it.area === 'power' && it.type !== 'light';
+    if (isStore || (!all.includes('cell') && !(all.includes('plug') && ['phone', 'satnet'].includes(it.kind)))) continue;
+    const name = str(it.name) || 'this piece', c = all.includes('cell') ? valueOf(it, 'cell') : 'builtin', own = (it.spec || {}).crank === true ? 'its own crank' : (it.spec || {}).solar === true ? 'its own panel' : '';
+    let r;
+    if (c === 'none') continue;
+    if (own) r = { state: 'renew', how: `charged by ${own}`, fix: '' };
+    else if (c === null) r = { state: 'unsaid', how: '', fix: `say what ${name} runs on` };
+    else if (isCell(c)) {
+      const sp = spares.filter(s => valueOf(s, 'ctype') === c), have = sp.reduce((x, s) => x + (num(s.qty) || 0), 0), rech = sp.some(s => valueOf(s, 'recharge'));
+      const ch = chargers.filter(x => (valueOf(x, 'charges') || []).includes(c)), fed = ch.map(x => byPlug(valueOf(x, 'plug'), 'your battery charger')), label = c === 'coin' ? 'coin' : nameOf(CELLS, c), cells = c === 'coin' ? ' cells' : '';
+      if (rech && fed.some(f => f.state === 'renew')) r = { state: 'renew', how: `rechargeable ${label} cells, ${fed.find(f => f.state === 'renew').how}`, fix: '' };
+      else if (have > 0) r = { state: 'store', how: `${have} spare ${label}${cells}`, fix: !rech ? `rechargeable ${label} cells and a charger for them` : !ch.length ? `a charger that takes ${label}` : (fed.find(f => f.fix) || { fix: '' }).fix };
+      else r = { state: 'dead', how: '', fix: `spare ${label} cells` };
+    } else if (c === 'mains') r = byPlug('wall', name);
+    else r = byPlug(valueOf(it, 'plug'), name);      // a built-in battery, or its own pack
+    devices.push({ id: it.id, name, ...r });
+  }
+  const n = { renew: 0, store: 0, dead: 0, unsaid: 0 };
+  for (const d of devices) n[d.state]++;
+  return { devices, n, next: devices.find(d => d.state === 'dead') || devices.find(d => d.state === 'store' && d.fix) || devices.find(d => d.state === 'unsaid') || null };
 }

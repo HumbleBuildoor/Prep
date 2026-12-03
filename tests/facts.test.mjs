@@ -11,7 +11,11 @@ test('every fact answers one of the four questions, and every kind asks only for
   assert.deepEqual(F.fieldsOf(kit('lighter')), { main: [], more: ['g'] });      // a kind with nothing to ask still has a weight
   assert.deepEqual(F.fieldsOf({ area: 'food' }), { main: [], more: [] });        // and what is not gear has none
   // only what a rule uses today is asked for; the rest of a kind's facts are offered
-  assert.deepEqual(F.fieldsOf(light('torch')), { main: ['cell', 'cell_n'], more: ['lumens', 'low_h', 'g'] });
+  assert.deepEqual(F.fieldsOf(light('torch')), { main: ['cell', 'cell_n'], more: ['lumens', 'low_h', 'use_h', 'g'] });
+  // once it says it runs on cells it can swap, the hours that turn spare cells into days are asked too
+  assert.deepEqual(F.fieldsOf(light('torch', { spec: { cell: 'aa' } })), { main: ['cell', 'cell_n', 'low_h', 'use_h'], more: ['lumens', 'g'] });
+  assert.deepEqual(F.fieldsOf(kit('solar')), { main: ['plug_out'], more: ['watts', 'g'] });
+  assert.deepEqual(F.fieldsOf(kit('cellcharger')), { main: ['charges', 'plug'], more: ['g'] });
   assert.deepEqual(F.fieldsOf({ area: 'fuel', type: 'stove' }), { main: [], more: ['pot_cm', 'burn', 'g'] });
   assert.deepEqual(F.fieldsOf({ area: 'power', type: 'powerbank' }), { main: [], more: ['plug', 'g'] });
   assert.deepEqual(F.missing({ area: 'power', type: 'powerbank' }), []);
@@ -20,10 +24,11 @@ test('every fact answers one of the four questions, and every kind asks only for
 
 test('a device on a built-in battery is asked how it charges, not how many cells; one on the mains is asked neither', () => {
   assert.deepEqual(F.fieldsOf(kit('radio')).main, ['cell', 'cell_n']);
-  assert.deepEqual(F.fieldsOf(kit('radio', { spec: { cell: 'builtin' } })), { main: ['cell'], more: ['plug', 'g'] });
-  assert.deepEqual(F.fieldsOf(kit('fan', { spec: { cell: 'mains' } })), { main: ['cell'], more: ['fan_h', 'g'] });
-  assert.deepEqual(F.missing(kit('radio', { spec: { cell: 'aa' } })), ['cell_n']);
-  assert.deepEqual(F.missing(kit('radio', { spec: { cell: 'aa', cell_n: 3 } })), []);
+  assert.deepEqual(F.fieldsOf(kit('radio', { spec: { cell: 'builtin' } })), { main: ['cell', 'plug'], more: ['play_h', 'use_h', 'g'] });
+  assert.deepEqual(F.fieldsOf(kit('fan', { spec: { cell: 'mains' } })), { main: ['cell'], more: ['fan_h', 'use_h', 'g'] });
+  assert.deepEqual(F.missing(kit('radio', { spec: { cell: 'aa' } })), ['cell_n', 'play_h', 'use_h']);
+  assert.deepEqual(F.missing(kit('radio', { spec: { cell: 'aa', cell_n: 3, play_h: 40, use_h: 4 } })), []);
+  assert.deepEqual(F.missing(kit('walkie', { spec: { cell: 'aa', cell_n: 3 } })), []);      // a handset is not asked for hours: it does not burn cells by the hour
 });
 
 test('a fact is set, read and cleared; litres each lives in the item’s own field', () => {
@@ -62,7 +67,7 @@ test('spare cells are matched to the devices that take them', () => {
   ];
   const m = F.cellsMatch(items), row = id => m.rows.find(r => r.id === id);
   assert.deepEqual(m.rows.map(r => r.id), ['coin', 'aaa', 'aa', 'd']);           // none held first, then short, then covered, then cells nothing takes
-  assert.deepEqual(row('aa'), { id: 'aa', label: 'AA', devices: 2, need: 9, open: 0, have: 12, sets: 12 / 9, refill: true, state: 'ok' });
+  assert.deepEqual(row('aa'), { id: 'aa', label: 'AA', devices: 2, need: 9, open: 0, have: 12, sets: 12 / 9, refill: true, burn: null, days: null, hours: 1, state: 'ok' });      // the radio has not said its hours, so no days are worked out
   assert.equal(row('aaa').state, 'short'); assert.equal(row('aaa').need, 3); assert.equal(row('aaa').have, 2); assert.equal(row('aaa').refill, false);      // the charger takes AAA, but these are not rechargeable
   assert.equal(row('coin').state, 'none'); assert.equal(row('d').state, 'spare');
   assert.equal(m.unsaid, 1); assert.equal(m.loose, 1);                            // the torch has not said what it runs on; six cells have no type
@@ -71,4 +76,49 @@ test('spare cells are matched to the devices that take them', () => {
   assert.equal(open.need, null); assert.equal(open.sets, null); assert.equal(open.open, 1); assert.equal(open.state, 'ok');
   assert.deepEqual(F.cellsMatch([]), { rows: [], unsaid: 0, loose: 0 });
   assert.equal(F.cellsMatch([{ ...kit('radio', { spec: { cell: 'aa', cell_n: 3 } }), deleted: true }]).rows.length, 0);
+});
+
+test('spare cells as days: cells × hours a day ÷ hours a set lasts, over every device that takes the cell', () => {
+  const radio = kit('radio', { spec: { cell: 'aa', cell_n: 3, play_h: 40, use_h: 4 } }), lamp = light('lantern', { qty: 2, spec: { cell: 'aa', cell_n: 4, low_h: 100, use_h: 5 } });
+  const spare = kit('batteries', { qty: 14, spec: { ctype: 'aa' } }), handset = kit('walkie', { spec: { cell: 'aa', cell_n: 3 } });
+  const r = F.cellsMatch([radio, lamp, spare, handset]).rows[0];
+  // radio 3 × 4 ÷ 40 = 0.3 a day; two lanterns 4 × 2 × 5 ÷ 100 = 0.4 a day; the handset burns none by the hour
+  assert.ok(Math.abs(r.burn - 0.7) < 1e-9); assert.ok(Math.abs(r.days - 20) < 1e-9); assert.equal(r.hours, 0); assert.equal(r.need, 3 + 8 + 3);
+  // one device without its hours, and the days are not guessed
+  const open = F.cellsMatch([radio, light('lantern', { spec: { cell: 'aa', cell_n: 4, low_h: 100 } }), spare]).rows[0];
+  assert.equal(open.days, null); assert.equal(open.burn, null); assert.equal(open.hours, 1);
+  // nothing burns by the hour: no days, and none are missing
+  const still = F.cellsMatch([handset, spare]).rows[0]; assert.equal(still.days, null); assert.equal(still.hours, 0);
+  assert.equal(F.runKey(light('torch')), 'low_h'); assert.equal(F.runKey(kit('radio')), 'play_h'); assert.equal(F.runKey(kit('fan')), 'fan_h'); assert.equal(F.runKey(kit('walkie')), '');
+});
+
+test('each device is traced back to what feeds it with the grid off', () => {
+  const bank = { area: 'power', type: 'powerbank', qty: 1, name: 'Power bank' }, station = { area: 'power', type: 'station', qty: 1, name: 'Power station' };
+  const lamp = { id: 'L', ...light('headlamp', { name: 'Headlamp', spec: { cell: 'builtin', plug: 'usbc' } }) }, radio = { id: 'R', ...kit('radio', { name: 'Radio', spec: { cell: 'aa', cell_n: 3 } }) };
+  const st = (items, ctx) => Object.fromEntries(F.powerTrace(items, ctx).devices.map(d => [d.id, d.state])), one = (items, ctx) => F.powerTrace(items, ctx).devices[0];
+  // a built-in battery: dead with nothing to charge it from, stored with a power bank, renewed once a panel can refill
+  assert.deepEqual(one([lamp]), { id: 'L', name: 'Headlamp', state: 'dead', how: '', fix: 'a power bank' });
+  assert.deepEqual(one([lamp, bank]), { id: 'L', name: 'Headlamp', state: 'store', how: 'charged from stored power', fix: 'a solar panel with a USB plug, or a car charger' });
+  assert.deepEqual(one([lamp, bank, kit('solar', { spec: { plug_out: 'usbc' } })]), { id: 'L', name: 'Headlamp', state: 'renew', how: 'charged from stored power, refilled by the sun', fix: '' });
+  assert.equal(one([lamp, bank, kit('solar')]).fix, 'say what plug your solar panel has');                                  // a panel that has not said its plug renews nothing yet
+  assert.equal(one([lamp, bank, kit('carcharger')]).state, 'store'); assert.equal(one([lamp, bank, kit('carcharger')], { vehicle: true }).how, 'charged from stored power, refilled by your vehicle');
+  // a station is refilled by a panel with a plug for it, not by a USB one
+  assert.equal(one([lamp, station, kit('solar', { spec: { plug_out: 'xt60' } })]).state, 'renew'); assert.equal(one([lamp, station]).state, 'store');
+  assert.equal(one([lamp, station, kit('solar', { spec: { plug_out: 'usbc' } })]).state, 'renew');                         // the USB panel charges the headlamp itself
+  // cells: dead with none spare, stored with spares, renewed with rechargeable spares, a charger for them, and a way to feed the charger
+  assert.deepEqual(one([radio]), { id: 'R', name: 'Radio', state: 'dead', how: '', fix: 'spare AA cells' });
+  assert.deepEqual(one([radio, kit('batteries', { qty: 6, spec: { ctype: 'aa' } })]), { id: 'R', name: 'Radio', state: 'store', how: '6 spare AA', fix: 'rechargeable AA cells and a charger for them' });
+  const rech = kit('batteries', { qty: 6, spec: { ctype: 'aa', recharge: true } }), ch = kit('cellcharger', { spec: { charges: ['aa'], plug: 'usbc' } });
+  assert.equal(one([radio, rech]).fix, 'a charger that takes AA'); assert.equal(one([radio, rech, ch]).fix, 'a power bank'); assert.equal(one([radio, rech, ch, bank]).state, 'store');
+  assert.deepEqual(one([radio, rech, ch, bank, kit('solar', { spec: { plug_out: 'usba' } })]), { id: 'R', name: 'Radio', state: 'renew', how: 'rechargeable AA cells, charged from stored power, refilled by the sun', fix: '' });
+  assert.equal(one([radio, rech, kit('cellcharger', { spec: { charges: ['aa'] } }), bank]).fix, 'say how your battery charger plugs in');
+  // its own crank or panel renews it whatever else is held; the mains only needs a station; what has not said is not judged
+  assert.equal(one([{ id: 'C', ...kit('radio', { name: 'Crank radio', spec: { cell: 'builtin', crank: true } }) }]).how, 'charged by its own crank');
+  assert.equal(one([{ id: 'F', ...kit('fan', { name: 'Fan', spec: { cell: 'mains' } }) }]).fix, 'a power station: it has a wall socket'); assert.equal(one([{ id: 'F', ...kit('fan', { name: 'Fan', spec: { cell: 'mains' } }) }, station]).state, 'store');
+  assert.deepEqual(one([{ id: 'T', ...light('torch', { name: 'Torch' }) }]), { id: 'T', name: 'Torch', state: 'unsaid', how: '', fix: 'say what Torch runs on' });
+  assert.equal(one([{ id: 'L', ...light('headlamp', { name: 'Headlamp', spec: { cell: 'builtin' } }) }, bank]).fix, 'say how Headlamp plugs in');
+  // stores, chargers, spares and pots are not devices; the first dead end leads
+  const all = F.powerTrace([bank, station, rech, ch, kit('pot'), radio, lamp, { id: 'T', ...kit('thermometer', { name: 'Thermometer', spec: { cell: 'coin', cell_n: 1 } }) }]);
+  assert.deepEqual(all.devices.map(d => d.id), ['R', 'L', 'T']); assert.deepEqual(all.n, { renew: 0, store: 2, dead: 1, unsaid: 0 }); assert.equal(all.next.id, 'T'); assert.equal(all.next.fix, 'spare coin cells');
+  assert.deepEqual(F.powerTrace([], {}), { devices: [], n: { renew: 0, store: 0, dead: 0, unsaid: 0 }, next: null });
 });

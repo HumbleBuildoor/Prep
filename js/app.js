@@ -36,7 +36,7 @@ import * as FX from './facts.js';
 import * as PK from './picks.js';
 import * as H from './health.js';
 
-const APP_VERSION = '1.83.0';
+const APP_VERSION = '1.84.0';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -507,14 +507,24 @@ function factRaw(box, el) {
   const k = el.dataset.k, F0 = FX.FACTS[k];
   return F0.type === 'multi' ? [...box.querySelectorAll(`.jfx[data-k="${k}"]`)].filter(x => x.checked).map(x => x.dataset.o) : F0.type === 'flag' ? el.checked : el.value;
 }
-/** The spare cells held against the devices that take them (js/facts.js), as bars: what is spare over what one full change of every device takes. */
+/**
+ * Power for the household's gear with the mains off (js/facts.js). First, each device traced back to what feeds it: how many can be
+ * refilled, how many last only while what is stored lasts, and which are dead ends, with the one to see to first. Then the spare
+ * batteries held against the devices that take them, as bars, with the days they last where the household has said its hours.
+ */
 function cellsStrip() {
-  const m = FX.cellsMatch(live().filter(GEAR.isGear));
-  if (!m.rows.length && !m.unsaid && !m.loose) return '';
-  const said = r => (r.state === 'spare' ? `${r.have} held, and nothing logged takes them` : `${r.have ? r.have + ' spare' : 'none spare'}, ${r.need === null ? `${plural(r.devices, 'piece')} ${r.devices === 1 ? 'takes' : 'take'} them: say how many each` : `${r.need} to fill every device`}${r.refill ? ', and you can recharge them' : ''}`);
+  const gear = live().filter(GEAR.isGear), m = FX.cellsMatch(gear), t = FX.powerTrace(gear, { vehicle: locsOf('vehicle').length > 0 });
+  if (!m.rows.length && !m.loose && !t.devices.length) return '';
+  const cap = x => x.replace(/^./, c => c.toUpperCase()), days = r => (r.days === null ? '' : `about ${fmtDays(r.days)} ${fmtDays(r.days) === '1' ? 'day' : 'days'} at your hours`);
+  const said = r => (r.state === 'spare' ? `${r.have} held, and nothing logged takes them` : `${r.have ? r.have + ' spare' : 'none spare'}, ${r.need === null ? `${plural(r.devices, 'piece')} ${r.devices === 1 ? 'takes' : 'take'} them: say how many each` : `${r.need} to fill every device`}${r.days !== null ? `, ${days(r)}` : ''}${r.refill ? ', and you can recharge them' : ''}`);
   const row = r => `<div class="cellrow c-${r.state}" role="img" aria-label="${esc(r.label)}: ${esc(said(r))}."><b>${esc(r.label)}</b><span class="cbar" aria-hidden="true"><i style="width:${r.state === 'spare' ? 100 : r.need ? Math.round(Math.min(1, r.have / r.need) * 100) : r.have ? 100 : 0}%"></i></span>
-      <small>${r.state === 'spare' ? `${r.have} held · nothing takes them` : `${r.have} spare · ${r.need === null ? 'say how many each takes' : `${r.need} to fill every device`}${r.refill ? ' · can recharge' : ''}`}</small></div>`;
-  return `<section class="cells" aria-label="Spare batteries against what takes them"><span class="mono">Batteries · spare against what takes them</span>${m.rows.map(row).join('')}
+      <small>${r.state === 'spare' ? `${r.have} held · nothing takes them` : `${r.have} spare · ${r.need === null ? 'say how many each takes' : `${r.need} to fill every device`}${r.days !== null ? ` · <b>${days(r)}</b>` : r.hours && r.have ? ` · say the hours of ${plural(r.hours, 'device')} for days` : ''}${r.refill ? ' · can recharge' : ''}`}</small></div>`;
+  const chip = (k, word) => (t.n[k] ? `<span class="ptc c-${k}"><b>${t.n[k]}</b>${word}</span>` : ''), x = t.next;
+  const sum = t.devices.length ? `<div class="pt-sum" role="img" aria-label="With the mains off: ${t.n.renew} can be refilled, ${t.n.store} last while what is stored lasts, ${t.n.dead} ${t.n.dead === 1 ? 'is a dead end' : 'are dead ends'}, ${t.n.unsaid} ${t.n.unsaid === 1 ? 'has' : 'have'} not said.">${chip('renew', 'refilled')}${chip('store', 'stored only')}${chip('dead', t.n.dead === 1 ? 'dead end' : 'dead ends')}${chip('unsaid', 'not said')}</div>` : '';
+  const next = !x ? '' : `<button class="pt-next s-${x.state}" type="button" data-act="edit" data-id="${esc(x.id)}" aria-label="${esc(x.name)}: ${x.state === 'dead' ? 'a dead end' : x.state === 'store' ? 'not refilled with the mains off' : 'not said'}. ${esc(cap(x.fix))}. Open it.">
+      <span class="mono">${x.state === 'dead' ? 'Dead end' : x.state === 'store' ? 'Stored only' : 'Not said'}</span><b>${esc(x.name)}</b>
+      <small>${x.state === 'dead' ? (x.fix.startsWith('say ') ? esc(cap(x.fix)) + '.' : `Nothing here feeds it once it is empty. Add ${esc(x.fix)}.`) : x.state === 'store' ? `${esc(cap(x.how))}. ${x.fix.startsWith('say ') ? esc(cap(x.fix)) + '.' : `To keep it going with the mains off: ${esc(x.fix)}.`}` : esc(cap(x.fix)) + '.'}</small><i aria-hidden="true">›</i></button>`;
+  return `<section class="cells" aria-label="Power for your gear with the mains off"><span class="mono">Power for your gear · mains off</span>${sum}${next}${m.rows.map(row).join('')}
       ${m.unsaid ? `<p class="note">${plural(m.unsaid, 'piece')} ${m.unsaid === 1 ? 'has' : 'have'} not said what ${m.unsaid === 1 ? 'it runs' : 'they run'} on. Open ${m.unsaid === 1 ? 'it' : 'one'} to say.</p>` : ''}${m.loose ? `<p class="note">${plural(m.loose, 'pack')} of spare batteries ${m.loose === 1 ? 'has' : 'have'} no type yet.</p>` : ''}</section>`;
 }
 
