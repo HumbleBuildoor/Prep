@@ -264,7 +264,7 @@ const lasts = (days, need, what, open) => (open ? `say how many are in a pack of
 // hands: { soap, own (the household said how long one bar or bottle lasts it), days (how long its soap lasts, by that), sanitiser,
 //   bags (grab bags listed as places), bagsSan (those with sanitiser in them) }
 const N2 = c => (c.hands.soap ? '' : 'soap');
-const N3 = c => N2(c) || (c.hands.own ? '' : 'say how long a bar or bottle of soap lasts you') || lasts(c.hands.days, c.held, 'soap') || (c.hands.sanitiser ? '' : 'hand sanitiser, 60% alcohol or more');
+const N3 = c => N2(c) || (c.hands.own ? '' : 'say how long one soap lasts you') || lasts(c.hands.days, c.held, 'soap') || (c.hands.sanitiser ? '' : 'hand sanitiser, 60% alcohol or more');
 const N4 = c => N3(c) || lasts(c.hands.days, c.next, 'soap') || K.missing(c, 'hands', 4);
 const N5 = c => N4(c) || K.missing(c, 'hands', 5) || inBags(c.hands.bags, c.hands.bagsSan, 'hand sanitiser in every grab bag');
 

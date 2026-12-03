@@ -67,7 +67,7 @@ test('what is carried stands on the better of what its owner said and what its f
   assert.deepEqual([G.carried('power', { ...b, rung: 'sealed' }).rung.id, G.carried('power', { ...b, rung: 'sealed' }).by], ['sealed', 'said']);      // its owner ran it down themselves
   assert.deepEqual([G.carried('power', { ...b, rung: 'wh' }).rung.id, G.carried('power', { ...b, rung: 'wh' }).by], ['fast', 'facts']);
   const plain = bank({ cap: 63, basis: 'x (estimate)' });
-  assert.deepEqual([G.carried('power', plain).rung, G.carried('power', plain).by], [null, '']);      // Basic by facts is what an ungraded piece reads as: the page still asks
+  assert.deepEqual([G.carried('power', plain).rung, G.carried('power', plain).by], [null, '']);      // Essential by facts is what an ungraded piece reads as: the page still asks
   assert.deepEqual(G.carried('light', b), { rung: null, by: '' });      // a bank's facts say nothing on the light's ladder
 });
 
@@ -195,7 +195,7 @@ test('round four: a mask is graded by what is printed on it, and a hood with a h
   const m = (spec, o) => ({ id: 'm', area: 'kit', type: 'aid', kind: 'masks', qty: 1, ...(spec ? { spec } : {}), ...o });
   assert.deepEqual(G.ladderFor(m()), { where: 'lo', id: 'mask' });
   assert.deepEqual(at(G.gradeOf(m())), [2, 'n95', 'straps']); assert.deepEqual(G.gradeOf(m()).next.miss, ['a NIOSH approval number (TC-84A)', 'two head straps, not ear loops']);
-  assert.deepEqual(at(G.gradeOf(m({ mclass: 'KN95' }))), [2, 'n95', 'straps']);                    // a mark alone is Basic
+  assert.deepEqual(at(G.gradeOf(m({ mclass: 'KN95' }))), [2, 'n95', 'straps']);                    // a mark alone is Essential
   assert.deepEqual(at(G.gradeOf(m({ niosh: 'TC-84A-1234', mclass: 'N95' }))), [2, 'n95', 'straps']);   // an approval number and no word of straps: ear loops are a sign of a fake
   assert.deepEqual(at(G.gradeOf(m({ niosh: 'TC-84A-1234', mclass: 'N95', straps: true }))), [3, 'straps', 'hood']);
   assert.deepEqual(at(G.gradeOf(m({ hoodstd: 'EN 403' }))), [4, 'hood', 'reusable']);                // a hood is not asked for straps or for NIOSH

@@ -1,11 +1,11 @@
 // The loadout: what each adult carries and wears. Every thing has a slot and a ladder of tiers, and a slot is filled by a piece
-// made for the job: Basic or better. The eight core things, each filled, are the Basic set: the essentials, enough to pull
+// made for the job: Essential or better. The eight core things, each filled, are the Essential set: the essentials, enough to pull
 // through a day away from home. Above that, the sets and the slots filled show how far a loadout can go. Nothing here holds a
 // rank back.
 // Pure functions, so they can be tested in Node. A thing is filled by a real piece of gear, which is an item marked as carried by
 // that adult (the app finds those), or by a tick. The ticks are settings.loadout: one list of thing ids for each adult, in order.
 // Cash, documents and personal medicine are held by a tick, and how they are carried is their tier. A tick on anything else was
-// made before pieces could be picked: it still counts, as Basic, and the page asks for the real piece.
+// made before pieces could be picked: it still counts, as Essential, and the page asks for the real piece.
 
 import { daysLeft, checkDue, whStored } from './calc.js';
 import { CHECK_DAYS, SOON_DAYS } from './todo.js';
@@ -17,14 +17,17 @@ export const isTick = id => TICKS.includes(id);
 export const toggle = (ticks, id) => { const mine = (Array.isArray(ticks) ? ticks : []).filter(x => !!ladder(x)); return !ladder(id) ? mine : mine.includes(id) ? mine.filter(x => x !== id) : mine.concat(id); };
 
 // ---------- tiers: how good each piece is ----------
-// Every thing has a ladder. Its rungs run from Improvised (something else doing the job), through Basic (a piece made for the
-// job: the essentials line), Rated (a published rating you can read on the piece or its box) and Pro (one more capability), to
-// Grail (the best of its kind). A tier is a test, never a price or a brand. A ladder ends where real gains end, so not every
-// ladder reaches Grail: a slot at the top of its own ladder is maxed, and counts for every higher set.
-// Nothing here holds a rank back. A piece logged before tiers has no rung, and reads as Basic.
+// Every thing has a ladder of three tiers, with a Grail above them. Essential is a piece made for the job: the line. Rated is a
+// published rating you can read on the piece or its box. Pro is one more capability. Grail is the best of its kind. Under the
+// line, makeshift is something else doing the job: it is shown, and it is not a tier. A tier is a test, never a price or a
+// brand. A ladder ends where real gains end, so not every ladder reaches Grail: a slot at the top of its own ladder is maxed,
+// and counts for every higher set.
+// Nothing here holds a rank back. A piece logged before tiers has no rung, and reads as Essential.
 
-/** The tiers by number. 0 is an empty slot. */
-export const TIERS = ['', 'Improvised', 'Basic', 'Rated', 'Pro', 'Grail'];
+/** The tiers by number. 0 is an empty slot. 1 is makeshift: under the line, shown, and not a tier. */
+export const TIERS = ['', 'Makeshift', 'Essential', 'Rated', 'Pro', 'Grail'];
+/** Makeshift, and the Grail: the two ends of a ladder that are not one of its three tiers. */
+export const MAKESHIFT = 1, GRAIL = 5;
 /** The essentials line: a piece made for the job. */
 export const BASIC = 2;
 /** Where a thing is carried. Worn is on the figure; pockets and the day bag are trays. */
@@ -208,9 +211,9 @@ export const ladder = id => LADDERS.find(x => x.id === id) || null;
 // A rung that was taken out of a ladder, and the rung a piece graded on it holds now. The light's old top rung asked for a
 // titanium or copper body: that is a finer build, not a better light, so such a piece stands at Pro, which it had to pass.
 // The fire ladder's old top rung was a refillable wick lighter: its fuel dries out in weeks, used or not, so it is a lighter like
-// any other, at Basic.
+// any other, at Essential.
 // The tool's and the bag's old top rungs were Pro in a finer build (premium steel, a lifetime repair promise): such a piece stands
-// at Pro. The shoes' was a boot that can be resoled, which asked for nothing else: closed shoes, at Basic.
+// at Pro. The shoes' was a boot that can be resoled, which asked for nothing else: closed shoes, at Essential.
 const WAS = { light: { premium: 'headlamp' }, lighter: { metal: 'gas' }, tool: { premium: 'kit' }, bag: { premium: 'plain' }, shoes: { resole: 'closed' } };
 /** A rung of a thing's ladder by its id, or null: a rung of another ladder is not one of this ladder's. */
 export const rungOf = (id, rid) => { const L = ladder(id), now = (WAS[id] || {})[rid] || rid; return (L && L.rungs.find(r => r.id === now)) || null; };
@@ -219,7 +222,7 @@ export const rungOf = (id, rid) => { const L = ladder(id), now = (WAS[id] || {})
 export const rungFor = (id, T) => { const L = ladder(id); return (L && L.rungs.find(r => r.tier === Math.min(T, L.max))) || null; };
 /** What a set looks like: for each core thing, the rung that set asks for. */
 export const setLook = T => CORE.map(id => ({ id, rung: rungFor(id, T) }));
-/** The next rung worth going for from a tier: Basic from nothing or from improvised, then one up; null at the top of the ladder. */
+/** The next rung worth going for from a tier: Essential from nothing or from makeshift, then one up; null at the top of the ladder. */
 export const nextRung = (id, tier) => { const L = ladder(id); return (L && L.rungs.find(r => r.tier > Math.max(Number(tier) || 0, BASIC - 1))) || null; };
 
 /**
@@ -227,11 +230,11 @@ export const nextRung = (id, tier) => { const L = ladder(id); return (L && L.run
  *   pieces   the real pieces carried here, each with the rung it was graded at (rung), or none
  *   ticked   whether the thing is ticked. Cash, papers and medicine are held by the tick, and a piece only says how they are
  *            carried: without the tick it counts for nothing. A tick on anything else was made before pieces could be picked:
- *            it still counts, as Basic.
+ *            it still counts, as Essential.
  *   proof    what the household holds, for a rung that `needs` something. No rung does today: a class and a licence are notes
  *            on the slot (FLAGS), and a piece counts without them.
  *   tier     the tier of the best piece that counts, 0 when nothing does      via   'item', 'tick' or ''
- *   graded   whether that piece was put on a rung. One that was not reads as Basic, and the page can ask which rung it is.
+ *   graded   whether that piece was put on a rung. One that was not reads as Essential, and the page can ask which rung it is.
  *   blocked  what a piece here is waiting for, when one is: 'class' or 'licence'
  */
 export function slot(id, pieces, ticked, proof) {
@@ -249,11 +252,11 @@ export function slot(id, pieces, ticked, proof) {
   return { id, tier, max: L.max, maxed: tier >= L.max, via, best, graded: !!(best && rungOf(id, best.rung)), blocked };
 }
 
-/** Whether a slot reaches a tier: it holds a Basic piece or better, at that tier or at the top of its own ladder. */
+/** Whether a slot reaches a tier: it holds a Essential piece or better, at that tier or at the top of its own ladder. */
 const reaches = (s, T) => !!s && s.tier >= BASIC && s.tier >= Math.min(T, s.max);
 /**
  * The grade of a loadout, from its slots: { set, goal, have, of, next }.
- *   set    the highest tier every core thing reaches: 2 Basic (essentials covered) to 5 Grail, 0 before that
+ *   set    the highest tier every core thing reaches: 2 Essential (essentials covered) to 5 Grail, 0 before that
  *   goal   the next set to work toward, 0 once the Grail set is whole      have, of   core things that reach the goal, of eight
  *   next   the core things still short of the goal
  */
@@ -265,19 +268,19 @@ export function grade(slots) {
   return { set, goal, have: core.length - short.length, of: core.length, next: short.map(s => s.id) };
 }
 /**
- * Coverage: { filled, pinch, of }. A slot is filled by a piece made for the job, Basic or better: every slot filled is fully
- * slotted. pinch counts the slots that only hold something improvised: covered in a pinch, and not filled.
+ * Coverage: { filled, pinch, of }. A slot is filled by a piece made for the job, Essential or better: every slot filled is fully
+ * slotted. pinch counts the slots that only hold something makeshift: covered in a pinch, and not filled.
  */
 export const coverage = slots => { const all = (slots || []).filter(Boolean); return { filled: all.filter(s => s.tier >= BASIC).length, pinch: all.filter(s => s.tier > 0 && s.tier < BASIC).length, of: LADDERS.length }; };
 
 /** The three things the app asks every adult to carry every day: the first goal of a loadout. They are core things too. */
 export const EVERYDAY = ['light', 'power', 'cash'];
-/** What a set is called: 'Basic set'. There is no set below Basic. */
+/** What a set is called: 'Essential set'. There is no set below Essential. */
 export const setName = T => (T >= BASIC && T < TIERS.length ? `${TIERS[T]} set` : '');
 /**
  * The goals of a loadout, in the order they are offered: [{ id, have, of, ok, next }].
  *   core      the three things carried every day, each filled
- *   basic     the Basic set: every core thing filled. This is the essentials line of a loadout.
+ *   basic     the Essential set: every core thing filled. This is the essentials line of a loadout.
  *   slotted   fully slotted: every slot filled
  *   rated     the Rated set: every core thing at Rated, or at the top of its own ladder
  * have, of: the things that are there, of those asked for. next: the things still short. No goal holds a rank back.
@@ -301,7 +304,7 @@ export function kit(ticks, gear, proof) {
  * A household's loadouts together, from each adult's kit: { goals, set, least }.
  *   goals   the four goals, each as the adult who is furthest from it stands: { id, have, of, ok, next, who }, who being that
  *           adult's place in the list. A goal is reached once every adult has reached it.
- *   set     the set every adult holds, 0 before the Basic set
+ *   set     the set every adult holds, 0 before the Essential set
  *   least   the place of the least equipped adult: the lowest set, then the fewest slots filled
  */
 export function squad(kits) {

@@ -153,7 +153,7 @@ export const BRIEF = {
   '40:edc': { title: 'Everyday carry', go: 'Open the loadout',
     why: 'Most days you are not at home when something starts. Tokyo’s disaster guide asks people to carry the least they would need, every day. Three things cover most of a day: a light, phone power and some cash. They are the first three of the eight essentials of a loadout.',
     how: ['{step}', 'Tap a tile on the operator’s page, then pick the real torch and power bank from your gear at home, or add them.', 'A small torch beats the phone’s light: the phone’s battery is for calling and maps.', 'Cash in small notes, for when cards and e-wallets are down. Tap Cash and say how you carry it.'], proof: 'Each adult carries a light, phone power and some cash, every day.', earns: 'The first three of the eight essentials' },
-  '40:edc2': { title: 'Loadout: Basic set', go: 'Open the loadout',
+  '40:edc2': { title: 'Loadout: Essential set', go: 'Open the loadout',
     why: 'Three things get you through the day. Five more make it easier: water, a mask for smoke and dust, a whistle, your papers and numbers, and the medicine you would miss. These eight are the essentials of a loadout: with each of them carried, the Basic set is whole. Everything above it is extra.',
     how: ['{step}', 'Tap a tile on the operator’s page: pick the piece from your gear at home, or add it.', 'A photo of your ID and your key numbers on paper survive a dead phone.'], proof: 'Each adult carries all eight essentials.', earns: 'The Basic set: the essentials of a loadout' },
   '40:edc3': { title: 'Loadout: fully slotted', go: 'Open the loadout',

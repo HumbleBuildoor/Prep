@@ -1,5 +1,5 @@
 // Grading a piece from what is known about it. A piece stands on a ladder: a loadout's own (loadout.js) for what is carried, or
-// one for pieces kept at home (ladders.js). Each rung above Improvised has checks, and every check reads a fact: the piece's own
+// one for pieces kept at home (ladders.js). Each rung above makeshift has checks, and every check reads a fact: the piece's own
 // figures, or its spec, which Gear intel fills from pages and labels the household confirmed. A check is shown (true), shown not
 // to hold (false), or not known (null). A rung is held when all its checks are shown, and so are those of every rung below it.
 // Nothing here is a judgement: no check reads a brand, a price or a review. What only the household can see (it was tried, its
@@ -79,7 +79,7 @@ const RULES = {
     any: () => ({ checks: [], you: 'that it runs without the phone' }),
     tough: (it, s) => ({ checks: [least(s.wr, 100, 'water resistance of 100 m (10 bar) or more')], you: 'that you can read it in the dark' }),      // a watch marked DIVER’S is rated to 100 m or more by its own standard
     // The battery line is the app's own: a week sits between a smartwatch's day or two and an outdoor watch's weeks, and keeps the
-    // ladder from going backwards on what Basic already gives, a watch that runs for months.
+    // ladder from going backwards on what Essential already gives, a watch that runs for months.
     sensor: (it, s) => ({ checks: [any([s.gps, s.abc], 'GPS built in, or a compass, barometer and altimeter'), [known(s.solar) || (known(s.batt_d) && num(s.batt_d) >= WATCH_DAYS) ? true : known(s.batt_d) ? false : null, `a battery of ${WATCH_DAYS} days or more, or solar charging`]], you: 'that it can lead you back the way you came' }),
     sat: (it, s) => ({ checks: [has(s.sat, 'an SOS by satellite')], you: 'that its plan is paid up, and its service covers where you are' }),
   },
@@ -221,7 +221,7 @@ export function gradeOf(it, c) {
 
 /**
  * The rung a carried piece stands on in a loadout: { rung, by }. by: 'facts' when its facts show more than its owner said (or
- * than Basic, which a piece nobody graded reads as), 'said' when the owner's word stands, '' when it was never graded.
+ * than Essential, which a piece nobody graded reads as), 'said' when the owner's word stands, '' when it was never graded.
  */
 export function carried(thing, it) {
   const said = LO.rungOf(thing, it && it.rung), g = gradeOf(it), f = g && g.where === 'lo' && g.id === thing ? g.rung : null;

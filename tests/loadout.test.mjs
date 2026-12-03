@@ -15,7 +15,7 @@ test('ticking and unticking', () => {
   assert.deepEqual(L.toggle(undefined, 'cash'), ['cash']);
 });
 
-test('the goals of a loadout: three things every day, the Basic set, fully slotted, the Rated set', () => {
+test('the goals of a loadout: three things every day, the Essential set, fully slotted, the Rated set', () => {
   assert.deepEqual(L.EVERYDAY, ['light', 'power', 'cash']); assert.equal(L.EVERYDAY.every(id => L.CORE.includes(id)), true);
   assert.deepEqual(L.kit([], {}).goals.map(brief), [['core', 0, 3, false], ['basic', 0, 8, false], ['slotted', 0, 21, false], ['rated', 0, 8, false]]);
   // a light and a power bank logged before tiers, and cash ticked: the three things of every day
@@ -27,7 +27,7 @@ test('the goals of a loadout: three things every day, the Basic set, fully slott
   assert.equal(L.kit(['cash'], gearOf({ light: '' })).goals[0].ok, false); assert.deepEqual(L.kit(['cash'], gearOf({ light: '' })).goals[0].next, ['power']);
   // the phone's own torch, or a cable with no power bank, is improvised: it does not fill the slot
   assert.deepEqual(L.kit(['cash'], gearOf({ light: 'phone', power: 'cable' })).goals[0].next, ['light', 'power']);
-  // the Basic set is the eight core things, and it is the set of the grade
+  // the Essential set is the eight core things, and it is the set of the grade
   const basic = L.kit(L.TICKS, gearOf({ light: '', power: '', water: '', mask: '', whistle: '' }));
   assert.deepEqual(basic.goals.map(brief), [['core', 3, 3, true], ['basic', 8, 8, true], ['slotted', 8, 21, false], ['rated', 0, 8, false]]);
   assert.equal(basic.grade.set, L.BASIC); assert.equal(basic.goals[2].next.length, 13); assert.equal(basic.goals[2].next.includes('neck'), true);
@@ -36,16 +36,16 @@ test('the goals of a loadout: three things every day, the Basic set, fully slott
   assert.deepEqual(rated.goals.map(brief), [['core', 3, 3, true], ['basic', 8, 8, true], ['slotted', 8, 21, false], ['rated', 8, 8, true]]);
   const near = L.kit(L.TICKS, gearOf({ light: 'fl1', power: 'wh', cash: 'split', water: 'filter', mask: 'straps', whistle: 'pealess', papers: 'sealed', meds: 'dry' }));
   assert.deepEqual([near.goals[3].have, near.goals[3].next], [7, ['whistle']]);
-  // fully slotted: every slot at Basic or better, with no class and no licence; a tourniquet counts with no class logged
+  // fully slotted: every slot at Essential or better, with no class and no licence; a tourniquet counts with no class logged
   const all = Object.fromEntries(L.LADDERS.filter(x => !L.isTick(x.id)).map(x => [x.id, x.rungs.find(r => r.tier === L.BASIC).id]));
   assert.deepEqual(L.kit(L.TICKS, gearOf(all)).goals.map(brief), [['core', 3, 3, true], ['basic', 8, 8, true], ['slotted', 21, 21, true], ['rated', 0, 8, false]]);
   assert.deepEqual([L.kit(L.TICKS, gearOf({ ...all, tq: 'tq' })).goals[2].next, L.kit(L.TICKS, gearOf({ ...all, tq: 'tq' })).goals[2].ok], [[], true]);
   assert.equal(L.kit(L.TICKS, gearOf({ ...all, tq: 'tq' }), { class: true }).goals[2].ok, true);
-  // what was Ready before the ladders is the Basic set now: the same eight things, ticked or carried, so nothing is lost
+  // what was Ready before the ladders is the Essential set now: the same eight things, ticked or carried, so nothing is lost
   assert.equal(L.kit(OLD.slice(0, 8), {}).goals[1].ok, true);
   assert.deepEqual(L.kit(OLD, {}, { class: true }).goals.map(brief), [['core', 3, 3, true], ['basic', 8, 8, true], ['slotted', 19, 21, false], ['rated', 0, 8, false]]);   // the two new slots are still to fill
   assert.deepEqual(L.kit(OLD, {}, { class: true }).goals[2].next, ['neck', 'bag']);
-  assert.deepEqual([L.setName(0), L.setName(1), L.setName(2), L.setName(3), L.setName(5), L.setName(6)], ['', '', 'Basic set', 'Rated set', 'Grail set', '']);
+  assert.deepEqual([L.setName(0), L.setName(1), L.setName(2), L.setName(3), L.setName(5), L.setName(6)], ['', '', 'Essential set', 'Rated set', 'Grail set', '']);
 });
 
 test('a household stands where its least equipped adult stands', () => {
@@ -62,7 +62,7 @@ test('a household stands where its least equipped adult stands', () => {
   // each goal names the adult furthest from it, who need not be the same one
   const wide = L.kit(['cash'], gearOf({ light: '', power: '', hat: '', eyes: '', gloves: '', shoes: '', watch: '', bag: '', neck: '' }));   // many slots, few core things
   h = L.squad([a, wide]);
-  assert.deepEqual(h.goals.map(g => g.who), [0, 1, 0, 1]); assert.equal(h.least, 1);          // wide is short of the Basic set; a has fewer slots filled
+  assert.deepEqual(h.goals.map(g => g.who), [0, 1, 0, 1]); assert.equal(h.least, 1);          // wide is short of the Essential set; a has fewer slots filled
   assert.deepEqual(L.squad([]).goals.map(g => g.ok), [false, false, false, false]); assert.equal(L.squad(undefined).set, 0);
   assert.equal(L.squad([none]).goals.every(g => g.who === 0), true);
 });
@@ -103,15 +103,15 @@ test('every thing has a ladder, and every ladder is well formed', () => {
   const worn = L.LADDERS.filter(x => x.layer === 'worn');
   assert.equal(new Set(worn.map(x => x.zone)).size, 9); assert.equal(worn.every(x => x.zone), true);
   assert.deepEqual([...L.CORE].sort(), OLD.slice(0, 8).sort());                               // the core is what Core and Ready asked for before the ladders
-  assert.equal(L.TIERS[L.BASIC], 'Basic'); assert.equal(L.TIERS.length, 6);
+  assert.equal(L.TIERS[L.BASIC], 'Essential'); assert.equal(L.TIERS.length, 6);
   assert.deepEqual(worn.map(x => x.tag), ['Head', 'Eyes', 'Face', 'Neck', 'Torso', 'Hands', 'Wrist', 'Feet', 'Back']);         // what is worn is named by where it sits
   assert.deepEqual(L.LADDERS.filter(x => x.layer !== 'worn').map(x => x.tag), ['Light', 'Power', 'Cash', 'Whistle', 'Tool', 'Fire', 'Pen', 'Water', 'Papers', 'Meds', 'Aid kit', 'Radio']);
   // a bottom rung that is what a person falls back on with nothing carried is not a piece to pick; a cap, a tote or a loose mask is
   assert.deepEqual(L.LADDERS.flatMap(x => x.rungs.filter(r => r.none).map(r => x.id + '.' + r.id)), ['neck.collar', 'outfit.clothes', 'gloves.bare', 'watch.phone', 'light.phone', 'cash.cards', 'whistle.voice', 'tool.keys', 'lighter.none', 'pen.phone', 'water.buy', 'tq.belt', 'radio.phone']);
-  assert.equal(L.LADDERS.every(x => x.rungs.some(r => !r.none && r.tier <= L.BASIC)), true);                               // every ladder has a rung at Basic or below that can be picked
+  assert.equal(L.LADDERS.every(x => x.rungs.some(r => !r.none && r.tier <= L.BASIC)), true);                               // every ladder has a rung at Essential or below that can be picked
 });
 
-test('a piece logged before tiers reads as Basic, and so does an old tick', () => {
+test('a piece logged before tiers reads as Essential, and so does an old tick', () => {
   assert.deepEqual(pick(L.slot('light', [{ id: 'a' }], false)), { tier: 2, via: 'item', maxed: false });
   assert.deepEqual(pick(L.slot('light', [], true)), { tier: 2, via: 'tick', maxed: false });
   assert.deepEqual(pick(L.slot('light', undefined, false)), { tier: 0, via: '', maxed: false });
@@ -132,7 +132,7 @@ test('the rung sets the tier, and the best piece wins', () => {
   assert.equal(L.slot('whistle', [{ rung: 'rescue' }], false).maxed, true);    // a short ladder is at its top at Rated
   const phone = L.slot('light', [{ rung: 'phone' }], false);
   assert.equal(phone.tier, 1); assert.equal(phone.via, 'item');                // improvised: it fills the slot, below the line
-  assert.equal(L.slot('light', [{ rung: 'phone' }], true).tier, 2);           // an old tick still lifts it to Basic
+  assert.equal(L.slot('light', [{ rung: 'phone' }], true).tier, 2);           // an old tick still lifts it to Essential
 });
 
 test('cash, papers and medicine are held by the tick; a piece only says how they are carried', () => {
@@ -152,7 +152,7 @@ test('nothing waits: a tourniquet counts with no class, as an amateur radio coun
   const both = L.slot('tq', [{ rung: 'aid' }, { rung: 'kit' }], false, {});
   assert.deepEqual([both.tier, both.blocked], [4, '']);                        // the better piece sets the tier
   assert.equal(L.slot('tq', [{ rung: 'hemo' }], false, {}).tier, 5);
-  assert.equal(L.slot('tq', [{}], false, {}).tier, 2);                        // logged before tiers: Basic, as any ungraded piece
+  assert.equal(L.slot('tq', [{}], false, {}).tier, 2);                        // logged before tiers: Essential, as any ungraded piece
   assert.equal(L.slot('tq', [], true, {}).tier, 2);                           // as the old tick
   assert.deepEqual(L.LADDERS.flatMap(X => [X.needs, ...X.rungs.map(r => r.needs)]).filter(Boolean), []);
   assert.match(L.FLAGS.class.text, /counts without one/);
@@ -186,7 +186,7 @@ test('coverage counts the slots that hold something, layer by layer', () => {
   assert.equal(some.slots.find(s => s.id === 'tq').blocked, '');
   assert.equal(L.kit(['cash'], gearOf({ tq: 'tq' })).coverage.filled, 2);
   const full = L.kit(['cash', 'papers', 'meds'], gearOf(Object.fromEntries(L.LADDERS.filter(x => !L.isTick(x.id)).map(x => [x.id, x.rungs.find(r => r.tier === L.BASIC).id]))), {});
-  assert.deepEqual(full.coverage, { filled: 21, pinch: 0, of: 21 }); assert.equal(full.grade.set, 2);   // fully slotted at Basic, with no class and no licence
+  assert.deepEqual(full.coverage, { filled: 21, pinch: 0, of: 21 }); assert.equal(full.grade.set, 2);   // fully slotted at Essential, with no class and no licence
 });
 
 test('a set can be shown before it is owned, and every slot names its next rung', () => {
@@ -292,4 +292,13 @@ test('the field view: each slot by the worst of what it carries, and what to fix
   assert.deepEqual(L.field(L.kit([], {}), undefined, D).fix, []); assert.equal(L.field(null, {}, D).slots.length, 0);
   // a tick with nothing behind it is carried with nothing to keep up; medicine alone can be given a day
   assert.equal(L.field(L.kit(['light'], {}), {}, D).slots.find(x => x.id === 'light').state, 'none'); assert.deepEqual(L.DATED, ['meds']);
+});
+
+test('three tiers and a Grail: Essential is the line, makeshift sits under it and is not a tier', () => {
+  assert.deepEqual(L.TIERS.slice(L.BASIC, L.GRAIL), ['Essential', 'Rated', 'Pro']); assert.equal(L.TIERS[L.GRAIL], 'Grail'); assert.equal(L.TIERS[L.MAKESHIFT], 'Makeshift');
+  assert.deepEqual([L.MAKESHIFT, L.BASIC, L.GRAIL], [1, 2, 5]);
+  assert.equal(L.setName(L.MAKESHIFT), '');                                                  // there is no makeshift set
+  assert.deepEqual([2, 3, 4, 5].map(L.setName), ['Essential set', 'Rated set', 'Pro set', 'Grail set']);
+  // a makeshift rung never fills a slot, on any ladder
+  for (const x of L.LADDERS) for (const r of x.rungs.filter(r => r.tier === L.MAKESHIFT && !r.none)) assert.equal(L.slot(x.id, [{ rung: r.id }], false, {}).tier < L.BASIC, true, x.id);
 });

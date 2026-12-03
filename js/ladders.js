@@ -1,11 +1,11 @@
 // Ladders for pieces kept at home that have no slot in a loadout: a power station, a lantern, a piece that makes water safe.
-// The tiers and the rule are a loadout's own (loadout.js): Improvised, Basic, Rated, Pro, Grail, and a tier is a test that can
+// The tiers and the rule are a loadout's own (loadout.js): Essential, Rated, Pro, then Grail, with makeshift under the line, and a tier is a test that can
 // be checked, never a brand or a price. The first four things a rung asks are about the piece: does it do the whole job, how is
 // that proven, what does it depend on, will it still work. Whether it is enough for this household is worked out apart, from the
 // household's own figures, and is never part of a rung.
 // Pure data. grade.js holds the checks of each rung.
 
-export const TIERS = ['', 'Improvised', 'Basic', 'Rated', 'Pro', 'Grail'];
+export const TIERS = ['', 'Makeshift', 'Essential', 'Rated', 'Pro', 'Grail'];
 const rg = (tier, id, name, test) => ({ id, tier, name, test });
 const ld = (id, name, src, rungs, note) => ({ id, name, src, rungs, max: rungs[rungs.length - 1].tier, note: note || '' });
 

@@ -331,7 +331,7 @@ test('hands: soap, then soap that lasts the rank by the household’s own use, t
   assert.equal(tiers(bare(), { h1: 1 }).hands, 1);
   assert.equal(tiers(mk({ hands: { soap: true } }), {}).hands, 2);
   // How long a bar lasts is the household's to say: the app assumes nothing.
-  assert.equal(H.readPart('hands', mk({ hands: { soap: true, days: 99 } }), {}).next.miss, 'say how long a bar or bottle of soap lasts you');
+  assert.equal(H.readPart('hands', mk({ hands: { soap: true, days: 99 } }), {}).next.miss, 'say how long one soap lasts you');
   assert.equal(H.readPart('hands', mk({ hands: { soap: true, own: true, days: 2 } }), {}).next.miss, 'soap for three days');
   assert.equal(H.readPart('hands', mk({ hands: { soap: true, own: true, days: 3 } }), {}).next.miss, 'hand sanitiser, 60% alcohol or more');
   const rated = { soap: true, own: true, days: 3, sanitiser: true };
