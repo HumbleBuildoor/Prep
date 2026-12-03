@@ -125,7 +125,7 @@ test('ticked facts fill the item: a counted figure with its source, the rest as 
   const out = { key: 'out_w', label: 'Output', value: 1800, unit: 'W', feeds: null, grade: true, host: 'voltar.example', quote: '1800W' }, spec = { key: 'spec', label: 'Charges in', value: '70 minutes', unit: '', feeds: null, host: 'shop.example', quote: '70 minutes' };
   const a = IN.patchOf({ ...station, notes: 'Bought used.\nGear intel 1 Nov 2026: Output 1,500 W (old.example)' }, [wh, out, spec], '2026-12-02', '2 Dec 2026');
   assert.deepEqual(a, { filled: 3, patch: { cap: 1024, basis: '1,024 Wh as the maker states it: "Capacity: 1,024Wh" (voltar.example, looked up 2 Dec 2026).',
-    notes: 'Bought used.\nGear intel 2 Dec 2026: Output 1,800 W · Charges in: 70 minutes (voltar.example, shop.example)', intelAt: '2026-12-02', spec: { out_w: 1800 } } });      // a fact a ladder tests is kept on the piece too; a free fact is not
+    notes: 'Bought used.\nGear intel 2 Dec 2026: Charges in: 70 minutes (shop.example)', intelAt: '2026-12-02', spec: { out_w: 1800 } } });      // a fact the app has a name for is kept on the piece, not in the notes; only a free fact is a note
   const m = IN.patchOf(bank, [{ key: 'mah', label: 'Capacity', value: 10000, unit: 'mAh', feeds: 'cap', host: 'voltar.example', quote: '10,000mAh' }], '2026-12-02', '2 Dec 2026');
   assert.equal(m.patch.cap, 37); assert.match(m.patch.basis, /^10,000 mAh × 3\.7 V = 37 Wh stored \(estimate from the maker's mAh: /);
   const w = IN.patchOf(filter, [{ key: 'kind', label: 'Kind', value: 'filter', feeds: 'kind', host: 'clearway.example', quote: 'bacteria and protozoa' }, { key: 'litres', label: 'Treats', value: 1000, unit: 'L', feeds: 'cap', host: 'clearway.example', quote: '1,000 litres' }], '2026-12-02', '2 Dec 2026');
@@ -183,7 +183,10 @@ test('facts a ladder tests: the app reads each out of the quoted words, and a qu
   assert.deepEqual(w.facts.map(f => [f.key, f.value]), [['std', 'NSF P231'], ['pore', 0.02], ['backflush', true], ['eol', true], ['barrier', true]]);
   // ticked facts are kept on the piece, beside what an earlier lookup found; the chemical goes to its own field
   const p = IN.patchOf({ ...lamp, spec: { lumens: 400 } }, l.facts, '2026-12-02', '2 Dec 2026').patch;
-  assert.deepEqual(p.spec, { lumens: 400, ip: 'IP67', low_h: 120, runtime: 4, lock: true, aa: true, dual: true }); assert.match(p.notes, /^Gear intel 2 Dec 2026: Sealing: IP67 · Runs on low 120 h · /);
+  assert.deepEqual(p.spec, { lumens: 400, ip: 'IP67', low_h: 120, runtime: 4, lock: true, aa: true, dual: true, cell: 'aaa', cell_n: 3 }); assert.equal(p.notes, undefined);      // nothing is written to the notes; the words that prove "takes common cells" also say which, and how many
+  assert.equal(IN.tidyNotes({ notes: 'Mine.\nGear intel 1 Nov 2026: Sealing: IP67 · Runs on low 120 h · Has a lock · Made in: Norway (lumo.example)', spec: p.spec }), 'Mine.\nGear intel 1 Nov 2026: Made in: Norway (lumo.example)');
+  assert.equal(IN.tidyNotes({ notes: 'Gear intel 1 Nov 2026: Sealing: IP67 · Has a lock (lumo.example)', spec: p.spec }), '');
+  assert.equal(IN.tidyNotes({ notes: 'Gear intel 1 Nov 2026: Sealing: IP67 (lumo.example)', spec: {} }), 'Gear intel 1 Nov 2026: Sealing: IP67 (lumo.example)');      // not kept on the piece, so the note stays
   assert.equal(IN.patchOf({ ...filter, kind: 'tablets' }, t.facts, '2026-12-02', '2 Dec 2026').patch.chem, 'clo2');
   assert.equal(IN.ticked({ match: 'exact' }, l.facts[0], lamp), true); assert.equal(IN.ticked({ match: 'exact' }, l.facts[0], { ...lamp, spec: { ip: 'IP67' } }), false);
 });

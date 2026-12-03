@@ -9,6 +9,8 @@ export const MAX_PIECES = 5;      // one run
 export const MAX_SEARCH = 2;      // searches for one piece
 export const MAX_SPECS = 3;       // other facts for one piece
 
+import * as FX from './facts.js';
+
 const NUMBER = '(\\d[\\d,]*(?:\\.\\d+)?)';
 // A unit followed at once by "/", or by "per minute" and the like, is a rate (litres a minute, watt-hours a kilo), not the figure
 // asked for. "20,000mAh / 74Wh", with space round the stroke, is two figures side by side.
@@ -396,8 +398,9 @@ export const sayFact = f => (f.value === true ? f.label : `${f.label}${typeof f.
 
 /**
  * What the ticked facts change on the item: { patch, filled }. iso: the day it was looked up; day: that date as the app writes dates.
- * A figure the app counts with goes into its field, with the quoted words and the site as its basis. Other facts become one
- * line in the notes, which takes the place of the line an earlier lookup wrote.
+ * A figure the app counts with goes into its field, with the quoted words and the site as its basis. A fact the app has a name
+ * for is kept on the piece under that name (its spec), where it is shown and can be corrected. Only a fact with no name of its
+ * own, found in free words, becomes a line in the notes, which takes the place of the line an earlier lookup wrote.
  */
 export function patchOf(it, facts, iso, day) {
   const patch = {}, picked = (facts || []).filter(Boolean), by = k => picked.find(f => f.key === k), basis = [];
@@ -410,9 +413,9 @@ export function patchOf(it, facts, iso, day) {
   if (tab) { patch.chem = tab.value; basis.push(`Chemical "${tab.text || tab.value}": ${src(tab)}.`); }
   if (det) patch.det = det.value;      // what an alarm detects decides which tests it is graded by
   if (basis.length) patch.basis = basis.join(' ');
-  const rest = picked.filter(f => !f.feeds);
-  if (rest.length) {
-    const line = `Gear intel ${day}: ${rest.map(sayFact).join(' · ')} (${[...new Set(rest.map(f => f.host).filter(Boolean))].join(', ')})`;
+  const rest = picked.filter(f => !f.feeds), loose = rest.filter(f => !f.grade || f.key === 'spec');
+  if (loose.length) {
+    const line = `Gear intel ${day}: ${loose.map(sayFact).join(' · ')} (${[...new Set(loose.map(f => f.host).filter(Boolean))].join(', ')})`;
     const old = String(it.notes || '').split('\n').filter(l => !/^Gear intel /.test(l.trim()) && l.trim());
     patch.notes = [...old, line].join('\n');
   }
@@ -422,5 +425,22 @@ export function patchOf(it, facts, iso, day) {
   // was looked up carries the list even when it is empty: that is how the app knows the facts were asked for.
   const graded = picked.filter(f => f.grade && f.key !== 'spec');
   if (filled && (graded.length || gradable({ ...it, ...patch }))) patch.spec = { ...(it.spec || {}), ...Object.fromEntries(graded.map(f => [f.key, f.value])) };
+  // "Takes common cells" is a yes or no. The words that prove it usually name the cell and the count: those are kept too, where the piece has none yet.
+  const aa = by('aa');
+  if (patch.spec && aa && aa.quote && !patch.spec.cell) { const r = FX.readText({ ...it, ...patch }, aa.quote).spec; if (r.cell) Object.assign(patch.spec, { cell: r.cell }, r.cell_n ? { cell_n: r.cell_n } : {}); }
   return { patch, filled };
+}
+
+/**
+ * A piece's notes with what an earlier lookup wrote there taken out, where the same fact is now kept on the piece itself (its
+ * spec). A fact found in free words stays, and so does everything the household wrote. Returns the notes as they should stand.
+ */
+export function tidyNotes(it) {
+  const spec = (it && it.spec) || {}, named = Object.keys(KEYS).filter(k => KEYS[k].grade && k !== 'spec' && spec[k] !== undefined).map(k => KEYS[k].label).sort((a, b) => b.length - a.length);
+  return String((it && it.notes) || '').split('\n').map(l => {
+    const m = l.trim().match(/^(Gear intel [^:]+): (.*?)( \([^()]*\))?$/);
+    if (!m) return l;
+    const kept = m[2].split(' · ').filter(p => !named.some(lab => p === lab || p.startsWith(lab + ' ') || p.startsWith(lab + ':')));
+    return kept.length ? `${m[1]}: ${kept.join(' · ')}${m[3] || ''}` : null;
+  }).filter(l => l !== null && l.trim()).join('\n');
 }

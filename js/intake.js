@@ -8,6 +8,7 @@
 // and Node both have.
 
 import { CATALOG, CAPS, capLabel } from './gear.js';
+import * as FX from './facts.js';
 
 const str = v => (v === null || v === undefined ? '' : String(v)).trim();
 /** Words only, in lower case: "Multi-tool (4×4)" becomes "multi tool 4x4". */
@@ -271,6 +272,12 @@ const SETS = {
   butane: { group: 'cook', label: 'Butane can', set: { area: 'fuel', type: 'butane' } },
   fuel: { group: 'cook', label: 'Other fuel', set: { area: 'fuel', type: 'other' } },
   sealed: { group: 'water', label: 'Sealed drinking water', set: { area: 'water', type: 'drinking' } },
+  // What is used up to stay clean is a supply, counted under Health: bags, soap, sanitiser, wipes and paper.
+  toiletbag: { group: 'hygiene', label: 'Toilet bags', set: { area: 'hygiene', type: 'toiletbag' } },
+  soap: { group: 'hygiene', label: 'Soap', set: { area: 'hygiene', type: 'soap' } },
+  sanitiser: { group: 'hygiene', label: 'Hand sanitiser', set: { area: 'hygiene', type: 'sanitiser' } },
+  wipes: { group: 'hygiene', label: 'Wipes', set: { area: 'hygiene', type: 'wipes' } },
+  toiletpaper: { group: 'hygiene', label: 'Toilet paper', set: { area: 'hygiene', type: 'toiletpaper' } },
 };
 const GROUPS = CAPS.map(c => c.id).concat('other');
 // What holds water: its litres are asked for when the list does not give them.
@@ -304,7 +311,14 @@ export function target(value) {
 const HOLDER = /\b(pouch|sheath|holster|case|cover|holder|mount|strap|bracket|bits?|bit (kit|set)|spare parts?|empty)\b/;
 // Sorted by the words for the thing. The first rule that fits wins, so the narrow ones come before the wide ones.
 const RULES = [
-  [/\b(spare|extra|backup) batter(y|ies)\b|\bbatteries\b|\bbattery$|\brechargeable (aa|aaa)\b/, 'k:light:batteries', /\b(charger|bank|station|jump|powered|operated)\b/],
+  [/\b(battery|batteries|cell) chargers?\b/, 'k:power:cellcharger', /\b(car|vehicle|jump)\b/],
+  [/\bbit (sets?|kits?)\b|\bdriver bits\b|\bsheaths?\b/, 'k:tools:toolparts'],
+  [/\bmoney belts?\b|\bpouch(es)?\b/, 'k:carry:pouch', /\bkits?\b/],
+  [/\bsat(ellite)? ?(messengers?|communicators?|sos|beacons?)\b|\bpersonal locator\b/, 'k:comms:satmsg'],
+  [/\bsat(ellite)? ?(internet|dish|terminal|broadband)\b/, 'k:comms:satnet'],
+  [/\b(laptops?|desktops?|computers?|ssd|hard ?drives?|external drives?|usb (sticks?|drives?)|thumb drives?|offline (library|archive))\b/, 'k:comms:library', /\b(cables?|chargers?|sleeves?)\b/],
+  [/\bdrones?\b/, 'k:comms:drone'],
+  [/\b(spare|extra|backup) batter(y|ies)\b|\bbatteries\b|\bbattery$|\brechargeable (aa|aaa)\b/, 'k:power:batteries', /\b(charger|bank|station|jump|powered|operated)\b/],
   [/\bpower ?stations?\b|\bsolar generator\b|\bportable power\b/, 's:station'],
   [/\bpower ?banks?\b|\bbattery packs?\b|\bportable charger\b/, 's:powerbank'],
   [/\bsolar\b.*\b(panels?|chargers?|blanket)\b|\bpanels?\b.*\bsolar\b/, 'k:power:solar'],
@@ -313,7 +327,7 @@ const RULES = [
   [/\blanterns?\b/, 'k:light:lantern'],
   [/\b(torch(es)?|flash ?lights?|pen ?lights?)\b/, 'k:light:torch'],
   [/\bcandles?\b/, 'k:light:candles'],
-  [/\b(aa|aaa|18650|21700|cr123a?|cr2032)\b/, 'k:light:batteries', /\b(charger|radio|fan|clock)\b/],
+  [/\b(aa|aaa|18650|21700|cr123a?|cr2032)\b/, 'k:power:batteries', /\b(charger|radio|fan|clock)\b/],
   [/\bcar chargers?\b|\b12 ?v (charger|adapter|socket)\b|\bcigarette\b/, 'k:power:carcharger'],
   [/\b(cables?|multi cable|usb c? ?(cable|lead)s?|charging leads?)\b/, 'k:power:cables'],
   [/\b(chargers?|power (adapter|adaptor|brick)|wall plug)\b/, 'k:power:charger'],
@@ -374,10 +388,11 @@ const RULES = [
   [/\b(smoke|co|carbon monoxide) (alarms?|detectors?)\b/, 'k:tools:alarm'],
   [/\bjump ?starters?\b|\b(jumper|booster) (cables|leads)\b/, 'k:tools:jumper'],
   [/\b(warning|reflective|hazard) triangles?\b/, 'k:tools:triangle'],
-  [/\b(bin|trash|garbage|rubbish) bags?\b/, 'k:hygiene:binbags'],
-  [/\b(soap|sanitis?er|hand gel)\b/, 'k:hygiene:soap'],
-  [/\bwipes\b/, 'k:hygiene:wipes'],
-  [/\btoilet (paper|rolls?)\b/, 'k:hygiene:paper'],
+  [/\b(bin|trash|garbage|rubbish|toilet|waste) bags?\b/, 's:toiletbag'],
+  [/\b(sanitis?er|hand gel)\b/, 's:sanitiser'],
+  [/\bsoap\b/, 's:soap'],
+  [/\bwipes\b/, 's:wipes'],
+  [/\btoilet (paper|rolls?)\b/, 's:toiletpaper'],
   [/\bdry ?(bags?|sacks?)\b/, 'k:carry:drybag'],
   [/\b(back ?packs?|rucksacks?|bug ?out bags?|go ?bags?|day ?packs?|duffe?ls?|duffles?)\b/, 'k:carry:backpack'],
   [/\b(trolleys?|carts?|wagons?)\b/, 'k:carry:trolley'],
@@ -410,7 +425,7 @@ export function classify(name, model, cat) {
   }
   const got = target(value);
   // A holder keeps the job of the thing it holds, but never stands for the thing itself.
-  if (HOLDER.test(t) && !/\bkits?\b/.test(own) && got.set.kind !== '') return target(`k:${got.group}:`);
+  if (HOLDER.test(t) && !/\bkits?\b/.test(own) && got.set.kind !== '' && !['toolparts', 'pouch'].includes(got.set.kind)) return target(`k:${got.group}:`);
   return got;
 }
 
@@ -583,6 +598,9 @@ export function retarget(e, value) {
   e.value = tg.value; e.group = tg.group; e.label = tg.label; e.fig = f.fig || '';
   for (const k of ['area', 'type', 'kind', 'cap', 'unitSize', 'unit', 'basis', 'checkEveryMonths', 'holdsL']) delete e.item[k];
   Object.assign(e.item, tg.set, { cap: f.cap === undefined ? null : f.cap, basis: f.basis || '' }, f.unitSize ? { unitSize: f.unitSize, unit: f.unit } : {}, f.checkEveryMonths ? { checkEveryMonths: f.checkEveryMonths } : {}, f.holdsL ? { holdsL: f.holdsL } : {});
+  // The facts its kind is asked for, where the row's own words state them: what it runs on, its watts, its weight.
+  const sp = FX.readText(e.item, e.text);
+  if (Object.keys(sp.spec).length) { e.item.spec = sp.spec; e.fig = [e.fig, ...sp.said].filter(Boolean).join(' · '); } else delete e.item.spec;
   e.ask = e.ask.filter(a => a !== 'litres');
   if (HOLDS.includes(tg.value) && !f.holdsL) e.ask.push('litres');
   return e;

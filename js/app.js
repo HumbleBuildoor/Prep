@@ -32,10 +32,11 @@ import * as WL from './waterladder.js';
 import * as OW from './overwatch.js';
 import * as CP from './compass.js';
 import * as GR from './grade.js';
+import * as FX from './facts.js';
 import * as PK from './picks.js';
 import * as H from './health.js';
 
-const APP_VERSION = '1.82.1';
+const APP_VERSION = '1.83.0';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -490,6 +491,33 @@ function capText(it) {
   }
 }
 
+// ---------- gear facts ----------
+// What the app must know about a piece (js/facts.js): what it is, what it needs, what it gives, what wears out. Each fact is a
+// field on the piece, set here, on its card in the sweep, by an import or by a lookup. None of it is kept in the piece's notes.
+/** One fact as a field: a number, a pick, a tick, or a tick for each of several. Every control carries class jfx and its fact's key. */
+function factInput(it, k) {
+  const F0 = FX.FACTS[k], v = FX.valueOf(it, k);
+  return F0.type === 'pick' ? `<label class="f jfxf">${esc(F0.label)}<select class="jfx" data-k="${k}">${opt('', 'Not said', v || '')}${F0.opts.map(o => opt(o[0], o[1], v || '')).join('')}</select></label>`
+    : F0.type === 'flag' ? `<label class="c jfxf"><input class="jfx" data-k="${k}" type="checkbox"${v ? ' checked' : ''}><span>${esc(F0.label)}</span></label>`
+    : F0.type === 'multi' ? `<fieldset class="jfxm"><legend>${esc(F0.label)}</legend><div class="jfxo">${F0.opts.map(o => `<label class="c"><input class="jfx" data-k="${k}" data-o="${o[0]}" type="checkbox"${(v || []).includes(o[0]) ? ' checked' : ''}><span>${esc(o[1])}</span></label>`).join('')}</div></fieldset>`
+    : `<label class="f jfxf">${esc(F0.label)}${F0.unit ? ` (${esc(F0.unit)})` : ''}<input class="jfx" data-k="${k}" type="number" inputmode="decimal" min="0" step="any" value="${esc(val(v))}"></label>`;
+}
+/** What a control of a fact holds now, as patchFor takes it. box: the element that holds the piece's controls. */
+function factRaw(box, el) {
+  const k = el.dataset.k, F0 = FX.FACTS[k];
+  return F0.type === 'multi' ? [...box.querySelectorAll(`.jfx[data-k="${k}"]`)].filter(x => x.checked).map(x => x.dataset.o) : F0.type === 'flag' ? el.checked : el.value;
+}
+/** The spare cells held against the devices that take them (js/facts.js), as bars: what is spare over what one full change of every device takes. */
+function cellsStrip() {
+  const m = FX.cellsMatch(live().filter(GEAR.isGear));
+  if (!m.rows.length && !m.unsaid && !m.loose) return '';
+  const said = r => (r.state === 'spare' ? `${r.have} held, and nothing logged takes them` : `${r.have ? r.have + ' spare' : 'none spare'}, ${r.need === null ? `${plural(r.devices, 'piece')} ${r.devices === 1 ? 'takes' : 'take'} them: say how many each` : `${r.need} to fill every device`}${r.refill ? ', and you can recharge them' : ''}`);
+  const row = r => `<div class="cellrow c-${r.state}" role="img" aria-label="${esc(r.label)}: ${esc(said(r))}."><b>${esc(r.label)}</b><span class="cbar" aria-hidden="true"><i style="width:${r.state === 'spare' ? 100 : r.need ? Math.round(Math.min(1, r.have / r.need) * 100) : r.have ? 100 : 0}%"></i></span>
+      <small>${r.state === 'spare' ? `${r.have} held · nothing takes them` : `${r.have} spare · ${r.need === null ? 'say how many each takes' : `${r.need} to fill every device`}${r.refill ? ' · can recharge' : ''}`}</small></div>`;
+  return `<section class="cells" aria-label="Spare batteries against what takes them"><span class="mono">Batteries · spare against what takes them</span>${m.rows.map(row).join('')}
+      ${m.unsaid ? `<p class="note">${plural(m.unsaid, 'piece')} ${m.unsaid === 1 ? 'has' : 'have'} not said what ${m.unsaid === 1 ? 'it runs' : 'they run'} on. Open ${m.unsaid === 1 ? 'it' : 'one'} to say.</p>` : ''}${m.loose ? `<p class="note">${plural(m.loose, 'pack')} of spare batteries ${m.loose === 1 ? 'has' : 'have'} no type yet.</p>` : ''}</section>`;
+}
+
 const SOURCE_PILL = { LABEL: ['p-label', 'Label'], ONLINE: ['p-ref', 'Similar product'], GENERIC: ['p-ref', 'Generic figure'] };
 function sourcePill(source) {
   const [cls, label] = SOURCE_PILL[source] || ['p-estimate', 'Estimate'];
@@ -511,11 +539,12 @@ function rowHTML(it) {
     askOf(it).length ? '<span class="pill p-estimate">To confirm</span>' : '',
     it.spec ? (g => (g && g.tier ? `<span class="pill p-tier t${g.tier}" title="Graded by its facts">${esc(GR.TIERS[g.tier])}</span>` : ''))(GR.gradeOf(it, gradeCtx())) : '',
     it.intelAt ? `<span class="pill p-intel" title="Looked up by Gear intel">AI looked up · ${esc(fdate(it.intelAt))}</span>` : '',
+    gear && FX.missing(it).length ? `<span class="pill p-fact">${plural(FX.missing(it).length, 'fact')} to add</span>` : '',
     it.area === 'food' && C.num(it.kcal) !== null && !['LABEL', 'ONLINE', 'GENERIC'].includes(it.source) ? '<span class="pill p-estimate">Estimate</span>' : '',
   ].join('');
   // A piece of gear known exactly is called by its brand and model, with what kind of thing it is underneath.
   const hq = isHealth(it) ? healthQty(it) : null;
-  const meta = [exact && it.name ? esc(it.name) : '', C.num(it.holdsL) > 0 ? `${esc(n1(it.holdsL))} L each` : '', (it.area === 'water' && it.type === 'treatment') || hq ? esc(capText(it)) : '', di.text && di.cls !== 'nodate' ? `<span class="d-${di.cls}">${esc(di.text)}</span>` : '', it.location ? esc(it.location) : '', isCarried(it) ? `carried by ${esc(opName(it.op))}` : ''].filter(Boolean).join(' · ');
+  const meta = [exact && it.name ? esc(it.name) : '', gear ? esc(FX.line(it)) : '', (it.area === 'water' && it.type === 'treatment') || hq ? esc(capText(it)) : '', di.text && di.cls !== 'nodate' ? `<span class="d-${di.cls}">${esc(di.text)}</span>` : '', it.location ? esc(it.location) : '', isCarried(it) ? `carried by ${esc(opName(it.op))}` : ''].filter(Boolean).join(' · ');
   return `<li class="row s-${di.cls || 'plain'}"><button class="row-main" data-act="edit" data-id="${esc(it.id)}">${thumb}
     <span class="row-text"><span class="nm">${esc(gear ? GEAR.title(it) : it.name)}</span>${meta ? `<span class="mt">${meta}</span>` : ''}${flags ? `<span class="chips">${flags}</span>` : ''}</span></button>
     ${hq ? `<button class="qty" data-act="edit" data-id="${esc(it.id)}" aria-label="${esc(hq[0])} ${esc(hq[1])}. Open it"><b>${esc(hq[0])}</b><small>${esc(hq[1])}</small></button>`
@@ -872,6 +901,7 @@ function viewGear() {
     ${locs.length > 1 ? `<span class="locbar" aria-hidden="true">${locs.map((l, i) => `<i class="lb${i % 4}${loc && loc !== l ? ' dim' : ''}" style="flex:${b.byLoc[l]}"></i>`).join('')}</span>` : ''}
     ${b.all ? `<div class="chiprow" role="group" aria-label="Where it is kept"><button class="chip" data-act="gloc" data-v="" aria-pressed="${!loc}">All<b>${b.all}</b></button>${locs.map(l => `<button class="chip" data-act="gloc" data-v="${esc(l)}" aria-pressed="${loc === l}">${esc(l)}<b>${b.byLoc[l]}</b></button>`).join('')}</div>` : ''}
     <div class="actions start"><button class="btn primary small" data-act="chapter" data-v="45">${b.all ? 'Gear sweep' : 'Start the gear sweep'}</button><button class="btn small" data-act="intake">Import a list</button></div>
+    ${loc ? '' : cellsStrip()}
     ${b.groups.map(g => `<h2 class="sect gcap">${svg(GEAR.CAP_ICON[g.cap] || GEAR.CAP_ICON.other)}${esc(g.label)}<span>${g.items.length}</span></h2><ul class="rows">${g.items.map(rowHTML).join('')}</ul>`).join('')
       || `<p class="empty">${b.all ? 'No gear is kept here.' : 'No gear is logged yet. The sweep takes it one area at a time: tap what you own.'}</p>`}`;
 }
@@ -2719,6 +2749,12 @@ function openItem(id, preset, startArea, opts) {
   const removed = new Set(), urls = [];
   const origK = orig ? String(val(orig.kcal)) : null, origP = orig ? String(val(orig.protein)) : null;
   const kept = () => existing.filter(p => !removed.has(p.id));
+  // What a piece of gear is: every kind the app knows, under the job it does. Picking another moves the piece and changes what it is asked.
+  const whatSel = () => { const cur = `${v.type || 'other'}:${v.kind || ''}`, known = GEAR.CAP_IDS.some(c => (GEAR.CATALOG[c] || []).some(t => t.set.area === 'kit' && `${c}:${t.key}` === cur)) || !v.kind;
+    return `<label class="f">What it is<select id="i-what">${GEAR.CAPS.map(c => `<optgroup label="${esc(c.label)}">${(GEAR.CATALOG[c.id] || []).filter(t => t.set.area === 'kit').map(t => opt(`${c.id}:${t.key}`, t.label, cur)).join('')}${opt(`${c.id}:`, `Something else for ${c.label.toLowerCase()}`, cur)}</optgroup>`).join('')}${opt('other:', 'Other gear', cur)}${known ? '' : opt(cur, typeLabel('kit', v.type) + ': ' + v.kind, cur)}</select></label>`; };
+  // The facts its kind is asked for, as fields. Litres each has a field of its own above.
+  const factsBox = () => { const f = FX.fieldsOf(v), keys = [...f.main, ...f.more].filter(k => !FX.FACTS[k].field);
+    return keys.length && (C.isGear(v) || v.area === 'kit') ? `<fieldset id="i-facts"><legend>Facts</legend><div class="jfxs">${f.main.filter(k => !FX.FACTS[k].field).map(k => factInput(v, k)).join('')}</div>${f.more.length ? `<div class="jfxs more">${f.more.map(k => factInput(v, k)).join('')}</div>` : ''}<p class="note">These are what the app reasons with: what the piece runs on, what it holds, what it weighs. A lookup or a label fills them too.</p></fieldset>` : ''; };
   const fixType = () => {
     if (v.area === 'food') { if (!v.category) v.category = s.foodCategories[0] || ''; return; }
     const types = areaOf(v.area).types;
@@ -2851,20 +2887,21 @@ function openItem(id, preset, startArea, opts) {
         <div class="actions start"><input class="vh" id="i-cam" type="file" accept="image/*" capture="environment">
           <label class="btn" for="i-gal">Choose photos</label><input class="vh" id="i-gal" type="file" accept="image/*" multiple>
           <button class="btn primary" type="button" data-x="read" id="i-read">Read label</button></div>
-        <p class="note">${S.apiKey ? 'Up to 3 photos: front, nutrition panel, date. Then tap Read label.' : 'Up to 3 photos. Add an API key in Settings to have labels read for you.'}</p>
+        <p class="note">${S.apiKey ? (v.area === 'kit' || C.isGear(v) ? 'Up to 3 photos: the front, and the label with its figures. Then tap Read label.' : 'Up to 3 photos: front, nutrition panel, date. Then tap Read label.') : 'Up to 3 photos. Add an API key in Settings to have labels read for you.'}</p>
         <div id="i-note">${note ? `<div class="banner ${note.cls}"><span>${esc(note.text)}</span></div>` : ''}</div></fieldset>
       ${expanded ? `      <div id="i-match"></div>
       ${F('i-name', 'Name', v.name)}
       ${v.area === 'food' ? `<div class="grid2">${F('i-brand', 'Brand', v.brand)}${types.length > 1 ? SEL('i-type', 'Category', types, v.category) : ''}</div>`
-        : `<div class="grid2">${F('i-brand', 'Brand', v.brand)}${F('i-model', 'Model', v.model)}</div>${types.length > 1 ? SEL('i-type', v.area === 'kit' ? 'What it is for' : 'Type', types, powerish ? v.area + ':' + v.type : v.type) : ''}`}
+        : `<div class="grid2">${F('i-brand', 'Brand', v.brand)}${F('i-model', 'Model', v.model)}</div>${v.area === 'kit' ? whatSel() : types.length > 1 ? SEL('i-type', 'Type', types, powerish ? v.area + ':' + v.type : v.type) : ''}`}
       <div class="grid2">${N('i-qty', 'How many you have', v.qty)}${SEL('i-loc', 'Location', s.locations.map(l => ({ id: l, label: l })), v.location)}</div>
       <p class="note sug" id="i-locwhy"${locWhy ? '' : ' hidden'}>${esc(locWhy)}</p>
+      ${GEAR.holdsWater(v) ? `<label class="f">Litres each<input id="i-holds" type="number" inputmode="decimal" min="0" step="any" value="${esc(val(v.holdsL))}"><small>How much one of them holds.</small></label>` : ''}
+      ${factsBox()}
       <div class="grid2"><label class="f">${v.area === 'medical' ? 'Expiry date' : 'Best before or expiry'}<input id="i-bb" type="date" value="${esc(v.bestBefore)}"></label>
         ${showSize() ? `<div class="grid2 tight">${N('i-size', 'Size of one unit', v.unitSize)}${SEL('i-unit', 'Unit', [{ id: 'g', label: 'g' }, { id: 'ml', label: 'ml' }, { id: 'pcs', label: 'pcs' }], v.unit)}</div>` : ''}</div>
       <div class="grid2"><label class="f">Or just the month<select id="i-bbm">${opt('', 'Month', '')}${MON.map((m, k) => opt(String(k + 1), m, '')).join('')}</select></label>
         <label class="f">and year<select id="i-bby">${opt('', 'Year', '')}${Array.from({ length: 12 }, (_, k) => new Date().getFullYear() - 1 + k).map(y => opt(String(y), String(y), '')).join('')}</select></label></div>
       ${orig && !orig.confirmed ? `<label class="c"><input id="i-conf" type="checkbox"${v.confirmed ? ' checked' : ''}><span>I have counted this quantity myself (it came from an import)</span></label>` : ''}
-      ${GEAR.holdsWater(v) ? `<label class="f">Litres each<input id="i-holds" type="number" inputmode="decimal" min="0" step="any" value="${esc(val(v.holdsL))}"><small>How much one of them holds.</small></label>` : ''}
       ${special}
       ${checksUp ? `<fieldset><legend>Checks</legend>${checks}</fieldset>` : ''}
       <details id="i-more"${open.more ? ' open' : ''}><summary>More: minimum to keep, barcode, notes${checksUp ? '' : ', checks'}</summary><div class="grid2 gap-top">
@@ -2933,6 +2970,8 @@ function openItem(id, preset, startArea, opts) {
     const conf = $('#i-conf', dlg); if (conf) v.confirmed = conf.checked;
     const kd = g('i-kind'); if (kd !== undefined) v.kind = kd;
     take('chem', 'i-chem'); take('proof', 'i-proof'); take('det', 'i-det');
+    const what = g('i-what'); if (what !== undefined && v.area === 'kit') { const [t, k] = what.split(':'); v.type = t || 'other'; v.kind = k || ''; }
+    const fb = $('#i-facts', dlg); if (fb) for (const el of fb.querySelectorAll('.jfx')) v.spec = FX.patchFor({ spec: v.spec }, el.dataset.k, factRaw(fb, el)).spec;
     const tst = $('#i-tested', dlg); if (tst) v.tested = tst.checked;
     const cook = $('#i-cook', dlg); if (cook) v.needsCooking = cook.checked;
     const cm = g('i-cookmin'); if (cm !== undefined) v.cookMin = cm;
@@ -3060,6 +3099,9 @@ function openItem(id, preset, startArea, opts) {
     });
     if (C.isGear(item)) Object.assign(item, { cap: null, tested: v.tested === undefined || v.tested === null ? null : !!v.tested }, item.type === 'stove' ? { kind: v.kind || 'cassette' } : {});
     else if (item.area === 'kit') item.tested = v.tested === undefined || v.tested === null ? null : !!v.tested;
+    // What a piece of gear is can be changed, and the facts its kind is asked for are kept on it (js/facts.js).
+    if (item.area === 'kit') { if (v.kind) item.kind = v.kind; else delete item.kind; }
+    if (C.isGear(item) || item.area === 'kit') { if (v.spec && Object.keys(v.spec).length) item.spec = { ...v.spec }; else if (item.spec && !Object.keys(v.spec || {}).length) delete item.spec; }
     // What makes water safe says which kind it is. A thing that stops being that drops the word.
     if (item.area === 'water' && item.type === 'treatment') { if (WT.treatKind({ kind: v.kind })) item.kind = v.kind; else delete item.kind; }
     else if (orig && orig.area === 'water' && orig.type === 'treatment') delete item.kind;
@@ -3103,6 +3145,7 @@ function openItem(id, preset, startArea, opts) {
       else if (t.id === 'i-loc') { locTouched = true; hints(); }
       else if ((t.id === 'i-kind' || t.id === 'i-chem' || t.id === 'i-proof') && v.area === 'water') { collect(); draw(); }      // each kind of treatment has its own words
       else if (t.id === 'i-det') { collect(); draw(); }      // the ask goes once it is answered
+      else if (t.id === 'i-what' || (t.classList.contains('jfx') && t.dataset.k === 'cell')) { collect(); draw(); }      // another kind, or another power, asks other facts
       else if (t.id === 'i-type') {
         const before = v.area, gearBefore = C.isGear({ area: v.area, type: v.type });
         collect();
@@ -6007,6 +6050,7 @@ function openJourney(at, opts) {
         <button class="btn small" type="button" data-x="idphoto" aria-label="Photo of its label: ${esc(it.name)}">${svg(CAMERA)}<span>Label</span></button></span>
       <div class="grid2 tight"><input class="jbrand" type="text" value="${esc(it.brand || '')}" placeholder="Brand" aria-label="Brand" maxlength="60"><input class="jmodel" type="text" value="${esc(it.model || '')}" placeholder="Model" aria-label="Model" maxlength="60"></div>
       ${it.area === 'water' && it.type === 'treatment' ? `<label class="f jcapf">Litres it makes safe, from its label<input class="jcap" type="number" inputmode="decimal" min="0" step="any" value="${esc(val(it.cap))}"></label>` : ''}
+      <div class="jfxs">${it.area === 'kit' ? `<label class="f jfxf">How many<input class="jqty" type="number" inputmode="numeric" min="0" step="1" value="${esc(val(it.qty))}"></label>` : ''}${FX.fieldsOf(it).main.map(k => factInput(it, k)).join('')}</div>
       <div class="jkit-row"><select class="jloc" aria-label="Where it is kept">${s.locations.map(l => opt(l, l, it.location)).join('')}</select>
         <button class="chip" type="button" data-x="tried" aria-pressed="${it.tested === true}">Tried</button>
         <button class="btn small" type="button" data-x="remove">Remove</button></div></div>`;
@@ -6134,6 +6178,7 @@ function openJourney(at, opts) {
         <div class="jtiles">${tiles.map(t => { const n = mine.filter(it => GEAR.ofTile(it, t)).length;
           return `<button class="jtile" type="button" data-add="kit" data-kind="${t.key}" aria-pressed="${n > 0}" aria-label="${esc(t.label)}${n ? `: ${n} listed` : ''}">${svg(t.icon)}<span>${esc(t.label)}</span>${n ? `<b>${n}</b>` : ''}</button>`; }).join('')}</div>
         ${otherBox('kit', 'Something else: type its name')}
+        ${st.cap === 'hygiene' ? '<p class="note">Bags, soap, sanitiser, wipes and paper are used up, so they are supplies. They count toward your toilet days under Health.</p><div class="actions start"><button class="btn small" type="button" data-x="hsupply">Add bags, soap or paper</button></div>' : ''}
         ${mine.length ? `<h3 class="jgroup">You have ${mine.length}</h3><p class="note">Add the brand and model, or take a photo of the label. Exact gear gets exact advice.</p>${mine.map(kitRow).join('')}` : '<p class="note">Tap what you own. Tap again for a second one.</p>'}
         <input id="j-idfile" type="file" accept="image/*" capture="environment" hidden></section>`; },
 
@@ -6219,10 +6264,13 @@ function openJourney(at, opts) {
       const it = live().find(x => x.id === row.dataset.id), c = e.target.classList;
       if (!it) return;
       if (c.contains('jname')) { const name = e.target.value.trim(); if (name && name !== it.name) await editGear(it.id, { name }); return; }
+      // How many of it there are: eight bladders, twelve spare cells. A change of count goes into the log like any other.
+      if (c.contains('jqty')) { const q = C.num(e.target.value), was = C.num(it.qty) || 0; if (q !== null && q >= 0 && q !== was) { edits = edits.then(() => guard(() => commit({ ...it, qty: round3(q), confirmed: true }, 'EDIT', round3(q - was)))); await edits; touched = true; } return; }
       // A gear row saves each field as it is left: brand, model, where it is kept, and for a filter the litres it makes safe.
       const patch = c.contains('jbrand') ? { brand: e.target.value.trim() } : c.contains('jmodel') ? { model: e.target.value.trim() } : c.contains('jloc') ? { location: e.target.value }
-        : c.contains('jcap') ? { cap: C.num(e.target.value) !== null && C.num(e.target.value) >= 0 ? C.num(e.target.value) : null } : null;
-      if (patch) { await editGear(it.id, patch); touched = true; }
+        : c.contains('jcap') ? { cap: C.num(e.target.value) !== null && C.num(e.target.value) >= 0 ? C.num(e.target.value) : null }
+        : c.contains('jfx') ? FX.patchFor(it, e.target.dataset.k, factRaw(row, e.target)) : null;      // a fact of the piece: what it runs on, what it holds
+      if (patch) { await editGear(it.id, patch); touched = true; if (c.contains('jfx') && e.target.dataset.k === 'cell') paint(true); }      // what it runs on decides what is asked next
     };
     dlg.onclick = async e => {
       if (busy) return;
@@ -6307,6 +6355,7 @@ function openJourney(at, opts) {
         busy = true; await guard(() => commit({ ...it, deleted: true, qty: 0, thumb: '' }, 'DELETE', -(C.num(it.qty) || 0))); busy = false;
         touched = true; return paint(true);
       }
+      if (x === 'hsupply') { const at = id; await save(); dlg.close(); return openHealthItem(null, { area: 'hygiene', type: 'toiletbag' }, { after: () => openJourney(at, opts) }); }
       if (x === 'hok') {                                              // the estimate is about right: it becomes the household's own count
         const h = (s.health = { ...HS() }); h.pee = { ...(h.pee || {}) }; h.poo = { ...(h.poo || {}) };
         for (const p of toiletSlots()) if (C.num(h.pee[p.id]) === null || C.num(h.poo[p.id]) === null) { h.pee[p.id] = H.START.pee; h.poo[p.id] = Math.round(H.START.poo); }
@@ -7420,6 +7469,32 @@ async function forceRefresh() {
  * Puts gear that holds water on its tile, once: a piece typed in as "other" whose name says it is a can, a bucket, a bottle or
  * a bladder, and a storage bladder that an import filed with the bottles. Only then is it asked its litres and counted.
  */
+/**
+ * Gear put where it belongs, once (1.83). Spare batteries feed whatever takes them, so they are power, not light. What is used up to
+ * stay clean (bags, soap, wipes, paper) is a supply under Health, not gear. A piece with no kind is sorted by its own name. A fact
+ * an earlier lookup wrote into the notes is taken out of them where the piece now keeps it as a field, and the facts a piece's own
+ * name states are filled in where they are empty. Nothing the household typed is changed.
+ */
+async function settleGear() {
+  for (const it of live().filter(i => GEAR.isGear(i) || i.area === 'kit')) {
+    let next = null;
+    if (it.area === 'kit' && it.type === 'light' && it.kind === 'batteries') next = { ...it, type: 'power' };
+    else if (it.area === 'kit' && it.type === 'hygiene' && GEAR.USED_UP[it.kind]) { next = { ...it, area: 'hygiene', type: GEAR.USED_UP[it.kind], category: '', cap: null, confirmed: true }; for (const k of ['kind', 'tested', 'spec', 'rung', 'op', 'intelAt']) delete next[k]; }
+    else if (it.area === 'kit' && (!it.kind || it.kind === 'other')) {
+      const c = IN.classify(String(it.name || ''), String(it.model || ''), '');
+      if (c && c.set && c.set.area === 'kit' && c.set.kind && (c.set.type === it.type || !GEAR.CAP_IDS.includes(it.type))) next = { ...it, type: c.set.type, kind: c.set.kind };
+    }
+    let b = next || it;
+    if (b.area !== 'hygiene') {
+      const notes = GI.tidyNotes(b);
+      if (notes !== String(b.notes || '')) b = next = { ...b, notes };
+      const add = Object.fromEntries(Object.entries(FX.readText(b, [b.name, b.model].join(' ')).spec).filter(([k]) => !FX.filled(b, k)));
+      if (Object.keys(add).length) next = { ...b, spec: { ...(b.spec || {}), ...add } };
+    }
+    if (next) await commit(next, 'EDIT', 0);
+  }
+  PAY.dirty = false;      // a tidy-up, not something the household did
+}
 async function settleHolders() {
   const HOLD = ['k:water:jerry', 'k:water:bucket', 'k:water:bottle'];
   for (const it of live().filter(i => i.area === 'kit' && (!i.kind || i.kind === 'other' || (i.type === 'water' && i.kind === 'bottle' && /\bbladders?\b|\bwater bags?\b/i.test(String(i.name || '')))))) {
@@ -7448,6 +7523,7 @@ async function start() {
   }
   { const a = settleJourney(), b = settleLadder(); if (a || b) guard(saveSettings); }
   if (!S.error) await guard(settleHolders);
+  if (!S.error) await guard(settleGear);
   route(); renderBanner();
   if (compassWanted()) compassStart(false).then(ok => { if (ok) compassPaint(); });      // kept on from last time; an iPhone waits for a tap
   try { if (!S.error && S.view === 'ready' && journeyCtx().fresh && !sessionStorage.getItem('prep.noauto')) openJourney(); } catch (e) { /* the card on Home still offers it */ }

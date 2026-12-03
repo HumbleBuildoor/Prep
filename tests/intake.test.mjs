@@ -112,8 +112,8 @@ test('a row is sorted by the words for the thing', () => {
   const cases = [
     ['Power station', 'Voltrek 600', '', 's:station'], ['USB power bank', '', '', 's:powerbank'], ['Solar power bank', '', '', 's:powerbank'], ['Battery pack', 'Kestrel 10K', '', 's:powerbank'],
     ['Folding solar panel', 'Sunfold 60 W', '', 'k:power:solar'], ['Solar lantern', '', '', 'k:light:solarlight'], ['Head torch', '', '', 'k:light:headlamp'], ['Flashlight', '', '', 'k:light:torch'],
-    ['Camping lantern', '', '', 'k:light:lantern'], ['Candles', '', '', 'k:light:candles'], ['AA batteries', 'Everlast', '', 'k:light:batteries'], ['Spare batteries for the scanner', '', '', 'k:light:batteries'],
-    ['Rechargeable AAA', '', '', 'k:light:batteries'], ['Cell charger', 'Kestrel C2', '', 'k:power:charger'], ['Battery fan', '', '', 'k:shelter:fan'], ['Torch', '2x AA, 300 lm', '', 'k:light:torch'],
+    ['Camping lantern', '', '', 'k:light:lantern'], ['Candles', '', '', 'k:light:candles'], ['AA batteries', 'Everlast', '', 'k:power:batteries'], ['Spare batteries for the scanner', '', '', 'k:power:batteries'],
+    ['Rechargeable AAA', '', '', 'k:power:batteries'], ['Cell charger', 'Kestrel C2', '', 'k:power:cellcharger'], ['Battery fan', '', '', 'k:shelter:fan'], ['Torch', '2x AA, 300 lm', '', 'k:light:torch'],
     ['Charging cable', '', '', 'k:power:cables'], ['Tablet lead', 'USB-C cable 1 m', '', 'k:power:cables'], ['Car charger', '', '', 'k:power:carcharger'], ['Inverter', '', '', 'k:power:'],
     ['Pump purifier', 'Guardfall', '', 'k:water:filter'], ['Squeeze bottle', 'Trailsip microfilter', '', 'k:water:filter'], ['Water purification tablets', '', '', 'k:water:tablets'],
     ['Chlorine drops', '', '', 'k:water:tablets'], ['Hydration bladder', '', '', 'k:water:bottle'], ['Water bladder 20 L', '', '', 'k:water:jerry'], ['Bathtub water bladder', '', '', 'k:water:jerry'], ['Water bag', '', '', 'k:water:jerry'], ['Backpack bladder 2 L', '', '', 'k:water:bottle'], ['Jerry can 20 L', '', '', 'k:water:jerry'], ['Bucket', '', '', 'k:water:bucket'],
@@ -121,16 +121,16 @@ test('a row is sorted by the words for the thing', () => {
     ['Tabletop stove', 'Hearthline Mini', '', 's:cassette'], ['Backpacking stove', '', '', 's:canister'], ['Stove', 'screws onto a canister', '', 's:canister'], ['Portable butane stove', '', '', 's:cassette'],
     ['Rocket stove', '', '', 's:wood'], ['Charcoal grill', '', '', 's:charcoal'], ['Spirit burner', '', '', 's:spirit'], ['Gas', 'Butane cans, 8 of them', '', 's:butane'], ['Gas canister 230 g', '', '', 's:fuel'],
     ['Cook set', '', '', 'k:cook:pot'], ['Kettle', '', '', 'k:cook:kettle'], ['Ferro rod', '', '', 'k:cook:lighter'], ['Can opener', '', '', 'k:cook:opener'],
-    ['Satellite phone', 'Farcall S1', '', 'k:comms:'], ['Two-way radios', 'Relay T8', '', 'k:comms:walkie'], ['Shortwave receiver', '', '', 'k:comms:radio'], ['Hand-crank radio', '', '', 'k:comms:radio'],
+    ['Satellite phone', 'Farcall S1', '', 'k:comms:'], ['Satellite messenger', 'Farcall M2', '', 'k:comms:satmsg'], ['Satellite internet dish', '', '', 'k:comms:satnet'], ['Laptop', 'Slate 16', 'Devices', 'k:comms:library'], ['Laptop cable', '', '', 'k:power:cables'], ['External SSD', '', '', 'k:comms:library'], ['Drone', '', '', 'k:comms:drone'], ['Battery charger', 'for AA and AAA', '', 'k:power:cellcharger'], ['Two-way radios', 'Relay T8', '', 'k:comms:walkie'], ['Shortwave receiver', '', '', 'k:comms:radio'], ['Hand-crank radio', '', '', 'k:comms:radio'],
     ['Paper map', '', '', 'k:comms:map'], ['Whistle', '', '', 'k:comms:whistle'], ['Old phone', '', '', 'k:comms:phone'], ['Notebook', '', '', 'k:comms:pen'],
-    ['First aid kit', '', '', 'k:aid:firstaid'], ['First aid pouch', 'empty, belt mount', '', 'k:aid:'], ['N95 masks', '', '', 'k:aid:masks'], ['Tourniquet', '', '', 'k:aid:tourniquet'], ['Nitrile gloves', '', '', 'k:aid:gloves'],
+    ['First aid kit', '', '', 'k:aid:firstaid'], ['First aid pouch', 'empty, belt mount', '', 'k:carry:pouch'], ['Money belt', '', '', 'k:carry:pouch'], ['N95 masks', '', '', 'k:aid:masks'], ['Tourniquet', '', '', 'k:aid:tourniquet'], ['Nitrile gloves', '', '', 'k:aid:gloves'],
     ['Thermometer', '', '', 'k:aid:thermometer'], ['Emergency blanket', '', '', 'k:shelter:foil'], ['Tent', '', '', 'k:shelter:tarp'], ['Sleeping bag', '', '', 'k:shelter:blanket'], ['Rain jacket', '', '', 'k:shelter:poncho'],
     ['Mosquito net', '', '', 'k:shelter:net'], ['Sun hat', '', '', 'k:shelter:hat'], ['Shemagh', '', '', 'k:shelter:neckwrap'], ['Wool socks', '', '', 'k:shelter:outfit'],
     ['Hunting knife', 'Ironwood 5', '', 'k:tools:multitool'], ['Pocket knife', '', '', 'k:tools:multitool'], ['Multitool', 'Forgeman Trek', '', 'k:tools:multitool'], ['Hatchet', '', '', 'k:tools:multitool'],
-    ['Knife sheath', '', '', 'k:tools:'], ['Driver bits', 'Forgeman bit kit', 'Blades & tools', 'k:tools:'], ['Paracord 30 m', '', '', 'k:tools:cord'], ['Work gloves', '', '', 'k:tools:workgloves'],
+    ['Knife sheath', '', '', 'k:tools:toolparts'], ['Driver bits', 'Forgeman bit kit', 'Blades & tools', 'k:tools:toolparts'], ['Paracord 30 m', '', '', 'k:tools:cord'], ['Work gloves', '', '', 'k:tools:workgloves'],
     ['Duct tape', '', '', 'k:tools:tape'], ['Safety glasses', '', '', 'k:tools:eyewear'], ['Field watch', '', '', 'k:tools:watch'], ['Pliers', '', '', 'k:tools:wrench'],
     ['Fire extinguisher', '', '', 'k:tools:extinguisher'], ['Smoke alarm', '', '', 'k:tools:alarm'], ['Jump starter', '', '', 'k:tools:jumper'], ['Warning triangle', '', '', 'k:tools:triangle'],
-    ['Bin bags', '', '', 'k:hygiene:binbags'], ['Hand sanitiser', '', '', 'k:hygiene:soap'], ['Wet wipes', '', '', 'k:hygiene:wipes'], ['Toilet rolls', '', '', 'k:hygiene:paper'],
+    ['Bin bags', '', '', 's:toiletbag'], ['Hand sanitiser', '', '', 's:sanitiser'], ['Bar soap', '', '', 's:soap'], ['Wet wipes', '', '', 's:wipes'], ['Toilet rolls', '', '', 's:toiletpaper'],
     ['Rucksack (hers)', 'Ridgeline 40', '', 'k:carry:backpack'], ['Dry bag', '', '', 'k:carry:drybag'], ['Wallet', '', '', 'k:carry:'], ['Shoes', 'Hiking boots; sandals', '', 'k:carry:shoes'], ['Dog harness', '', '', 'k:carry:petcarrier'],
     ['Hand trolley', '', '', 'k:carry:trolley'], ['Tablet', 'Slate 11', 'Devices', 'k:other:'], ['Camera', '', '', 'k:other:'], ['House keys', 'second set', 'Home', 'k:other:'], ['Signal mirror', '', 'Comms & signals', 'k:comms:'],
     ['Pickup', 'Trailmaster X, diesel', 'Vehicles', 'out:vehicle'], ['Motorcycle', '', '', 'out:vehicle'], ['Bicycle pump', '', '', 'k:other:'], ['Car keys', '', 'Vehicles', 'k:other:'],
@@ -218,20 +218,20 @@ test('the plan: what each row would do, with what the list was unsure of marked 
   ] })).tables[0];
   const { entries } = IN.plan(table, CTX);
   assert.deepEqual(entries.map(e => [e.do, e.on, e.group, e.ask.join('+')]), [
-    ['add', true, 'power', ''], ['add', true, 'power', 'place'], ['add', true, 'water', ''], ['add', true, 'light', 'qty'],
+    ['add', true, 'power', ''], ['add', true, 'power', 'place'], ['add', true, 'water', ''], ['add', true, 'power', 'qty'],
     ['out', false, 'out', ''], ['add', true, 'tools', ''], ['out', false, 'out', ''], ['add', false, 'tools', '']]);
   const [station, bank, filter, cells, car, knife, blank, hatchet] = entries;
-  assert.deepEqual(station.item, { name: 'Power station', brand: '', model: 'Voltrek 1000', notes: '1,152 Wh; 13 kg.', qty: 1, location: 'Home', bestBefore: '', area: 'power', type: 'station', cap: 1152, basis: 'Watt-hours as given in your list.' });
-  assert.equal(station.fig, '1,152 Wh');
+  assert.deepEqual(station.item, { name: 'Power station', brand: '', model: 'Voltrek 1000', notes: '1,152 Wh; 13 kg.', qty: 1, location: 'Home', bestBefore: '', area: 'power', type: 'station', cap: 1152, basis: 'Watt-hours as given in your list.', spec: { g: 13000 } });      // its weight is a fact of the piece, read from the row's own words
+  assert.equal(station.fig, '1,152 Wh · 13 kg');
   assert.equal(bank.item.cap, 37); assert.equal(bank.item.checkEveryMonths, 3); assert.equal(bank.item.location, 'Home'); assert.equal(bank.item.qty, 3);
   assert.equal(filter.item.cap, 5000); assert.equal(filter.item.kind, 'filter'); assert.equal(filter.label, 'Water filter');
-  assert.equal(cells.item.qty, 1); assert.equal(cells.item.location, 'Home');
+  assert.equal(cells.item.qty, 1); assert.equal(cells.item.location, 'Home'); assert.deepEqual(cells.item.spec, { ctype: 'aa' }); assert.equal(cells.label, 'Spare batteries');
   assert.match(car.why, /place, not gear/);
   assert.equal(knife.item.model, 'Ironwood F3'); assert.equal(knife.carry, true); assert.equal(knife.item.location, 'Home'); assert.equal(station.carry, undefined);
   assert.equal(blank.why, 'No name');
   assert.match(hatchet.why, /none/);
   assert.deepEqual(IN.tally(entries), { add: 5, update: 0, out: 3, ask: 2 });
-  assert.deepEqual(IN.grouped(entries).map(g => [g.id, g.entries.length]), [['water', 1], ['light', 1], ['power', 2], ['tools', 2], ['out', 2]]);
+  assert.deepEqual(IN.grouped(entries).map(g => [g.id, g.entries.length]), [['water', 1], ['power', 3], ['tools', 2], ['out', 2]]);
   // With the private numbers kept, the row is as the list has it.
   const raw = IN.plan(table, { ...CTX, privacy: false }).entries;
   assert.equal(raw[0].item.model, 'Voltrek 1000 (Northshop order #55120)');

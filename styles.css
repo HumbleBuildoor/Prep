@@ -1347,6 +1347,16 @@ div.askmsg { display: grid; gap: 8px; margin-bottom: 14px; }
 .oi-piece.m-label { border-color: var(--ok); } .m-label .oi-match { color: var(--ok); }
 .oi-acts { padding-top: 8px; border-top: 1px solid var(--line); } .oi-acts .btn { display: inline-flex; align-items: center; gap: 6px; } .oi-acts svg { width: 16px; height: 16px; }
 
+/* Gear facts: the fields of a piece, and the spare batteries against what takes them. */
+.jfxs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; align-items: end; } .jfxs.more { margin-top: 8px; } .jfxs .jfxf, .jfxs .jfxm { min-width: 0; margin: 0; } .jfxs .c.jfxf { align-self: center; }
+.jfxm { grid-column: 1 / -1; border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px 8px; } .jfxm legend { font-size: 13px; color: var(--muted); padding: 0 4px; } .jfxo { display: flex; flex-wrap: wrap; gap: 4px 14px; } .jfxo .c { margin: 0; }
+.jgear .jfxs { margin: 8px 0 2px; } .jgear .jfxs .f { font-size: 13px; color: var(--muted); }
+.pill.p-fact { color: var(--soon); border-color: var(--soon); background: none; }
+.cells { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); margin: 4px 0 6px; } .cells > .mono { color: var(--muted); font-size: 10.5px; } .cells .note { margin: 0; font-size: 13px; }
+.cellrow { display: grid; grid-template-columns: 74px 1fr; gap: 2px 10px; align-items: center; } .cellrow b { font-family: var(--mono, ui-monospace, Menlo, monospace); font-size: 14px; } .cellrow small { grid-column: 2; color: var(--muted); font-size: 12.5px; }
+.cbar { display: block; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; } .cbar i { display: block; height: 100%; background: var(--ok); }
+.cellrow.c-short .cbar i { background: var(--soon); } .cellrow.c-none b, .cellrow.c-none small { color: var(--warn); } .cellrow.c-spare .cbar i { background: var(--muted); opacity: .5; }
+
 /* The Health page: Water's layout, in a colour of its own. */
 .hpage { --hc: #f2a0b5; }
 .hp-bar .sg { fill: none; stroke: var(--line); stroke-width: 1.2; } .hp-bar .sg.on { fill: var(--hc); stroke: none; opacity: .92; }

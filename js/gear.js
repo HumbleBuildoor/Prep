@@ -14,13 +14,13 @@
 export const CAPS = [
   { id: 'water', label: 'Water', title: 'What do you have for water?', why: 'To carry it, store it and make it safe.' },
   { id: 'cook', label: 'Cooking', title: 'What do you cook and eat with?', why: 'A stove is no use without a pot, a flame and a way into the can.' },
-  { id: 'light', label: 'Light', title: 'What lights do you have?', why: 'A headlamp leaves both hands free. Spare batteries decide how long any light lasts.' },
-  { id: 'power', label: 'Power', title: 'How do you charge things?', why: 'A power bank is a store. A panel or a car charger fills it again.' },
+  { id: 'light', label: 'Light', title: 'What lights do you have?', why: 'A headlamp leaves both hands free. Say what each light runs on, and the app can match your spare batteries to it.' },
+  { id: 'power', label: 'Power', title: 'How do you charge things?', why: 'A power bank is a store. A panel or a car charger fills it again. Spare batteries feed whatever takes them.' },
   { id: 'comms', label: 'News and contact', title: 'How do you get news and reach people?', why: 'When mobile data is down, a radio still brings news and a written list still has the numbers.' },
   { id: 'aid', label: 'First aid', title: 'What do you have for first aid?', why: 'For the cuts, burns and fevers that still happen when a clinic is hard to reach.' },
   { id: 'shelter', label: 'Shelter', title: 'What keeps you dry, warm or cool?', why: 'At home without power, or away from it.' },
-  { id: 'tools', label: 'Tools', title: 'What tools do you have?', why: 'To shut off, cut, tie, fix, and put out a small fire.' },
-  { id: 'hygiene', label: 'Hygiene', title: 'How do you stay clean without running water?', why: 'With the taps off, the toilet is the first thing that stops working.' },
+  { id: 'tools', label: 'Tools and safety', title: 'What tools and safety gear do you have?', why: 'To shut off, cut, tie and fix, to warn you of smoke, and to put out a small fire.' },
+  { id: 'hygiene', label: 'Hygiene', title: 'How do you stay clean without running water?', why: 'With the taps off, the toilet is the first thing that stops working. Bags, soap and paper are used up, so they are supplies under Health.' },
   { id: 'carry', label: 'Carrying', title: 'What do you carry it all in?', why: 'What you can lift and walk with decides what really leaves with you.' },
 ];
 export const CAP_IDS = CAPS.map(c => c.id);
@@ -71,9 +71,10 @@ export const CATALOG = {
     { key: 'lantern', label: 'Lantern', icon: '<path d="M9 8h6l1 9H8z"/><path d="M10 8V6h4v2M9 20h6M8 17h8"/><path d="M10 6a2 2 0 0 1 4 0"/>', set: { area: 'power', type: 'light', kind: 'lantern', name: 'Lantern' } },
     { key: 'solarlight', label: 'Solar light', icon: '<circle cx="12" cy="6.5" r="2.5"/><path d="M12 1.5v1M7.5 3.500l.7.7M16.500 3.500l-.7.7M6 6.500h1M17 6.500h1"/><path d="M9 13h6l1 7H8z"/><path d="M10 13v-1.500h4V13"/>', set: { area: 'power', type: 'light', kind: 'solarlight', name: 'Solar light' } },
     kit('light', 'candles', 'Candles', '<rect x="9" y="10" width="6" height="11" rx="1"/><path d="M12 10V8"/><path d="M12 6.5c1-1.200 1-2.300 0-3.500-1 1.200-1 2.300 0 3.500z"/>'),
-    kit('light', 'batteries', 'Spare batteries', '<rect x="7" y="6" width="10" height="15" rx="2"/><path d="M10 6V4h4v2M10 12h4M12 10v4"/>'),
   ],
   power: [
+    kit('power', 'batteries', 'Spare batteries', '<rect x="7" y="6" width="10" height="15" rx="2"/><path d="M10 6V4h4v2M10 12h4M12 10v4"/>'),
+    kit('power', 'cellcharger', 'Battery charger', '<rect x="4" y="6" width="16" height="13" rx="2"/><path d="M8 10v5M12 10v5M16 10v5M9 6V4M15 6V4"/>'),
     kit('power', 'solar', 'Solar panel', '<rect x="3" y="6" width="18" height="11" rx="1"/><path d="M9 6v11M15 6v11M3 11.5h18M12 17v4M9 21h6"/>'),
     kit('power', 'carcharger', 'Car charger', '<rect x="8" y="3" width="8" height="10" rx="2"/><path d="M10 13v3h4v-3M12 16v5M11 7h2"/>'),
     kit('power', 'cables', 'Charging cables', '<path d="M5 8a3 3 0 0 1 6 0v8a3 3 0 0 0 6 0V8"/><path d="M3.5 5h3v3h-3zM15.5 5h3v3h-3z"/>'),
@@ -86,6 +87,10 @@ export const CATALOG = {
     kit('comms', 'whistle', 'Whistle', '<circle cx="9" cy="14" r="5"/><path d="M13 10h8v4h-7"/><path d="M9 14v.5"/>'),
     kit('comms', 'phone', 'Spare phone', '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>'),
     kit('comms', 'contacts', 'Written contacts', '<path d="M6 3h12v18H6z"/><path d="M9 8h6M9 12h6M9 16h4"/>'),
+    kit('comms', 'satmsg', 'Satellite messenger', '<rect x="8" y="8" width="8" height="13" rx="2"/><path d="M12 8V5M7.500 4.500a6 6 0 0 1 9 0M10 12h4"/>'),
+    kit('comms', 'satnet', 'Satellite internet', '<path d="M4 14a8 8 0 0 0 8 6M5 9l10 10M5 9c3-4 9-4 12 1s2 7-2 9"/><path d="M12 14l5-5"/>'),
+    kit('comms', 'library', 'Computer or offline library', '<rect x="5" y="5" width="14" height="10" rx="1.500"/><path d="M3 18.500h18"/>'),
+    kit('comms', 'drone', 'Drone', '<circle cx="6" cy="7" r="2.500"/><circle cx="18" cy="7" r="2.500"/><path d="M6 9.500 10 14h4l4-4.500M10 14v4M14 14v4"/>'),
     kit('comms', 'map', 'Paper map', '<path d="M3.500 6.500 9 4l6 2.500L20.500 4v13.500L15 20l-6-2.500-5.500 2.500z"/><path d="M9 4v13.500M15 6.500V20"/>'),
   ],
   aid: [
@@ -117,20 +122,19 @@ export const CATALOG = {
     kit('tools', 'extinguisher', 'Fire extinguisher', '<rect x="8" y="9" width="8" height="12" rx="2"/><path d="M10 9V6h4v3M14 6h4l-1 3M12 6V3"/>'),
     kit('tools', 'alarm', 'Smoke or CO alarm', '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 4v1.500M12 18.500V20M4 12h1.500M18.500 12H20"/>'),
     kit('tools', 'jumper', 'Jump starter or cables', '<path d="M4 20V9l2-5 2 5v11M16 20V9l2-5 2 5v11"/><path d="M6 13c4-4 8 4 12 0"/>'),
+    kit('tools', 'toolparts', 'Bits, sheath or tool parts', '<path d="M9 3h6l-1 6h-4zM10 9v9l2 3 2-3V9"/>'),
     kit('tools', 'triangle', 'Warning triangle', '<path d="M12 4 21 20H3z"/><path d="M12 10v4.500M12 17.200v.100"/>'),
   ],
   hygiene: [
     kit('hygiene', 'toilet', 'Bucket toilet', '<path d="M6 10h12l-1.500 10h-9z"/><ellipse cx="12" cy="10" rx="7" ry="2.5"/>'),
-    kit('hygiene', 'binbags', 'Bin bags', '<path d="M8 8c-2 3-3 6-3 9a3 3 0 0 0 3 3h8a3 3 0 0 0 3-3c0-3-1-6-3-9z"/><path d="M8 8l2-3h4l2 3M10 5l2 2 2-2"/>'),
-    kit('hygiene', 'soap', 'Soap or sanitiser', CAP_ICON.hygiene),
-    kit('hygiene', 'wipes', 'Wet wipes', '<rect x="4" y="8" width="16" height="11" rx="2"/><path d="M9 12h6v3H9z"/>'),
-    kit('hygiene', 'paper', 'Toilet paper', '<ellipse cx="9" cy="9" rx="5" ry="4"/><path d="M4 9v8c0 2.200 2.200 4 5 4h9V9h-4"/><ellipse cx="9" cy="9" rx="1.500" ry="1.200"/>'),
+    kit('hygiene', 'washtap', 'Hand-wash container with a tap', '<path d="M6 6h9v13H6zM15 14h3v3M9 6V4h3v2"/>'),
   ],
   carry: [
     kit('carry', 'backpack', 'Backpack', CAP_ICON.carry),
     kit('carry', 'drybag', 'Dry bag', '<path d="M8 8h8l1.500 12h-11z"/><path d="M8 8l1-3h6l1 3M10 12h4"/>'),
     kit('carry', 'trolley', 'Trolley or cart', '<path d="M7 4v13h11"/><rect x="9" y="7" width="8" height="8" rx="1"/><circle cx="9" cy="19.5" r="1.5"/><circle cx="16" cy="19.500" r="1.500"/>'),
     kit('carry', 'shoes', 'Sturdy shoes', '<path d="M7 4h5v8l7 3a2 2 0 0 1 1.300 1.900V19H7z"/><path d="M7 16h13"/>'),
+    kit('carry', 'pouch', 'Pouch or money belt', '<rect x="4" y="9" width="16" height="9" rx="3"/><path d="M4 12h16M10 12v2h4v-2M2 11h2M20 11h2"/>'),
     kit('carry', 'petcarrier', 'Pet carrier or lead', '<circle cx="6.5" cy="11" r="1.6"/><circle cx="10" cy="6.8" r="1.6"/><circle cx="14" cy="6.8" r="1.6"/><circle cx="17.5" cy="11" r="1.6"/><path d="M12 12c-2.600 0-4.600 2.300-4.600 4.400 0 1.700 1.500 2.600 2.900 2.200.9-.3 2.500-.3 3.400 0 1.400.4 2.900-.5 2.900-2.200 0-2.100-2-4.400-4.600-4.400z"/>'),
   ],
 };
@@ -151,6 +155,9 @@ export function capOf(it) {
   return null;
 }
 export const isGear = it => capOf(it) !== null;
+
+/** What a piece of gear that is used up becomes as a supply: bags, soap, wipes and paper were tiles of gear before health had supplies of its own. */
+export const USED_UP = { binbags: 'toiletbag', soap: 'soap', wipes: 'wipes', paper: 'toiletpaper' };
 
 /** Whether a piece is something that holds water: a bottle or bladder, a jerry can, a bucket. Such a piece has holdsL, the litres one of them holds. */
 export const holdsWater = it => !!it && it.area === 'kit' && it.type === 'water' && ['jerry', 'bucket', 'bottle'].includes(it.kind);
