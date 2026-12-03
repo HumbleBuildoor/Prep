@@ -198,7 +198,9 @@ test('a home with nothing holds no tier; medicine does not apply and never holds
   const r = H.read(bare(), {});
   assert.deepEqual(tiers(bare(), {}), { aid: 0, med: 0, toilet: 0, ill: 0 }); assert.equal(r.grade, 0); assert.deepEqual(r.weak, ['aid', 'toilet', 'ill']);
   assert.equal(r.parts.find(p => p.id === 'med').applies, false); assert.equal(r.parts.find(p => p.id === 'med').next, null);
-  assert.deepEqual(r.parts.filter(p => p.applies).map(p => p.next.miss), ['a first-aid kit at home', 'water kept for flushing, and your bucket test', 'fever medicine']);
+  assert.deepEqual(r.parts.filter(p => p.applies).map(p => p.next.miss), ['a first-aid kit at home', 'bags that line the toilet', 'fever medicine']);
+  // A household that plans to flush is asked for its water and its bucket test instead.
+  assert.equal(H.readPart('toilet', { ...bare(), toilet: { ...bare().toilet, plan: 'flush' } }, {}).next.miss, 'water kept for flushing, and your bucket test');
   // The household's word holds the first rung of each of those.
   assert.deepEqual(tiers(bare(), { a1: 1, t1: 1, i1: 1 }), { aid: 1, med: 0, toilet: 1, ill: 1 });
 });
@@ -322,4 +324,18 @@ test('the days of the rank held and of the next one come from the ladder’s own
   assert.deepEqual(H.spans(LEVELS, 80), { held: 90, next: 365 });
   assert.deepEqual(H.spans(LEVELS, 100), { held: 365, next: 365 });
   assert.deepEqual(H.MARKS.map(x => x[0]), [3, 7, 14, 30, 90]);
+});
+
+test('a ladder is climbed in order: a rung above one that waits for the household’s word is not held', () => {
+  // Everything the app can see of Pro is there (a week at its lowest, some in a bag), but nobody has said a written list is kept.
+  const c = mk({ med: { applies: true, daily: 1, some: true, low: 7, inBag: true } });
+  const P = H.readPart('med', c, {});
+  assert.equal(P.tier, 2); assert.equal(P.next.id, 'm3'); assert.equal(P.next.miss, 'say you keep a written list');
+  const m4 = P.rungs.find(r => r.id === 'm4');
+  assert.equal(m4.ok, false); assert.equal(m4.can, false); assert.equal(m4.miss, 'say you keep a written list');
+  // Said, the rungs above it count at once.
+  assert.equal(H.readPart('med', c, { m3: '2026-12-03' }).tier, 4);
+  // The first rung is another way in: Basic is held without it.
+  const t = mk({ toilet: { plan: 'bags', bagsAny: true, absorb: true, soap: true } });
+  assert.equal(H.readPart('toilet', t, {}).tier, 2);
 });

@@ -21,7 +21,8 @@ export function dates(items, s, today) {
     const cd = checkDue(it);
     if (cd) entries.push({ kind: it.area === 'water' ? 'Refill' : 'Check', date: cd, check: true });
     // Gear has no date to go off: a stove, a light, a filter, a purifier or a UV pen is only asked for one when a check has been set on it. Tablets do expire.
-    const dateless = it.area === 'kit' || (it.area === 'fuel' && it.type === 'stove') || (it.area === 'power' && it.type === 'light') || (it.area === 'water' && it.type === 'treatment' && ['filter', 'purifier', 'uv'].includes(it.kind));
+    const dateless = it.area === 'kit' || (it.area === 'fuel' && it.type === 'stove') || (it.area === 'power' && it.type === 'light') || (it.area === 'water' && it.type === 'treatment' && ['filter', 'purifier', 'uv'].includes(it.kind))
+      || (it.area === 'hygiene' && !['sanitiser', 'wipes', 'bleach'].includes(it.type));      // bags, litter, soap and paper do not go off
     if (!entries.length && !dateless) b.undated++;
     for (const e of entries) {
       const d = daysLeft(e.date, today);

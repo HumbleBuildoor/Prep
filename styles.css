@@ -1347,6 +1347,17 @@ div.askmsg { display: grid; gap: 8px; margin-bottom: 14px; }
 .oi-piece.m-label { border-color: var(--ok); } .m-label .oi-match { color: var(--ok); }
 .oi-acts { padding-top: 8px; border-top: 1px solid var(--line); } .oi-acts .btn { display: inline-flex; align-items: center; gap: 6px; } .oi-acts svg { width: 16px; height: 16px; }
 
+/* The Health page: Water's layout, in a colour of its own. */
+.hpage { --hc: #f2a0b5; }
+.hp-bar .sg { fill: none; stroke: var(--line); stroke-width: 1.2; } .hp-bar .sg.on { fill: var(--hc); stroke: none; opacity: .92; }
+.hpage .wp-bar i { background: var(--hc); } .hpage .dot.hdot { background: var(--hc); }
+.hp-est { font-style: normal; font-size: 9.5px; color: var(--soon); border: 1px solid var(--soon); border-radius: 999px; padding: 2px 7px; align-self: center; margin-left: 4px; }
+.wp-tile.off { opacity: .55; }
+.hpage .wp-fig > .mono { font-size: 10px; letter-spacing: .08em; white-space: nowrap; } .hpage .whyb { white-space: nowrap; }
+.hp-rows { display: grid; gap: 10px; } .hp-row { display: grid; grid-template-columns: 92px 1fr; gap: 10px; align-items: baseline; font-size: 14.5px; } .hp-row .mono { color: var(--muted); font-size: 10.5px; overflow-wrap: anywhere; } .hp-row b { font-weight: 600; } .hp-row small { color: var(--muted); display: block; font-size: 13px; }
+.hp-know { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; } .hp-know li { display: grid; grid-template-columns: 92px 1fr; gap: 10px; font-size: 14.5px; line-height: 1.35; } .hp-know .mono { color: var(--hc); font-size: 10.5px; padding-top: 3px; }
+.owx .ow-eq + .ow-steps { margin-bottom: 4px; }
+
 /* A medical card on paper: only the card prints, in black on white. */
 #printbox { display: none; }
 @media print {

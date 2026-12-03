@@ -223,6 +223,8 @@ const M5 = c => M4(c) || (c.med.second ? '' : `${span(FLOOR)} of it at a second 
 // toilet: { plan, flush (stored water flushes for some days), bagsAny, absorb, soap, sanitiser, days (how long the toilet lasts),
 //   own (its figures are the household's own count), buckets (bucket toilets at home), period, nappies ('' or what is missing) }
 const T2 = c => (c.toilet.bagsAny ? '' : 'bags that line the toilet') || (c.toilet.absorb ? '' : 'something that soaks up: cat litter or sawdust') || (c.toilet.soap ? '' : 'soap') || c.toilet.period || c.toilet.nappies;
+// A household whose plan is bags is not sent to flushing: what it lacks at the bottom is what the bags take.
+const T1 = c => (c.toilet.plan === 'flush' ? (c.toilet.flush ? '' : 'water kept for flushing, and your bucket test') : T2(c));
 const T3 = c => T2(c) || (c.toilet.own ? '' : 'count your pees and poos on a normal day') || (c.toilet.days >= c.held - 1e-9 ? '' : `bags for ${span(c.held)}`) || (c.toilet.sanitiser ? '' : 'hand sanitiser, 60% alcohol or more');
 const T4 = c => T3(c) || (c.toilet.days >= c.next - 1e-9 ? '' : `bags for ${span(c.next)}`) || (c.toilet.buckets >= 1 ? '' : 'a bucket toilet with a seat and lid');
 const T5 = c => T4(c) || (c.toilet.buckets >= 2 ? '' : 'a second bucket, so pee and poo stay apart');
@@ -253,7 +255,7 @@ export const PARTS = [
     { id: 'm5', tier: 5, name: 'A second place, and the cold kept', test: 'Three days of it at a second place you can reach, and a way to keep cold what needs the cold', lack: M5, ask: c => !!c.med.cold, say: 'say how you keep it cold' },
   ] },
   { id: 'toilet', name: 'Toilet and hands', what: 'A toilet and clean hands with no tap', rungs: [
-    { id: 't1', tier: 1, name: 'Flush with a bucket', test: 'Your own toilet, flushed with stored water. It works only while the drains do', lack: c => (c.toilet.plan === 'flush' && c.toilet.flush ? '' : 'water kept for flushing, and your bucket test'), either: true },
+    { id: 't1', tier: 1, name: 'Flush with a bucket', test: 'Your own toilet, flushed with stored water. It works only while the drains do', lack: T1, either: true },
     { id: 't2', tier: 2, name: 'Bags, something that soaks up, soap', test: 'Strong bags that line the toilet, cat litter or sawdust to soak up, and soap', lack: T2 },
     { id: 't3', tier: 3, name: 'Bags for your rank, and sanitiser', test: 'Bags for as many days as the rank you hold, by your own count, and hand sanitiser of 60% alcohol or more', lack: T3 },
     { id: 't4', tier: 4, name: 'Bags for your next rank, a bucket toilet', test: 'Bags for as many days as your next rank, and a bucket toilet with a seat and lid', lack: T4 },
@@ -282,7 +284,12 @@ export function readPart(id, c, said) {
   if (!P) return null;
   const applies = P.applies ? !!P.applies(c) : true;
   // A part that does not apply holds no tier and asks for nothing: it is left out of the grade.
-  const rungs = P.rungs.map(r => ({ ...r, ...rungState(r, c, said) })), tier = applies ? rungs.reduce((t, r) => (r.ok ? Math.max(t, r.tier) : t), 0) : 0;
+  // The ladder is climbed in order from Basic up: a rung above one that is not held is not held either, whatever the app can see
+  // of it. The first rung is another way in, so Basic can be held without it.
+  const rungs = P.rungs.map(r => ({ ...r, ...rungState(r, c, said) }));
+  let gap = null;
+  for (const r of rungs) { if (r.tier < 2) continue; if (gap) { if (r.ok) Object.assign(r, { ok: false, miss: gap.miss }); r.can = false; } else if (!r.ok) gap = r; }
+  const tier = applies ? rungs.reduce((t, r) => (r.ok ? Math.max(t, r.tier) : t), 0) : 0;
   return { id: P.id, name: P.name, what: P.what, applies, tier, rungs, next: applies ? rungs.find(r => r.tier > tier && !r.ok) || null : null };
 }
 

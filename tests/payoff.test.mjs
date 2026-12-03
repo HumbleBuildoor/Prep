@@ -72,3 +72,16 @@ test('the four parts of water, and the grade of the whole, are said when they ri
   assert.deepEqual(up.map(c => [c.id, c.head, c.fig, c.key]), [['wgrade', 'Water grade: Improvised', 'None → Improvised', 'water'], ['wpart:safe', 'Make safe is now Improvised', 'None → Improvised', '']]);
   assert.deepEqual(PO.diff({ ...base, water: w(2, 'Basic', 3, 'Rated') }, after({ water: w(1, 'Improvised', 2, 'Basic') })), []);
 });
+
+test('health: the days, the grade and a part that rises are each said; a first reading with no grade says no grade', () => {
+  const h = (days, grade, name, parts) => ({ days, grade, name, parts });
+  const a = after({ health: h(4, 1, 'Improvised', { toilet: { tier: 1, tierName: 'Improvised', name: 'Toilet and hands' }, aid: { tier: 2, tierName: 'Basic', name: 'First aid' } }) });
+  const b = after({ health: h(9, 2, 'Basic', { toilet: { tier: 3, tierName: 'Rated', name: 'Toilet and hands' }, aid: { tier: 2, tierName: 'Basic', name: 'First aid' } }) });
+  const up = PO.diff(a, b).map(c => [c.id, c.head, c.fig]);
+  assert.deepEqual(up, [['hgrade', 'Health grade: Basic', 'Improvised → Basic'], ['health', '5 more days with no pharmacy and no tap', '4 → 9 d'], ['hpart:toilet', 'Toilet and hands is now Rated', 'Improvised → Rated']]);
+  assert.deepEqual(PO.diff(a, a), []);
+  // a reading taken before the page existed has days only: the grade is not announced against nothing
+  assert.equal(PO.diff(after({ health: { days: 4 } }), b).some(c => c.id === 'hgrade'), false);
+  // a part that no longer applies, or falls, is not a payoff
+  assert.deepEqual(PO.diff(b, a), []);
+});

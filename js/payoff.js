@@ -52,6 +52,12 @@ export function diff(a, b) {
   // Health: the days with no pharmacy and no tap. More toilet bags or more medicine ahead is what moves it.
   const ha = num((a.health || {}).days), hb = num((b.health || {}).days);
   if (ha !== null && hb !== null && hb - ha >= 0.05) add('health', 64, `${d1(hb - ha)} more ${plural(Number(d1(hb - ha)), 'day', 'days')} with no pharmacy and no tap`, `${d1(ha)} → ${d1(hb)} d`);
+  // The four parts of health, and the grade of the whole.
+  if (((b.health || {}).grade || 0) > ((a.health || {}).grade || 0) && (a.health || {}).grade !== undefined) add('hgrade', 74, `Health grade: ${b.health.name}`, `${(a.health || {}).name || 'None'} → ${b.health.name}`);
+  for (const id of Object.keys((b.health || {}).parts || {})) {
+    const p = b.health.parts[id], was = (((a.health || {}).parts || {})[id] || {});
+    if (p.tier > (was.tier || 0)) add('hpart:' + id, 61, `${p.name} is now ${p.tierName}`, `${was.tierName || 'None'} → ${p.tierName}`);
+  }
   let treatUp = false;
   for (const id of Object.keys(b.ways || {})) {
     const y = (b.ways[id] || {}).n || 0, x = ((a.ways || {})[id] || {}).n || 0;

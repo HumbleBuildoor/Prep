@@ -1229,3 +1229,10 @@ test('home ladders and what treats water: five rungs of tests, and what tablets 
   const safe = chem => WT.safeOf([{ area: 'water', type: 'treatment', kind: 'filter', qty: 1, cap: 100 }, { area: 'water', type: 'treatment', kind: 'tablets', chem, qty: 1, cap: 50 }]).litres;
   assert.deepEqual([safe('clo2'), safe('chlorine'), safe(undefined)], [50, 50, 50]);
 });
+
+test('To do dates: toilet bags, litter and soap need no date; sanitiser and medicine do', async () => {
+  const TDm = await import('../js/todo.js');
+  const it = o => ({ qty: 1, area: 'hygiene', type: 'toiletbag', bestBefore: '', ...o });
+  const d = TDm.dates([it({}), it({ type: 'absorb' }), it({ type: 'soap' }), it({ type: 'nappies' }), it({ type: 'sanitiser' }), it({ area: 'medical', type: 'fever' })], S, '2026-12-03');
+  assert.equal(d.undated, 2);
+});
