@@ -324,6 +324,8 @@ const RULES = [
   [/\b(tablets?|drops)\b.*\b(water|purif\w*|chlorine|iodine)\b|\b(water|purif\w*|chlorine|iodine)\b.*\b(tablets?|drops)\b/, 'k:water:tablets'],
   [/\b(mineral|drinking|bottled|sealed|spring|distilled) water\b/, 's:sealed'],
   [/\bjerry ?cans?\b|\bwater (containers?|tanks?|carriers?|jugs?|bricks?|drums?|barrels?|storage)\b|\bcarboys?\b|\bcollapsible (water )?containers?\b/, 'k:water:jerry'],
+  // A bladder or a water bag stores water like a can. One for a backpack is drunk from on the move, like a bottle: the next rules take it.
+  [/\bbladders?\b|\bwater bags?\b/, 'k:water:jerry', /\b(hydration|backpack|rucksack|drinking tube|bite valve)\b/],
   [/\b(bucket|portable|camping|emergency) toilets?\b|\bcommode\b/, 'k:hygiene:toilet'],
   [/\b(buckets?|pails?)\b/, 'k:water:bucket'],
   [/\b(vacuum flasks?|thermos(es)?)\b/, 'k:cook:flask'],

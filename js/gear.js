@@ -53,7 +53,8 @@ export const CATALOG = {
     { key: 'tablets', label: 'Water tablets', icon: '<rect x="4" y="5" width="16" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><circle cx="15" cy="10" r="1.6"/><circle cx="9" cy="15" r="1.6"/><circle cx="15" cy="15" r="1.6"/>', set: { area: 'water', type: 'treatment', kind: 'tablets', name: 'Water purification tablets' } },
     { key: 'purifier', label: 'Purifier (viruses too)', icon: '<rect x="7" y="3" width="6" height="12" rx="2"/><path d="M7 7h6M8 15h4v2l-2 2-2-2z"/><path d="M15.5 8.500l2 2 3.500-4"/>', set: { area: 'water', type: 'treatment', kind: 'purifier', name: 'Water purifier' } },
     { key: 'uv', label: 'UV pen', icon: '<rect x="10" y="2.500" width="4" height="10" rx="1.500"/><path d="M12 12.500V17M8 15.500l-2.500 1.500M16 15.500l2.500 1.500M9.500 18.500l-1.500 2.500M14.500 18.500l1.500 2.500"/>', set: { area: 'water', type: 'treatment', kind: 'uv', name: 'UV pen' } },
-    kit('water', 'jerry', 'Water container', '<path d="M6 8l3-4h6l3 4v12H6z"/><path d="M10 4V2.5h4V4M9 11l6 6M15 11l-6 6"/>'),
+    // Closed, so it counts for drinking water: a can, a jug, or a storage bladder. A new piece is still named "Water container".
+    (t => ({ ...t, set: { ...t.set, name: 'Water container' } }))(kit('water', 'jerry', 'Water container or bladder', '<path d="M6 8l3-4h6l3 4v12H6z"/><path d="M10 4V2.5h4V4M9 11l6 6M15 11l-6 6"/>')),
     kit('water', 'bucket', 'Bucket', '<path d="M5 9h14l-1.5 11h-11z"/><path d="M5 9a7 5 0 0 1 14 0"/>'),
     kit('water', 'bottle', 'Bottle or canteen', '<path d="M10 3h4v3l1.5 2.5V20a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1V8.5L10 6z"/><path d="M8.5 13h7"/>'),
   ],

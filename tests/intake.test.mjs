@@ -116,7 +116,7 @@ test('a row is sorted by the words for the thing', () => {
     ['Rechargeable AAA', '', '', 'k:light:batteries'], ['Cell charger', 'Kestrel C2', '', 'k:power:charger'], ['Battery fan', '', '', 'k:shelter:fan'], ['Torch', '2x AA, 300 lm', '', 'k:light:torch'],
     ['Charging cable', '', '', 'k:power:cables'], ['Tablet lead', 'USB-C cable 1 m', '', 'k:power:cables'], ['Car charger', '', '', 'k:power:carcharger'], ['Inverter', '', '', 'k:power:'],
     ['Pump purifier', 'Guardfall', '', 'k:water:filter'], ['Squeeze bottle', 'Trailsip microfilter', '', 'k:water:filter'], ['Water purification tablets', '', '', 'k:water:tablets'],
-    ['Chlorine drops', '', '', 'k:water:tablets'], ['Hydration bladder', '', '', 'k:water:bottle'], ['Jerry can 20 L', '', '', 'k:water:jerry'], ['Bucket', '', '', 'k:water:bucket'],
+    ['Chlorine drops', '', '', 'k:water:tablets'], ['Hydration bladder', '', '', 'k:water:bottle'], ['Water bladder 20 L', '', '', 'k:water:jerry'], ['Bathtub water bladder', '', '', 'k:water:jerry'], ['Water bag', '', '', 'k:water:jerry'], ['Backpack bladder 2 L', '', '', 'k:water:bottle'], ['Jerry can 20 L', '', '', 'k:water:jerry'], ['Bucket', '', '', 'k:water:bucket'],
     ['Bucket toilet', '', '', 'k:hygiene:toilet'], ['Mineral water 1.5 L', '', '', 's:sealed'], ['Vacuum flask', '', '', 'k:cook:flask'],
     ['Tabletop stove', 'Hearthline Mini', '', 's:cassette'], ['Backpacking stove', '', '', 's:canister'], ['Stove', 'screws onto a canister', '', 's:canister'], ['Portable butane stove', '', '', 's:cassette'],
     ['Rocket stove', '', '', 's:wood'], ['Charcoal grill', '', '', 's:charcoal'], ['Spirit burner', '', '', 's:spirit'], ['Gas', 'Butane cans, 8 of them', '', 's:butane'], ['Gas canister 230 g', '', '', 's:fuel'],

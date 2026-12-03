@@ -34,7 +34,7 @@ import * as CP from './compass.js';
 import * as GR from './grade.js';
 import * as PK from './picks.js';
 
-const APP_VERSION = '1.80.0';
+const APP_VERSION = '1.80.1';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -5707,7 +5707,9 @@ function openJourney(at, opts) {
           const cap = (route().find(k => k.id === id) || {}).cap, t = (GEAR.CATALOG[cap] || []).find(k => k.key === d.kind), name = t ? t.set.name : other.trim();
           if (!cap) return;
           if (!name) { toast('Type its name first.'); return; }
-          item = blankItem(Object.assign({ model: '', tested: null, location: kitLoc }, t ? t.set : { area: 'kit', type: cap, kind: 'other', name }));
+          // A typed name is sorted by its words, as a list is: "water bladder" lands on its tile, not under "other".
+          const byWords = t ? null : IN.classify(name, '', ''), known = byWords && byWords.set && byWords.set.area === 'kit' && byWords.set.kind ? byWords.set : null;
+          item = blankItem(Object.assign({ model: '', tested: null, location: kitLoc }, t ? t.set : known ? { ...known, name, ...(IN.figures(byWords.value, name).holdsL > 0 ? { holdsL: IN.figures(byWords.value, name).holdsL } : {}) } : { area: 'kit', type: cap, kind: 'other', name }));
         } else if (d.add === 'stove') {
           const k = JN.STOVES.find(x => x[0] === d.kind), name = k ? k[1] : other.trim();
           if (!name) { toast('Type its name first.'); return; }
@@ -6824,6 +6826,20 @@ async function forceRefresh() {
 }
 
 // ---------- start ----------
+/**
+ * Puts gear that holds water on its tile, once: a piece typed in as "other" whose name says it is a can, a bucket, a bottle or
+ * a bladder, and a storage bladder that an import filed with the bottles. Only then is it asked its litres and counted.
+ */
+async function settleHolders() {
+  const HOLD = ['k:water:jerry', 'k:water:bucket', 'k:water:bottle'];
+  for (const it of live().filter(i => i.area === 'kit' && (!i.kind || i.kind === 'other' || (i.type === 'water' && i.kind === 'bottle' && /\bbladders?\b|\bwater bags?\b/i.test(String(i.name || '')))))) {
+    const c = IN.classify(String(it.name || ''), String(it.model || ''), '');
+    if (!c || !HOLD.includes(c.value) || (it.type === c.set.type && it.kind === c.set.kind)) continue;
+    const l = C.num(it.holdsL) > 0 ? null : IN.figures(c.value, String(it.name || '')).holdsL;      // "20 L" in its name is its size
+    await commit({ ...it, type: c.set.type, kind: c.set.kind, ...(l > 0 ? { holdsL: l } : {}) }, 'EDIT', 0);
+  }
+  PAY.dirty = false;      // a tidy-up, not something the household did
+}
 async function start() {
   // The second half of the direct update: this start has no offline copy in the way, so the new files are fetched for real, then loaded.
   let again = null;
@@ -6841,6 +6857,7 @@ async function start() {
     S.error = 'This browser would not open the app\'s storage. Private or incognito windows often block it. Open the app in a normal window.';
   }
   { const a = settleJourney(), b = settleLadder(); if (a || b) guard(saveSettings); }
+  if (!S.error) await guard(settleHolders);
   route(); renderBanner();
   if (compassWanted()) compassStart(false).then(ok => { if (ok) compassPaint(); });      // kept on from last time; an iPhone waits for a tap
   try { if (!S.error && S.view === 'ready' && journeyCtx().fresh && !sessionStorage.getItem('prep.noauto')) openJourney(); } catch (e) { /* the card on Home still offers it */ }
