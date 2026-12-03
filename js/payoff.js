@@ -49,14 +49,16 @@ export function diff(a, b) {
     const p = b.water.parts[id], was = (((a.water || {}).parts || {})[id] || {});
     if (p.tier > (was.tier || 0)) add('wpart:' + id, 62, `${p.name} is now ${p.tierName}`, `${was.tierName || 'None'} → ${p.tierName}`);
   }
-  // Health: the days with no pharmacy and no tap. More toilet bags or more medicine ahead is what moves it.
-  const ha = num((a.health || {}).days), hb = num((b.health || {}).days);
-  if (ha !== null && hb !== null && hb - ha >= 0.05) add('health', 64, `${d1(hb - ha)} more ${plural(Number(d1(hb - ha)), 'day', 'days')} with no pharmacy and no tap`, `${d1(ha)} → ${d1(hb)} d`);
-  // The four parts of health, and the grade of the whole.
-  if (((b.health || {}).grade || 0) > ((a.health || {}).grade || 0) && (a.health || {}).grade !== undefined) add('hgrade', 74, `Health grade: ${b.health.name}`, `${(a.health || {}).name || 'None'} → ${b.health.name}`);
-  for (const id of Object.keys((b.health || {}).parts || {})) {
-    const p = b.health.parts[id], was = (((a.health || {}).parts || {})[id] || {});
-    if (p.tier > (was.tier || 0)) add('hpart:' + id, 61, `${p.name} is now ${p.tierName}`, `${was.tierName || 'None'} → ${p.tierName}`);
+  // Health and Hygiene, each on its own reading. Health: the days daily medicine lasts. Hygiene: the days the toilet lasts.
+  // Then the grade of each, and any part of it that rose a tier.
+  for (const [key, pre, label, tail] of [['health', 'h', 'Health', 'your daily medicine lasts'], ['hygiene', 'y', 'Hygiene', 'your toilet lasts with no tap']]) {
+    const A = a[key] || {}, B = b[key] || {}, ha = num(A.days), hb = num(B.days);
+    if (ha !== null && hb !== null && hb - ha >= 0.05) add(key, 64, `${d1(hb - ha)} more ${plural(Number(d1(hb - ha)), 'day', 'days')} ${tail}`, `${d1(ha)} → ${d1(hb)} d`);
+    if ((B.grade || 0) > (A.grade || 0) && A.grade !== undefined) add(pre + 'grade', 74, `${label} grade: ${B.name}`, `${A.name || 'None'} → ${B.name}`);
+    for (const id of Object.keys(B.parts || {})) {
+      const p = B.parts[id], was = ((A.parts || {})[id] || {});
+      if (p.tier > (was.tier || 0)) add(pre + 'part:' + id, 61, `${p.name} is now ${p.tierName}`, `${was.tierName || 'None'} → ${p.tierName}`);
+    }
   }
   let treatUp = false;
   for (const id of Object.keys(b.ways || {})) {

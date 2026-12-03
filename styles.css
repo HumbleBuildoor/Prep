@@ -1380,6 +1380,10 @@ div.askmsg { display: grid; gap: 8px; margin-bottom: 14px; }
 
 /* The Health page: Water's layout, in a colour of its own. */
 .hpage { --hc: #f2a0b5; }
+/* a pillar that opens with its grade: the tier word in place of a number of days */
+.hp-ghero .hp-gn b { font-size: 40px; line-height: 1; letter-spacing: .02em; text-transform: uppercase; }
+.hp-tbar .mk text.nm { font-size: 8.5px; letter-spacing: .08em; } .hp-tbar .mk.hit text.nm { fill: var(--ok); }
+.wp-sub.hp-gnote { font-size: 12.5px; }
 .hp-bar .sg { fill: none; stroke: var(--line); stroke-width: 1.2; } .hp-bar .sg.on { fill: var(--hc); stroke: none; opacity: .92; }
 .hpage .wp-bar i { background: var(--hc); } .hpage .dot.hdot { background: var(--hc); }
 .hp-est { font-style: normal; font-size: 9.5px; color: var(--soon); border: 1px solid var(--soon); border-radius: 999px; padding: 2px 7px; align-self: center; margin-left: 4px; }

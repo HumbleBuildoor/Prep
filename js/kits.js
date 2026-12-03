@@ -57,6 +57,33 @@ export const KITS = [
     who: 'No lemon eucalyptus oil on a child under 3. Sunscreen first, repellent second.' },
   { id: 'bleach', part: 'ill', tier: 4, name: 'Bleach or disinfectant', miss: 'bleach or disinfectant', why: 'Clean what a sick person touches. Never mix it with another cleaner.', s: ['hygiene', 'bleach'] },
   { id: 'apart', part: 'ill', tier: 4, name: 'A cup, a towel and a bin bag set apart', miss: 'a cup, towel and bin bag set apart for someone ill', why: 'What one person is ill with stays with that person.' },
+
+  // ---- hygiene: the toilet ----
+  { id: 'usedbin', part: 'toilet', tier: 5, name: 'A bin with a lid for used bags', miss: 'a bin with a lid for used bags', why: 'Tied bags wait here, away from food and water, until they can be collected.' },
+  { id: 'paper', part: 'toilet', tier: 0, name: 'Toilet paper, or a jug to wash with', miss: 'toilet paper', why: 'Whichever your household uses. Paper must stay dry.', s: ['hygiene', 'toiletpaper'] },
+
+  // ---- hygiene: hands ----
+  { id: 'tap', part: 'hands', tier: 4, name: 'Container with a tap', miss: 'a container with a tap for washing hands', why: 'Water runs over the hands, and nobody dips into the clean water.', n: 'One beside each toilet.', g: ['hygiene', 'washtap'] },
+  { id: 'basin', part: 'hands', tier: 4, name: 'A basin under it', miss: 'a basin to catch the water', why: 'Catches the used water, which can then flush a toilet.' },
+  { id: 'tap2', part: 'hands', tier: 5, name: 'A second wash point where food is made', miss: 'a second wash point where food is made', why: 'Hands are washed before food as well as after the toilet.' },
+
+  // ---- hygiene: body and teeth ----
+  { id: 'washkit', part: 'body', tier: 2, name: 'A basin and a cloth, or body wipes', miss: 'a basin and a cloth, or body wipes', why: 'A daily wash with a litre or two keeps skin sound in heat.', s: ['hygiene', 'wipes'] },
+  { id: 'teeth', part: 'body', tier: 2, name: 'Toothbrush and paste for each person', miss: 'a toothbrush and paste for each person', why: 'There may be no dentist for weeks.', n: 'One each, and a spare.', s: ['hygiene', 'teeth'] },
+  { id: 'towel', part: 'body', tier: 3, name: 'A towel that dries fast, for each person', miss: 'a towel for each person', why: 'A towel that stays damp does not dry skin.' },
+  { id: 'laundry', part: 'body', tier: 4, name: 'Laundry soap, a line and pegs', miss: 'laundry soap, a line and pegs', why: 'Clothes washed by hand when the machine has no power or water.', s: ['hygiene', 'laundry'] },
+  { id: 'groom', part: 'body', tier: 4, name: 'Nail clippers, a comb, a razor', miss: 'nail clippers and a comb', why: 'Small tools for the weeks with no shop.' },
+  { id: 'bagwash', part: 'body', tier: 5, name: 'Wipes, a toothbrush and dry socks in each grab bag', miss: 'wipes, a toothbrush and dry socks in each grab bag', why: 'Wet feet break down within days, and a wash lifts everyone.' },
+
+  // ---- hygiene: waste, and cleaning up after water ----
+  { id: 'bin', part: 'waste', tier: 2, name: 'A bin with a lid', miss: 'a bin with a lid', why: 'Rubbish that is not collected stays shut in.' },
+  { id: 'boots', part: 'waste', tier: 4, name: 'Waterproof boots', miss: 'waterproof boots', why: 'Floodwater, and what it leaves behind, is dirty.' },
+  { id: 'wgloves', part: 'waste', tier: 4, name: 'Heavy gloves', miss: 'heavy gloves', why: 'Cleaning up after water is where hands get cut.', g: ['tools', 'workgloves'] },
+  { id: 'goggles', part: 'waste', tier: 4, name: 'Eye protection', miss: 'eye protection', why: 'Splashes of dirty water and of bleach.', g: ['tools', 'eyewear'] },
+  { id: 'cmask', part: 'waste', tier: 4, name: 'Masks', miss: 'masks', why: 'Mould and dust when a wet home is cleared.', g: ['aid', 'masks'] },
+  { id: 'cleaner', part: 'waste', tier: 4, name: 'Bleach or disinfectant', miss: 'bleach or disinfectant', why: 'Disinfects what floodwater touched. Never mix it with another cleaner.', s: ['hygiene', 'bleach'] },
+  { id: 'mop', part: 'waste', tier: 4, name: 'Mop, squeegee and buckets', miss: 'a mop and buckets', why: 'A home dried within a day or two does not grow mould.' },
+  { id: 'lids', part: 'waste', tier: 5, name: 'A lid or fine mesh on all stored water', miss: 'a lid on everything that holds water', why: 'Mosquitoes breed in open water. Empty, scrub or cover it once a week.' },
 ];
 
 export const kitItem = id => KITS.find(k => k.id === id) || null;

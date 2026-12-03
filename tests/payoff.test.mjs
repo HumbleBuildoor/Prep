@@ -73,12 +73,13 @@ test('the four parts of water, and the grade of the whole, are said when they ri
   assert.deepEqual(PO.diff({ ...base, water: w(2, 'Basic', 3, 'Rated') }, after({ water: w(1, 'Improvised', 2, 'Basic') })), []);
 });
 
-test('health: the days, the grade and a part that rises are each said; a first reading with no grade says no grade', () => {
+test('health and hygiene: the days, the grade and a part that rises are each said, each pillar on its own; a first reading with no grade says no grade', () => {
   const h = (days, grade, name, parts) => ({ days, grade, name, parts });
-  const a = after({ health: h(4, 1, 'Improvised', { toilet: { tier: 1, tierName: 'Improvised', name: 'Toilet and hands' }, aid: { tier: 2, tierName: 'Basic', name: 'First aid' } }) });
-  const b = after({ health: h(9, 2, 'Basic', { toilet: { tier: 3, tierName: 'Rated', name: 'Toilet and hands' }, aid: { tier: 2, tierName: 'Basic', name: 'First aid' } }) });
+  const a = after({ health: h(4, 1, 'Improvised', { med: { tier: 1, tierName: 'Improvised', name: 'Medicine' }, aid: { tier: 2, tierName: 'Basic', name: 'First aid' } }), hygiene: h(3, 0, '', { toilet: { tier: 0, tierName: '', name: 'Toilet' } }) });
+  const b = after({ health: h(9, 2, 'Basic', { med: { tier: 3, tierName: 'Rated', name: 'Medicine' }, aid: { tier: 2, tierName: 'Basic', name: 'First aid' } }), hygiene: h(7.5, 2, 'Basic', { toilet: { tier: 2, tierName: 'Basic', name: 'Toilet' } }) });
   const up = PO.diff(a, b).map(c => [c.id, c.head, c.fig]);
-  assert.deepEqual(up, [['hgrade', 'Health grade: Basic', 'Improvised → Basic'], ['health', '5 more days with no pharmacy and no tap', '4 → 9 d'], ['hpart:toilet', 'Toilet and hands is now Rated', 'Improvised → Rated']]);
+  assert.deepEqual(up.filter(x => /^(hgrade|health|hpart:)/.test(x[0])), [['hgrade', 'Health grade: Basic', 'Improvised → Basic'], ['health', '5 more days your daily medicine lasts', '4 → 9 d'], ['hpart:med', 'Medicine is now Rated', 'Improvised → Rated']]);
+  assert.deepEqual(up.filter(x => /^(ygrade|hygiene|ypart:)/.test(x[0])), [['ygrade', 'Hygiene grade: Basic', 'None → Basic'], ['hygiene', '4.5 more days your toilet lasts with no tap', '3 → 7.5 d'], ['ypart:toilet', 'Toilet is now Basic', 'None → Basic']]);
   assert.deepEqual(PO.diff(a, a), []);
   // a reading taken before the page existed has days only: the grade is not announced against nothing
   assert.equal(PO.diff(after({ health: { days: 4 } }), b).some(c => c.id === 'hgrade'), false);
