@@ -98,6 +98,11 @@ export const CATALOG = {
     kit('aid', 'thermometer', 'Thermometer', '<path d="M10 14.5V5a2 2 0 0 1 4 0v9.500a4 4 0 1 1-4 0z"/><path d="M12 9v8"/>'),
     kit('aid', 'masks', 'N95 masks', '<path d="M6 9c2-1.5 4-2 6-2s4 .5 6 2v5c-2 2-4 3-6 3s-4-1-6-3z"/><path d="M6 10H3M18 10h3M9 12h6"/>'),
     kit('aid', 'tourniquet', 'Tourniquet', '<rect x="3.500" y="9" width="17" height="6" rx="1.500"/><path d="M9 9v6M12 5v4M10 5h4"/>'),
+    kit('aid', 'gauze', 'Packing gauze', '<rect x="4" y="8" width="16" height="8" rx="4"/><path d="M8 8v8M12 8v8M16 8v8"/>'),
+    kit('aid', 'pressure', 'Pressure bandage', '<rect x="3.5" y="8" width="17" height="8" rx="1.5"/><rect x="9.5" y="10" width="6" height="4" rx="1"/><path d="M3.5 12h6M15.5 12h5"/>'),
+    kit('aid', 'chestseal', 'Vented chest seals', '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/><path d="M12 4v2.5M12 17.5V20M4 12h2.5M17.5 12H20"/>'),
+    kit('aid', 'shears', 'Trauma shears', '<circle cx="7" cy="17" r="2.5"/><circle cx="14" cy="18.5" r="2.5"/><path d="M8.5 15L17 4M12.5 16.5L19 6"/>'),
+    kit('aid', 'splint', 'Splint', '<path d="M5 19L17 4M8 21L20 6"/><path d="M7.5 15.5l3 2.500M11 11l3 2.500M14.500 6.500l3 2.500"/>'),
     kit('aid', 'gloves', 'Disposable gloves', '<path d="M8 21v-6l-2.500-3a1.500 1.500 0 0 1 2.200-2L9 11.500V6a3 3 0 0 1 6 0v9l1 6z"/><path d="M8 18h8"/>'),
   ],
   shelter: [

@@ -918,6 +918,22 @@ details.fig > summary { display: flex; align-items: center; gap: 12px; padding: 
 .tk-t { font: 500 8.5px var(--mono); letter-spacing: .1em; fill: var(--muted); } .tk-t.me { fill: var(--c); font-weight: 700; }
 .slt-ask { color: var(--ink); }
 .slt-rungs { display: grid; gap: 6px; }
+/* the kit of a part: a thing a row, with why it is there; a tap says "I have it" */
+.hk-h { display: block; margin-top: 18px; }
+.hk-list { display: grid; gap: 6px; }
+.hk-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; border: 1px solid var(--line); background: var(--bg); }
+.hk-row.on { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 8%, var(--bg)); }
+.hk-row.skip { border-color: var(--line); background: var(--bg); opacity: .78; }
+.hk { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 10px; align-items: start; width: 100%; min-height: 52px; padding: 10px 11px; border: 0; background: none; color: var(--ink); font: inherit; text-align: left; }
+.hk > i { width: 16px; height: 16px; margin-top: 2px; border: 1.5px solid var(--muted); border-radius: 4px; }
+.hk-row.on .hk > i { border-color: var(--ok); background: var(--ok); box-shadow: inset 0 0 0 3px var(--bg); }
+.hk-row.skip .hk > i { border-style: dashed; background: none; box-shadow: none; }
+.hk-t { display: grid; gap: 3px; min-width: 0; } .hk-t b { font-weight: 600; font-size: 15px; line-height: 1.25; overflow-wrap: anywhere; }
+.hk-t small { font-size: 12.5px; line-height: 1.4; color: var(--muted); overflow-wrap: anywhere; } .hk-t small.hk-who { color: var(--warn); }
+.hk > em { font-style: normal; font-size: 9.5px; letter-spacing: .1em; color: var(--muted); padding-top: 3px; white-space: nowrap; } .hk-row.on .hk > em { color: var(--ok); }
+.hk-skip { justify-self: start; margin: 0 11px 10px 39px; padding: 6px 9px; min-height: 32px; border: 1px solid var(--line); background: none; color: var(--muted); font-size: 9.5px; letter-spacing: .1em; }
+.hk-skip[aria-pressed="true"] { color: var(--ink); border-color: var(--ink); }
+.hk-caution { margin: 2px 0 10px; }
 .rg { display: grid; grid-template-columns: 4px minmax(0, 1fr); gap: 11px; width: 100%; min-height: 56px; padding: 0; border: 1px solid var(--line); border-radius: 0; background: var(--bg); color: var(--ink); font: inherit; text-align: left; }
 .rg > i { background: var(--c); }
 .rg-t { display: grid; gap: 2px; align-content: center; padding: 9px 10px 9px 0; min-width: 0; }

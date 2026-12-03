@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as H from '../js/health.js';
 import { LEVELS } from '../js/levels.js';
+import * as K from '../js/kits.js';
 
 const near = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) <= eps, `${a} is not ${b}`);
 const T = '2026-03-10';
@@ -177,18 +178,22 @@ test('fever medicine: courses from the pack’s own daily limit and its own days
 
 // ---------- the ladders ----------
 
-const bare = () => ({ held: 3, next: 7,
-  aid: { heads: 3, adults: 3, kits: 0, kitDated: null, trained: false, trainedN: 0, tq: false, bleed: false, places: 3, kitPlaces: 0 },
+const bare = () => ({ held: 3, next: 7, kit: {},
+  aid: { heads: 3, adults: 3, kits: 0, kitDated: null, trained: false, trainedN: 0, places: 3, kitPlaces: 0 },
+  bleed: { adults: 3, cls: false, trainedN: 0, bags: 0, tqBags: 0 },
   med: { applies: false, daily: 0, some: false, low: Infinity, unlogged: false, open: false, capped: false, spare: '', inBag: false, second: false, cold: false },
-  toilet: { plan: '', flush: false, bagsAny: false, absorb: false, soap: false, sanitiser: false, days: 0, own: false, buckets: 0, period: '', nappies: '' },
-  ill: { kids: 0, fever: false, feverKids: false, thermo: false, ors: false, dated: false, enoughOrs: false, enoughFever: false, masks: false, repellent: false, antiseptic: false, dressing: false, bags: 0, bagsWith: 0 } });
+  pharm: { kids: 0, fever: false, feverKids: false, ors: false, dated: false, enoughOrs: false, enoughFever: false, bags: 0, bagsWith: 0 },
+  ill: { dengue: '', bags: 0, bagsMasks: 0 },
+  toilet: { plan: '', flush: false, bagsAny: false, absorb: false, soap: false, sanitiser: false, days: 0, own: false, buckets: 0, period: '', nappies: '' } });
+const kitWith = (...ids) => Object.fromEntries(ids.map(i => [i, 'said']));
+const tierKit = (part, upTo) => kitWith(...K.KITS.filter(k => k.part === part && k.tier > 0 && k.tier <= upTo).map(k => k.id));
 const mk = over => { const c = bare(); for (const [k, v] of Object.entries(over || {})) c[k] = typeof v === 'object' && v ? { ...c[k], ...v } : v; return c; };
 const tiers = (c, said) => Object.fromEntries(H.read(c, said).parts.map(p => [p.id, p.tier]));
 
-test('four parts, five tiers each, and every rung a test', () => {
-  assert.deepEqual(H.PARTS.map(p => p.id), ['aid', 'med', 'toilet', 'ill']);
+test('six parts, five tiers each, and every rung a test', () => {
+  assert.deepEqual(H.PARTS.map(p => p.id), ['aid', 'bleed', 'med', 'pharm', 'ill', 'toilet']);
   for (const p of H.PARTS) { assert.deepEqual(p.rungs.map(r => r.tier), [1, 2, 3, 4, 5]); for (const r of p.rungs) assert.ok(r.name && r.test && !/\.$/.test(r.test) && (r.lack || r.ask), r.id); }
-  assert.equal(new Set(H.PARTS.flatMap(p => p.rungs.map(r => r.id))).size, 20);
+  assert.equal(new Set(H.PARTS.flatMap(p => p.rungs.map(r => r.id))).size, 30);
   assert.deepEqual(H.TIERS, ['', 'Improvised', 'Basic', 'Rated', 'Pro', 'Grail']);
   // No rung names a brand, a price, or a number of days above three.
   for (const r of H.PARTS.flatMap(p => p.rungs)) assert.ok(!/\b(7|14|30|90) days\b|a week|two weeks|a month|warrant|premium|RM|\$/.test(r.name + ' ' + r.test), r.id);
@@ -196,16 +201,16 @@ test('four parts, five tiers each, and every rung a test', () => {
 
 test('a home with nothing holds no tier; medicine does not apply and never holds the grade back', () => {
   const r = H.read(bare(), {});
-  assert.deepEqual(tiers(bare(), {}), { aid: 0, med: 0, toilet: 0, ill: 0 }); assert.equal(r.grade, 0); assert.deepEqual(r.weak, ['aid', 'toilet', 'ill']);
+  assert.deepEqual(tiers(bare(), {}), { aid: 0, bleed: 0, med: 0, pharm: 0, ill: 0, toilet: 0 }); assert.equal(r.grade, 0); assert.deepEqual(r.weak, ['aid', 'bleed', 'pharm', 'ill', 'toilet']);
   assert.equal(r.parts.find(p => p.id === 'med').applies, false); assert.equal(r.parts.find(p => p.id === 'med').next, null);
-  assert.deepEqual(r.parts.filter(p => p.applies).map(p => p.next.miss), ['a first-aid kit at home', 'bags that line the toilet', 'fever medicine']);
+  assert.deepEqual(r.parts.filter(p => p.applies).map(p => p.next.miss), ['a first-aid kit at home', 'a tourniquet at home', 'fever medicine', 'masks', 'bags that line the toilet']);
   // A household that plans to flush is asked for its water and its bucket test instead.
   assert.equal(H.readPart('toilet', { ...bare(), toilet: { ...bare().toilet, plan: 'flush' } }, {}).next.miss, 'water kept for flushing, and your bucket test');
   // The household's word holds the first rung of each of those.
-  assert.deepEqual(tiers(bare(), { a1: 1, t1: 1, i1: 1 }), { aid: 1, med: 0, toilet: 1, ill: 1 });
+  assert.deepEqual(tiers(bare(), { a1: 1, b1: 1, p1: 1, i1: 1, t1: 1 }), { aid: 1, bleed: 1, med: 0, pharm: 1, ill: 1, toilet: 1 });
 });
 
-test('first aid: a kit for the headcount, in date, a class, a bleeding kit, every adult and every place', () => {
+test('first aid: a kit for the headcount, in date, a class, the kit complete, every adult and every place', () => {
   assert.equal(tiers(mk({ aid: { kits: 1 } }), {}).aid, 2);
   const five = mk({ aid: { heads: 5, kits: 1 } });
   assert.equal(tiers(five, {}).aid, 1);                                      // one kit is sized for four
@@ -216,15 +221,41 @@ test('first aid: a kit for the headcount, in date, a class, a bleeding kit, ever
   assert.equal(H.readPart('aid', mk({ aid: { kits: 1, kitDated: false } }), {}).next.miss, 'replace what is past its date in the kit');
   assert.equal(H.readPart('aid', mk({ aid: { kits: 1, kitDated: true } }), {}).next.miss, 'a first-aid class in date');
   assert.equal(tiers(mk({ aid: kit }), {}).aid, 3);
-  assert.equal(H.readPart('aid', mk({ aid: kit }), {}).next.miss, 'a tourniquet at home');
-  const bleed = mk({ aid: { ...kit, tq: true, bleed: true } });
-  assert.equal(tiers(bleed, {}).aid, 3); assert.equal(H.readPart('aid', bleed, {}).next.miss, 'say a pressure bandage and gauze are with it');
-  assert.equal(tiers(bleed, { a4: 1 }).aid, 4);
-  assert.equal(tiers(mk({ aid: { ...kit, tq: true } }), { a4: 1 }).aid, 3);  // its word does not stand in for the class
-  assert.equal(H.readPart('aid', bleed, { a4: 1 }).next.miss, 'every adult with a first-aid class in date');
-  assert.equal(H.readPart('aid', mk({ aid: { ...kit, tq: true, bleed: true, trainedN: 3 } }), { a4: 1 }).next.miss, 'a first-aid kit in every place you keep');
-  // Grail is checked by the app alone. Its bleeding kit is still the household's to say, one rung down.
-  assert.equal(tiers(mk({ aid: { ...kit, tq: true, bleed: true, trainedN: 3, kits: 1, kitPlaces: 3 } }), { a4: 1 }).aid, 5);
+  // Pro is the kit complete: the rung names the first thing of the list that is missing, in the list's own order.
+  assert.equal(H.readPart('aid', mk({ aid: kit }), {}).next.miss, 'plasters and gauze pads');
+  const all = tierKit('aid', 4), but = id => { const k = { ...all }; delete k[id]; return k; };
+  assert.equal(H.readPart('aid', mk({ aid: kit, kit: but('burn') }), {}).next.miss, 'burn gel dressings');
+  assert.equal(tiers(mk({ aid: kit, kit: all }), {}).aid, 4);
+  assert.equal(tiers(mk({ aid: { kits: 1 }, kit: all }), {}).aid, 2);          // the list does not stand in for the date and the class
+  // An option of the kit (a splint, a face shield) is never asked for.
+  assert.ok(!('splint' in all) && !('shield' in all));
+  assert.equal(H.readPart('aid', mk({ aid: kit, kit: all }), {}).next.miss, 'every adult with a first-aid class in date');
+  assert.equal(H.readPart('aid', mk({ aid: { ...kit, trainedN: 3 }, kit: all }), {}).next.miss, 'a first-aid kit in every place you keep');
+  assert.equal(tiers(mk({ aid: { ...kit, trainedN: 3, kitPlaces: 3 }, kit: all }), {}).aid, 5);
+});
+
+test('bleeding: a tourniquet, then gauze and a bandage, then the class, then every bag and two trained', () => {
+  assert.equal(tiers(bare(), { b1: 1 }).bleed, 1);                             // pressing with a cloth is the household's to say
+  assert.equal(tiers(mk({ kit: kitWith('tq') }), {}).bleed, 2);
+  assert.equal(H.readPart('bleed', mk({ kit: kitWith('tq') }), {}).next.miss, 'packing gauze');
+  assert.equal(H.readPart('bleed', mk({ kit: kitWith('tq', 'gauze') }), {}).next.miss, 'a pressure bandage');
+  const trio = kitWith('tq', 'gauze', 'pressure');
+  assert.equal(tiers(mk({ kit: trio }), {}).bleed, 3);
+  // Gauze and a bandage with no tourniquet hold nothing above the first rung: the ladder is climbed in order.
+  assert.equal(tiers(mk({ kit: kitWith('gauze', 'pressure') }), {}).bleed, 0);
+  assert.equal(H.readPart('bleed', mk({ kit: trio }), {}).next.miss, 'a bleeding-control class in date');
+  assert.equal(H.readPart('bleed', mk({ kit: trio, bleed: { cls: true, trainedN: 1 } }), {}).next.miss, 'trauma shears');
+  const pro = { ...trio, ...kitWith('shears', 'marker') };
+  assert.equal(tiers(mk({ kit: pro, bleed: { cls: true, trainedN: 1 } }), {}).bleed, 4);
+  assert.equal(tiers(mk({ kit: pro }), {}).bleed, 3);                          // the tools do not stand in for the class
+  assert.equal(H.readPart('bleed', mk({ kit: pro, bleed: { cls: true, trainedN: 1 } }), {}).next.miss, 'list your grab bags as places');
+  assert.equal(H.readPart('bleed', mk({ kit: pro, bleed: { cls: true, trainedN: 1, bags: 2, tqBags: 1 } }), {}).next.miss, 'a tourniquet in every grab bag');
+  assert.equal(H.readPart('bleed', mk({ kit: pro, bleed: { cls: true, trainedN: 1, bags: 2, tqBags: 2 } }), {}).next.miss, 'two adults with a bleeding-control class in date');
+  assert.equal(tiers(mk({ kit: pro, bleed: { cls: true, trainedN: 2, bags: 2, tqBags: 2 } }), {}).bleed, 5);
+  assert.equal(tiers(mk({ kit: pro, bleed: { adults: 1, cls: true, trainedN: 1, bags: 1, tqBags: 1 } }), {}).bleed, 5);   // one adult cannot be two
+  // Chest seals and a blanket are options: holding them changes no tier, and no rung ever names them.
+  assert.equal(tiers(mk({ kit: { ...trio, ...kitWith('seal', 'warm') } }), {}).bleed, 3);
+  for (const r of H.PARTS.find(p => p.id === 'bleed').rungs) assert.ok(!/seal|blanket/i.test(r.name + r.test), r.id);
 });
 
 test('medicine: the rungs follow the rank held and the next one', () => {
@@ -287,33 +318,79 @@ test('toilet and hands: bags, then bags by the household’s own count for its r
   assert.equal(H.readPart('toilet', mk({ toilet: { ...basic, nappies: 'nappies' } }), {}).rungs[1].miss, 'nappies');
 });
 
-test('illness: the basics, then in date and enough by the household’s own packs', () => {
-  assert.equal(tiers(mk({ ill: { fever: true } }), {}).ill, 1);
-  assert.equal(H.readPart('ill', mk({ ill: { fever: true } }), {}).next.miss, 'a thermometer');
-  const basic = { fever: true, thermo: true, ors: true };
-  assert.equal(tiers(mk({ ill: basic }), {}).ill, 2);
+test('the pharmacy: fever medicine and salts, in date and enough by the household’s own packs, then each job', () => {
+  assert.equal(tiers(mk({ pharm: { fever: true } }), {}).pharm, 1);
+  assert.equal(H.readPart('pharm', mk({ pharm: { fever: true } }), {}).next.miss, 'rehydration salts');
+  const basic = { fever: true, ors: true };
+  assert.equal(tiers(mk({ pharm: basic }), {}).pharm, 2);
   // With a child at home, the fever medicine must be one made for children.
-  assert.equal(tiers(mk({ ill: { ...basic, kids: 1 } }), {}).ill, 1);
-  assert.equal(H.readPart('ill', mk({ ill: { ...basic, kids: 1 } }), {}).next.miss, 'fever medicine made for children');
-  assert.equal(tiers(mk({ ill: { ...basic, kids: 1, feverKids: true } }), {}).ill, 2);
+  assert.equal(tiers(mk({ pharm: { ...basic, kids: 1 } }), {}).pharm, 1);
+  assert.equal(H.readPart('pharm', mk({ pharm: { ...basic, kids: 1 } }), {}).next.miss, 'fever medicine made for children');
+  assert.equal(tiers(mk({ pharm: { ...basic, kids: 1, feverKids: true } }), {}).pharm, 2);
   const steps = [[{}, 'log the date on each, and replace what is past it'], [{ dated: true }, 'more rehydration salts'], [{ dated: true, enoughOrs: null }, 'say how much one sachet of rehydration salts makes'],
-    [{ dated: true, enoughOrs: true }, 'more fever medicine'], [{ dated: true, enoughOrs: true, enoughFever: null }, 'enter the daily limit and the days from your fever medicine’s pack'], [{ dated: true, enoughOrs: true, enoughFever: true }, 'masks']];
-  for (const [o, miss] of steps) assert.equal(H.readPart('ill', mk({ ill: { ...basic, ...o } }), {}).next.miss, miss);
-  const rated = { ...basic, dated: true, enoughOrs: true, enoughFever: true, masks: true };
-  assert.equal(tiers(mk({ ill: rated }), {}).ill, 3);
-  assert.equal(tiers(mk({ ill: { ...rated, repellent: true, antiseptic: true, dressing: true } }), {}).ill, 4);
-  assert.equal(H.readPart('ill', mk({ ill: { ...rated, repellent: true, antiseptic: true, dressing: true } }), {}).next.miss, 'list your grab bags as places');
-  assert.equal(H.readPart('ill', mk({ ill: { ...rated, repellent: true, antiseptic: true, dressing: true, bags: 2, bagsWith: 1 } }), {}).next.miss, 'fever medicine and rehydration salts in every grab bag');
-  assert.equal(tiers(mk({ ill: { ...rated, repellent: true, antiseptic: true, dressing: true, bags: 2, bagsWith: 2 } }), {}).ill, 5);
+    [{ dated: true, enoughOrs: true }, 'more fever medicine'], [{ dated: true, enoughOrs: true, enoughFever: null }, 'enter the daily limit and the days from your fever medicine’s pack'], [{ dated: true, enoughOrs: true, enoughFever: true }, 'allergy tablets']];
+  for (const [o, miss] of steps) assert.equal(H.readPart('pharm', mk({ pharm: { ...basic, ...o } }), {}).next.miss, miss);
+  const rated = { ...basic, dated: true, enoughOrs: true, enoughFever: true };
+  assert.equal(tiers(mk({ pharm: rated }), {}).pharm, 3);
+  // Each job: a thing held, or the household's word that a medicine is not for it. Only a medicine with a caution can be set aside.
+  const jobs = kitWith('antihist', 'antacid', 'itch');
+  assert.equal(H.readPart('pharm', mk({ pharm: rated, kit: jobs }), {}).next.miss, 'ibuprofen, or say it is not for you');
+  assert.equal(tiers(mk({ pharm: rated, kit: { ...jobs, pain: 'skip', stopper: 'log' } }), {}).pharm, 4);
+  assert.deepEqual(K.KITS.filter(k => k.skip).map(k => k.id), ['pain', 'stopper']);
+  for (const k of K.KITS.filter(x => x.skip)) assert.ok(k.who, k.id);
+  const pro = { ...jobs, pain: 'skip', stopper: 'log' };
+  assert.equal(H.readPart('pharm', mk({ pharm: rated, kit: pro }), {}).next.miss, 'antifungal cream');
+  const grail = { ...pro, ...kitWith('fungus', 'eyedrops', 'tooth') };
+  assert.equal(H.readPart('pharm', mk({ pharm: rated, kit: grail }), {}).next.miss, 'list your grab bags as places');
+  assert.equal(H.readPart('pharm', mk({ pharm: { ...rated, bags: 2, bagsWith: 1 }, kit: grail }), {}).next.miss, 'fever medicine and rehydration salts in every grab bag');
+  assert.equal(tiers(mk({ pharm: { ...rated, bags: 2, bagsWith: 2 }, kit: grail }), {}).pharm, 5);
+});
+
+test('illness: a thermometer and masks, repellent where dengue may occur, a sick-room set, masks in the bags', () => {
+  assert.equal(tiers(bare(), { i1: 1 }).ill, 1);
+  assert.equal(H.readPart('ill', mk({ kit: kitWith('masks') }), {}).next.miss, 'a thermometer');
+  const basic = kitWith('thermo', 'masks');
+  assert.equal(tiers(mk({ kit: basic }), {}).ill, 2);
+  // Repellent is asked for unless the household says dengue does not occur where it lives. Not said counts as "may occur".
+  assert.equal(H.readPart('ill', mk({ kit: basic }), {}).next.miss, 'mosquito repellent');
+  assert.equal(H.readPart('ill', mk({ kit: basic, ill: { dengue: 'yes' } }), {}).next.miss, 'mosquito repellent');
+  assert.equal(H.readPart('ill', mk({ kit: basic, ill: { dengue: 'no' } }), {}).next.miss, 'say every adult has read the fever lines under “Know this”');
+  // The danger signs are the household's to say it has read: the app cannot see that.
+  const rep = { ...basic, ...kitWith('repellent') };
+  assert.equal(tiers(mk({ kit: rep }), {}).ill, 2); assert.equal(tiers(mk({ kit: rep }), { i3: 1 }).ill, 3);
+  assert.equal(tiers(mk({ kit: basic }), { i3: 1 }).ill, 2);                   // its word does not stand in for the repellent
+  assert.equal(tiers(mk({ kit: basic, ill: { dengue: 'no' } }), { i3: 1 }).ill, 3);
+  assert.equal(H.readPart('ill', mk({ kit: rep }), { i3: 1 }).next.miss, 'bleach or disinfectant');
+  const pro = { ...rep, ...kitWith('bleach', 'apart') };
+  assert.equal(tiers(mk({ kit: pro }), { i3: 1 }).ill, 4);
+  assert.equal(H.readPart('ill', mk({ kit: pro, ill: { bags: 2, bagsMasks: 1 } }), { i3: 1 }).next.miss, 'masks in every grab bag');
+  assert.equal(tiers(mk({ kit: pro, ill: { bags: 2, bagsMasks: 2 } }), { i3: 1 }).ill, 5);
+});
+
+test('a kit is data: every thing says why, belongs to a part, and can be found or said', () => {
+  const parts = H.PARTS.map(p => p.id);
+  assert.equal(new Set(K.KITS.map(k => k.id)).size, K.KITS.length);
+  for (const k of K.KITS) {
+    assert.ok(parts.includes(k.part) && k.name && k.miss && k.why && /\.$/.test(k.why), k.id);
+    assert.ok([0, 2, 3, 4, 5].includes(k.tier), k.id);
+    assert.ok(!(k.g && k.s), k.id);
+    // No thing names a dose, a brand or a price.
+    assert.ok(!/\b\d+ ?(mg|ml|tablets?)\b|\bRM ?\d|\$/i.test([k.name, k.why, k.n, k.who].join(' ')), k.id);
+  }
+  // What the rules read: logged beats said, said beats "not for us", and only a thing with a caution can be set aside.
+  const seen = k => k.id === 'tq' || k.id === 'pain', st = K.kitState(seen, { 'k:tq': true, 'k:gauze': true, 'x:pain': true, 'x:stopper': true, 'x:antacid': true });
+  assert.equal(st.tq, 'log'); assert.equal(st.gauze, 'said'); assert.equal(st.pain, 'log'); assert.equal(st.stopper, 'skip'); assert.equal(st.antacid, ''); assert.equal(st.pressure, '');
+  assert.deepEqual(K.readKit({ kit: st }, 'bleed').map(k => [k.id, k.state, k.need]).slice(0, 3), [['tq', 'log', true], ['gauze', 'said', true], ['pressure', '', true]]);
+  assert.equal(K.readKit({ kit: st }, 'bleed').find(k => k.id === 'seal').need, false);
 });
 
 test('the grade is the lowest part that applies', () => {
-  const c = mk({ aid: { kits: 1, kitDated: true, trained: true, trainedN: 1 }, toilet: { bagsAny: true, absorb: true, soap: true }, ill: { fever: true, thermo: true, ors: true },
+  const c = mk({ aid: { kits: 1, kitDated: true, trained: true, trainedN: 1 }, toilet: { bagsAny: true, absorb: true, soap: true }, pharm: { fever: true, ors: true }, kit: kitWith('tq', 'thermo', 'masks'),
     med: { applies: true, daily: 1, some: true, low: 1 } });
   const r = H.read(c, {});
-  assert.deepEqual(tiers(c, {}), { aid: 3, med: 1, toilet: 2, ill: 2 }); assert.equal(r.grade, 1); assert.deepEqual(r.weak, ['med']);
-  const off = mk({ aid: { kits: 1 }, toilet: { bagsAny: true, absorb: true, soap: true }, ill: { fever: true, thermo: true, ors: true } });
-  assert.equal(H.read(off, {}).grade, 2); assert.deepEqual(H.read(off, {}).weak, ['aid', 'toilet', 'ill']);
+  assert.deepEqual(tiers(c, {}), { aid: 3, bleed: 2, med: 1, pharm: 2, ill: 2, toilet: 2 }); assert.equal(r.grade, 1); assert.deepEqual(r.weak, ['med']);
+  const off = mk({ aid: { kits: 1 }, toilet: { bagsAny: true, absorb: true, soap: true }, pharm: { fever: true, ors: true }, kit: kitWith('tq', 'thermo', 'masks') });
+  assert.equal(H.read(off, {}).grade, 2); assert.deepEqual(H.read(off, {}).weak, ['aid', 'bleed', 'pharm', 'ill', 'toilet']);
 });
 
 test('the days of the rank held and of the next one come from the ladder’s own lengths', () => {

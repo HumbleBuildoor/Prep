@@ -345,3 +345,11 @@ test('a plain note becomes a plan too', () => {
   assert.deepEqual(entries.map(e => [e.item.name, e.value || e.do, e.item.qty === undefined ? null : e.item.qty, e.ask.join('+')]),
     [['head torch', 'k:light:headlamp', 2, 'place'], ['hand radio', 'k:comms:radio', 1, 'qty+place'], ['water filter', 'k:water:filter', 2, 'place'], ['tarp', 'k:shelter:tarp', 1, 'place'], ['rice 10 kg', 'out', null, '']]);
 });
+
+test('what stops a bleed is named in plain words, before the first-aid kit takes "trauma"', () => {
+  const is = name => IN.classify(name, '', '').value;
+  assert.equal(is('Israeli bandage 6 inch'), 'k:aid:pressure'); assert.equal(is('Emergency trauma dressing'), 'k:aid:pressure');
+  assert.equal(is('Vented chest seal twin pack'), 'k:aid:chestseal'); assert.equal(is('Trauma shears'), 'k:aid:shears');
+  assert.equal(is('Hemostatic gauze z-fold'), 'k:aid:gauze'); assert.equal(is('Compressed gauze'), 'k:aid:gauze'); assert.equal(is('Splint 36 inch'), 'k:aid:splint');
+  assert.equal(is('Trauma kit'), 'k:aid:firstaid'); assert.equal(is('First aid kit'), 'k:aid:firstaid'); assert.equal(is('Tourniquet'), 'k:aid:tourniquet');
+});

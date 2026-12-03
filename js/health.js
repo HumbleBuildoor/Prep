@@ -13,10 +13,13 @@
 // a review of the medical literature (Rose, Parker, Jefferson and Cartmell 2015, Critical Reviews in Environmental Science and
 // Technology 45:1827, table 12). The figure is marked as an estimate until the household enters its own.
 //
-// The four parts each have a ladder of five tiers, the same tiers as Water and a loadout. A tier is a test that can be checked,
+// The parts (first aid, bleeding, medicine, the pharmacy, illness, and the toilet until Hygiene has its own page) each have a
+// ladder of five tiers, the same tiers as Water and a loadout. A tier is a test that can be checked,
 // never a brand or a price. A rung follows the household: "the rank you hold" is three days for one home and two weeks for
 // another, so no rung has a fixed number of days above three. The grade of the whole is the lowest tier among the parts that
 // apply. Medicine applies only where someone takes medicine every day, or cannot do without a spare of something.
+
+import * as K from './kits.js';
 
 const num = v => { if (v === null || v === undefined || v === '') return null; const n = typeof v === 'number' ? v : parseFloat(v); return Number.isFinite(n) ? n : null; };
 const pos = v => { const n = num(v); return n !== null && n > 0 ? n : null; };
@@ -194,23 +197,32 @@ export function feverCourses(items) {
 /** Whether what is held is enough: true, false, or null when a figure is missing and what can be counted falls short. */
 export const enough = (have, need, unknown) => (have >= need - 1e-9 ? true : unknown ? null : false);
 
-// ---------- the four parts, each on a ladder ----------
+// ---------- the parts, each on a ladder ----------
 // A rung may be aside(c): another way in that this household has not chosen. It can still be held, and is never the next step.
 // A rung: { id, tier, name, test, lack(c) (what the app can see is missing, '' when nothing is; absent when it can check nothing),
 // ask (the household must say it too: true, or a function of c), either (its word is enough), say (what to say) }.
-// c is what the app passes in: { held, next (the days of the rank held and of the next one), aid, med, toilet, ill }, described
-// at each part.
+// c is what the app passes in: { held, next (the days of the rank held and of the next one), kit (js/kits.js: what of the full
+// kit is logged, said or not for this household), aid, bleed, med, pharm, ill, toilet }, described at each part.
+// The things of a kit that a rung asks for are data (js/kits.js): a rung names the first one that is missing.
 
 const kitsFor = heads => Math.max(1, Math.ceil(Math.max(1, num(heads) || 1) / KIT_FOR));
 const span = n => (n === 3 ? 'three days' : n === 7 ? 'a week' : n === 14 ? 'two weeks' : n === 30 ? 'a month' : n === 90 ? 'three months' : n === 365 ? 'a year' : `${n} days`);
+const inBags = (bags, withIt, what) => (bags > 0 ? (withIt >= bags ? '' : what) : 'list your grab bags as places');
 
 // aid: { heads, adults, kits (first-aid kits at home), kitDated (true: every kit has a date logged and none is past; false: one is
-//   past; null: no date logged), trained, trainedN (people with a first-aid class in date), tq (a tourniquet at home), bleed (a
-//   bleeding-control class in date), places, kitPlaces (the places kept, and those with a kit) }
+//   past; null: no date logged), trained, trainedN (people with a first-aid class in date), places, kitPlaces (the places kept,
+//   and those with a kit) }
 const A2 = c => (c.aid.kits >= kitsFor(c.aid.heads) ? '' : c.aid.kits > 0 ? `a first-aid kit for every ${KIT_FOR} people` : 'a first-aid kit at home');
 const A3 = c => A2(c) || (c.aid.kitDated === false ? 'replace what is past its date in the kit' : c.aid.kitDated === null ? 'log the earliest date in your kit' : '') || (c.aid.trained ? '' : 'a first-aid class in date');
-const A4 = c => A3(c) || (c.aid.tq ? '' : 'a tourniquet at home') || (c.aid.bleed ? '' : 'a bleeding-control class in date');
+const A4 = c => A3(c) || K.missing(c, 'aid', 4);
 const A5 = c => A4(c) || (c.aid.trainedN >= Math.max(1, c.aid.adults) ? '' : 'every adult with a first-aid class in date') || (c.aid.kitPlaces >= c.aid.places ? '' : 'a first-aid kit in every place you keep');
+
+// bleed: { adults, cls (a bleeding-control class in date), trainedN (people with one), bags (grab bags listed as places),
+//   tqBags (those with a tourniquet in them) }. The tourniquet, the gauze and the bandage are things of the kit.
+const B2 = c => K.missing(c, 'bleed', 2);
+const B3 = c => B2(c) || K.missing(c, 'bleed', 3);
+const B4 = c => B3(c) || (c.bleed.cls ? '' : 'a bleeding-control class in date') || K.missing(c, 'bleed', 4);
+const B5 = c => B4(c) || inBags(c.bleed.bags, c.bleed.tqBags, 'a tourniquet in every grab bag') || (c.bleed.trainedN >= Math.min(2, Math.max(1, c.bleed.adults)) ? '' : 'two adults with a bleeding-control class in date');
 
 // med: { applies, daily (medicines taken every day), some, low (the lowest point, in days), unlogged, open, capped (this is all the
 //   prescriber allows), spare ('' or the spare that is missing), inBag (some of it is in a grab bag: the medicines that are
@@ -221,6 +233,23 @@ const M3 = c => M2(c) || (c.med.low >= c.held - 1e-9 ? '' : `${span(c.held)} of 
 const M4 = c => M3(c) || (c.med.low >= c.next - 1e-9 || c.med.capped ? '' : `${span(c.next)} of medicine left before a restock, or say it is all your prescriber allows`) || (c.med.inBag ? '' : 'some of it in a grab bag');
 const M5 = c => M4(c) || (c.med.second ? '' : `${span(FLOOR)} of it at a second place`);
 
+// pharm: { kids, fever, feverKids, ors, dated (the fever medicine and the salts each have a date logged, and none is past),
+//   enoughOrs, enoughFever (true, false, or null when a figure from the pack is missing), bags (grab bags listed as places),
+//   bagsWith (those holding fever medicine and rehydration salts) }
+const P2 = c => (c.pharm.fever ? '' : 'fever medicine') || (c.pharm.kids > 0 && !c.pharm.feverKids ? 'fever medicine made for children' : '') || (c.pharm.ors ? '' : 'rehydration salts');
+const P3 = c => P2(c) || (c.pharm.dated ? '' : 'log the date on each, and replace what is past it')
+  || (c.pharm.enoughOrs === true ? '' : c.pharm.enoughOrs === null ? 'say how much one sachet of rehydration salts makes' : 'more rehydration salts')
+  || (c.pharm.enoughFever === true ? '' : c.pharm.enoughFever === null ? 'enter the daily limit and the days from your fever medicine’s pack' : 'more fever medicine');
+const P4 = c => P3(c) || K.missing(c, 'pharm', 4);
+const P5 = c => P4(c) || K.missing(c, 'pharm', 5) || inBags(c.pharm.bags, c.pharm.bagsWith, 'fever medicine and rehydration salts in every grab bag');
+
+// ill: { dengue ('yes', 'no', or '' when the household has not said whether dengue occurs where it lives), bags, bagsMasks (the
+//   grab bags with masks in them) }. Repellent is asked for unless the household says dengue does not occur where it lives.
+const I2 = c => K.missing(c, 'ill', 2);
+const I3 = c => I2(c) || (c.ill.dengue === 'no' ? '' : K.missing(c, 'ill', 3));
+const I4 = c => I3(c) || K.missing(c, 'ill', 4);
+const I5 = c => I4(c) || inBags(c.ill.bags, c.ill.bagsMasks, 'masks in every grab bag');
+
 // toilet: { plan, flush (stored water flushes for some days), bagsAny, absorb, soap, sanitiser, days (how long the toilet lasts),
 //   own (its figures are the household's own count), buckets (bucket toilets at home), period, nappies ('' or what is missing) }
 const T2 = c => (c.toilet.bagsAny ? '' : 'bags that line the toilet') || (c.toilet.absorb ? '' : 'something that soaks up: cat litter or sawdust') || (c.toilet.soap ? '' : 'soap') || c.toilet.period || c.toilet.nappies;
@@ -229,23 +258,20 @@ const T3 = c => T2(c) || (c.toilet.own ? '' : 'count your pees and poos on a nor
 const T4 = c => T3(c) || (c.toilet.days >= c.next - 1e-9 ? '' : `bags for ${span(c.next)}`) || (c.toilet.buckets >= 1 ? '' : 'a bucket toilet with a seat and lid');
 const T5 = c => T4(c) || (c.toilet.buckets >= 2 ? '' : 'a second bucket, so pee and poo stay apart');
 
-// ill: { kids, fever, feverKids, thermo, ors, dated (everything for an illness has a date logged, and none is past), enoughOrs,
-//   enoughFever (true, false, or null when a figure from the pack is missing), masks, repellent, antiseptic, dressing,
-//   bags (grab bags listed as places), bagsWith (those holding fever medicine and rehydration salts) }
-const I2 = c => (c.ill.thermo ? '' : 'a thermometer') || (c.ill.fever ? '' : 'fever medicine') || (c.ill.kids > 0 && !c.ill.feverKids ? 'fever medicine made for children' : '') || (c.ill.ors ? '' : 'rehydration salts');
-const I3 = c => I2(c) || (c.ill.dated ? '' : 'log the date on each, and replace what is past it')
-  || (c.ill.enoughOrs === true ? '' : c.ill.enoughOrs === null ? 'say how much one sachet of rehydration salts makes' : 'more rehydration salts')
-  || (c.ill.enoughFever === true ? '' : c.ill.enoughFever === null ? 'enter the daily limit and the days from your fever medicine’s pack' : 'more fever medicine') || (c.ill.masks ? '' : 'masks');
-const I4 = c => I3(c) || (c.ill.repellent ? '' : 'mosquito repellent') || (c.ill.antiseptic ? '' : 'antiseptic') || (c.ill.dressing ? '' : 'waterproof dressings');
-const I5 = c => I4(c) || (c.ill.bags > 0 ? '' : 'list your grab bags as places') || (c.ill.bagsWith >= c.ill.bags ? '' : 'fever medicine and rehydration salts in every grab bag');
-
 export const PARTS = [
   { id: 'aid', name: 'First aid', what: 'Treating an injury when help is far', rungs: [
     { id: 'a1', tier: 1, name: 'Clean cloth and tape', test: 'Something clean to cover a wound, and tape to hold it there', lack: c => (c.aid.kits > 0 ? '' : 'a first-aid kit at home'), either: true },
     { id: 'a2', tier: 2, name: 'A first-aid kit at home', test: `A kit with dressings, bandages, tape, antiseptic and gloves, one for every ${KIT_FOR} people`, lack: A2 },
     { id: 'a3', tier: 3, name: 'In date, and one person trained', test: 'Nothing in the kit past its date, and one person with a first-aid class in date', lack: A3 },
-    { id: 'a4', tier: 4, name: 'A bleeding kit, and the class for it', test: 'A tourniquet with a pressure bandage and gauze, and a bleeding-control class in date', lack: A4, ask: true, say: 'say a pressure bandage and gauze are with it' },
+    { id: 'a4', tier: 4, name: 'The kit, complete', test: 'Everything on the list below: what a bought kit often leaves out', lack: A4 },
     { id: 'a5', tier: 5, name: 'Every adult trained, a kit in every place', test: 'Each adult with a first-aid class in date, and a kit in every place you keep', lack: A5 },
+  ] },
+  { id: 'bleed', name: 'Bleeding', what: 'Stopping heavy bleeding in the minutes before help comes', rungs: [
+    { id: 'b1', tier: 1, name: 'Hands and a clean cloth', test: 'Press hard on the wound with a clean cloth, and keep pressing', lack: c => (K.held(c, 'tq') ? '' : 'a tourniquet at home'), either: true },
+    { id: 'b2', tier: 2, name: 'A tourniquet at home', test: 'A made tourniquet with a windlass, for an arm or a leg', lack: B2 },
+    { id: 'b3', tier: 3, name: 'Gauze and a pressure bandage', test: 'Packing gauze for a wound a tourniquet cannot reach, and a pressure bandage', lack: B3 },
+    { id: 'b4', tier: 4, name: 'The class, shears and a marker', test: 'A bleeding-control class in date, shears to reach the wound, a marker for the time', lack: B4 },
+    { id: 'b5', tier: 5, name: 'Where each adult is, and two trained', test: 'A tourniquet in every grab bag, and two adults with the class in date', lack: B5 },
   ] },
   { id: 'med', name: 'Medicine', what: 'How long daily medicine lasts', applies: c => !!c.med.applies, rungs: [
     { id: 'm1', tier: 1, name: 'Some ahead', test: 'Some of your daily medicine at home, beyond today', lack: M1 },
@@ -254,19 +280,26 @@ export const PARTS = [
     { id: 'm4', tier: 4, name: 'Your next rank, and some in the bag', test: 'As many days as your next rank, or all your prescriber allows, and some of it in a grab bag', lack: M4 },
     { id: 'm5', tier: 5, name: 'A second place, and the cold kept', test: 'Three days of it at a second place you can reach, and a way to keep cold what needs the cold', lack: M5, ask: c => !!c.med.cold, say: 'say how you keep it cold' },
   ] },
+  { id: 'pharm', name: 'Pharmacy', what: 'Common illness and pain, treated at home', rungs: [
+    { id: 'p1', tier: 1, name: 'Something for fever', test: 'Any fever medicine in the home', lack: c => (c.pharm.fever ? '' : 'fever medicine'), either: true },
+    { id: 'p2', tier: 2, name: 'Fever medicine and rehydration salts', test: 'Paracetamol and rehydration salts; with a child, a fever medicine made for children', lack: P2 },
+    { id: 'p3', tier: 3, name: 'In date, enough for everyone', test: 'Both in date, and enough for each person through one illness, by your own packs', lack: P3 },
+    { id: 'p4', tier: 4, name: 'Each job covered', test: 'Allergy, pain with swelling, a bad gut, heartburn, itch: one thing for each, or your word that it is not for you', lack: P4 },
+    { id: 'p5', tier: 5, name: 'Skin, eyes, teeth, and the bags', test: 'Antifungal cream, eye drops and a tooth kit, and fever medicine and rehydration salts in each grab bag', lack: P5 },
+  ] },
+  { id: 'ill', name: 'Illness', what: 'Spotting an illness, and keeping it to one person', rungs: [
+    { id: 'i1', tier: 1, name: 'A cloth over the face', test: 'A cloth mask for the one who is ill, and their cup and towel kept apart', lack: c => (K.held(c, 'masks') ? '' : 'masks'), either: true },
+    { id: 'i2', tier: 2, name: 'Thermometer and masks', test: 'A thermometer to read a fever, and masks', lack: I2 },
+    { id: 'i3', tier: 3, name: 'Repellent, and the danger signs known', test: 'Mosquito repellent unless dengue does not occur where you live, and the fever lines under “Know this” read by every adult', lack: I3, ask: true, say: 'say every adult has read the fever lines under “Know this”' },
+    { id: 'i4', tier: 4, name: 'A sick-room set', test: 'Bleach or disinfectant, and a cup, towel and bin bag set apart', lack: I4 },
+    { id: 'i5', tier: 5, name: 'Masks in every grab bag', test: 'Masks in each grab bag, for a crowded hall', lack: I5 },
+  ] },
   { id: 'toilet', name: 'Toilet and hands', what: 'A toilet and clean hands with no tap', rungs: [
     { id: 't1', tier: 1, name: 'Flush with a bucket', test: 'Your own toilet, flushed with stored water. It works only while the drains do', lack: T1, either: true, aside: c => c.toilet.plan !== 'flush' },      // flushing is another way in: a household that plans on bags is never sent to it
     { id: 't2', tier: 2, name: 'Bags, something that soaks up, soap', test: 'Strong bags that line the toilet, cat litter or sawdust to soak up, and soap', lack: T2 },
     { id: 't3', tier: 3, name: 'Bags for your rank, and sanitiser', test: 'Bags for as many days as the rank you hold, by your own count, and hand sanitiser of 60% alcohol or more', lack: T3 },
     { id: 't4', tier: 4, name: 'Bags for your next rank, a bucket toilet', test: 'Bags for as many days as your next rank, and a bucket toilet with a seat and lid', lack: T4 },
     { id: 't5', tier: 5, name: 'Two buckets, and a tap for hands', test: 'Two lidded buckets, pee and poo apart, and a container with a tap to wash hands under', lack: T5, ask: true, say: 'say you keep a container with a tap for hands' },
-  ] },
-  { id: 'ill', name: 'Illness', what: 'A fever or a bad stomach, seen through at home', rungs: [
-    { id: 'i1', tier: 1, name: 'Something for fever', test: 'Any fever medicine in the home', lack: c => (c.ill.fever ? '' : 'fever medicine'), either: true },
-    { id: 'i2', tier: 2, name: 'Thermometer, fever medicine, rehydration salts', test: 'A thermometer, fever medicine and rehydration salts; with a child, a fever medicine made for children', lack: I2 },
-    { id: 'i3', tier: 3, name: 'In date, enough for everyone, masks', test: 'All of it in date, enough for each person through one illness by your own packs, and masks', lack: I3 },
-    { id: 'i4', tier: 4, name: 'Repellent, antiseptic, waterproof dressings', test: 'Mosquito repellent, antiseptic, and dressings that keep a wound dry', lack: I4 },
-    { id: 'i5', tier: 5, name: 'The same in every grab bag', test: 'Fever medicine and rehydration salts in each grab bag', lack: I5 },
   ] },
 ];
 export const part = id => PARTS.find(p => p.id === id) || null;
@@ -293,7 +326,7 @@ export function readPart(id, c, said) {
   return { id: P.id, name: P.name, what: P.what, applies, tier, rungs, next: applies ? rungs.find(r => r.tier > tier && !r.ok && !(r.aside && r.aside(c))) || null : null };
 }
 
-/** All four parts, and the grade of the whole: the lowest tier among the parts that apply. */
+/** Every part, and the grade of the whole: the lowest tier among the parts that apply. */
 export function read(c, said) {
   const parts = PARTS.map(p => readPart(p.id, c, said)), on = parts.filter(p => p.applies), grade = on.length ? Math.min(...on.map(p => p.tier)) : 0;
   return { parts, grade, weak: on.filter(p => p.tier === grade).map(p => p.id) };
