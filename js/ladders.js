@@ -79,7 +79,7 @@ export const LADDERS = [
     rg(2, 'any', 'Any fan that runs without the mains', 'It runs'),
     rg(3, 'night', 'Runs a night on one charge', '8 hours or more on its lowest speed'),
     rg(4, 'swap', 'Power you can swap in seconds', 'Runs straight from any power bank, on cells you stock, or on a battery that comes out: it never waits on its own cell')],
-  'A fan cools you while the air is under about 35 °C. Hotter than that, do not rely on it.'),
+  'A fan cools you while the air is under about 35 °C. Hotter than that, wet your skin as well. From 40 °C the WHO says to stop using a fan.'),
   ld('trolley', 'Trolley or cart', ['Bob Vila, hand trucks tested', 'https://www.bobvila.com/articles/bob-vila-radio-diy-dolly/'], [
     rg(2, 'any', 'Any trolley or cart with wheels', 'Its wheels turn'),
     rg(3, 'load', 'A stated load', 'The maker states what it carries'),

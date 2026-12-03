@@ -85,9 +85,12 @@ export function missing(item) {
       break;
     case 'fuel': if (cap === null && !isGear(item)) m.push('burn time'); break;
     case 'power': if (cap === null && !isGear(item)) m.push('watt-hours'); break;
-    case 'hygiene': if ((item.type === 'toiletpaper' || item.type === 'soap') && cap === null) m.push('how long it lasts'); break;
+    case 'hygiene': if ((item.type === 'toiletbag' || item.type === 'nappies') && cap === null) m.push('how many in a pack'); break;
     case 'pets': if ((item.type === 'dogfood' || item.type === 'catfood') && cap === null) m.push('how long it lasts'); break;
-    case 'medical': if (num(item.perDay) && cap === null) m.push('doses'); break;
+    case 'medical':
+      if (item.type === 'daily' && !(num(item.perDay) > 0)) m.push('doses a day');
+      if (['daily', 'fever', 'ors'].includes(item.type) && cap === null) m.push(item.type === 'ors' ? 'sachets' : 'doses');
+      break;
   }
   return m;
 }
@@ -403,6 +406,9 @@ export function evaluate(scn, items, s, today, labelOf) {
     needs.push(need('power', 'Power', [line('power', 'Stored power', p.reduce((a, it) => a + (num(it.qty) || 0) * (whGives(it) || 0), 0), 'Wh', powerFor(s, away) * share)], target, { logged: p.length > 0 }));
   }
 
+  // Medicine and hygiene as scenario needs: retired. The app never switches these two areas on (settings.areas), so nothing here is
+  // judged, and Home's number stays water, food and power. Health supplies are read by the Health rules instead (js/health.js),
+  // which count them differently: medicine runs down by the day, and hygiene is counted in bags, not in person-days.
   if (!scn.shops || away) {
     // Every regular medicine the household has logged must be within reach in this scenario.
     const daily = items.filter(it => !it.deleted && it.area === 'medical' && (num(it.perDay) || 0) > 0);

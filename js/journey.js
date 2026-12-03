@@ -191,9 +191,15 @@ export const ROUTE = [
     labels: { no: 'No one', meds: 'Yes, medicine taken every day', power: 'Yes, equipment that runs on power' },
     means: {
       no: 'Then there is nothing extra to plan for here.',
-      meds: 'Keep a spare supply at home and in a bag, and watch its dates. The app does not track medicine yet, so this one is yours to keep an eye on.',
+      meds: 'Keep a spare supply at home and in a bag, and watch its dates. The next step counts how long yours lasts.',
       power: 'Backup power for that equipment comes before everything else. In a power cut, the app puts it first on your list.',
     } },
+
+  // What the household needs to stay well. Every answer is optional and changes a number (js/health.js): how long the daily
+  // medicine lasts, and how long the toilet lasts with no tap. Nothing here asks what a medicine is for.
+  { id: 'needs', kind: 'needs',
+    title: 'What does your household need to stay well?',
+    why: 'Each answer here changes a number: how long your medicine lasts, and how long your toilet lasts with no tap. Every one is optional. None of it is ever sent to an online AI.' },
 
   { id: 'home', kind: 'fact', q: 'homeType',
     title: 'What kind of home is it?',

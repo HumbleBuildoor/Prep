@@ -14,6 +14,7 @@
 //   worn    pieces carried that have no slot      safeL   litres that can be made safe
 //   caps    { have, of }                         jobs the gear covers          pieces  pieces of gear
 //   water   { grade, name, parts: { <id>: { tier, tierName, name } } }      the four parts of the home's water and the grade of the whole
+//   health  { days }                             days with no pharmacy and no tap; null when nothing runs out
 //   items   everything logged                    confirm  imported items still to confirm      drafts  items needing details
 
 const num = v => (typeof v === 'number' && Number.isFinite(v) ? v : null);
@@ -48,6 +49,9 @@ export function diff(a, b) {
     const p = b.water.parts[id], was = (((a.water || {}).parts || {})[id] || {});
     if (p.tier > (was.tier || 0)) add('wpart:' + id, 62, `${p.name} is now ${p.tierName}`, `${was.tierName || 'None'} → ${p.tierName}`);
   }
+  // Health: the days with no pharmacy and no tap. More toilet bags or more medicine ahead is what moves it.
+  const ha = num((a.health || {}).days), hb = num((b.health || {}).days);
+  if (ha !== null && hb !== null && hb - ha >= 0.05) add('health', 64, `${d1(hb - ha)} more ${plural(Number(d1(hb - ha)), 'day', 'days')} with no pharmacy and no tap`, `${d1(ha)} → ${d1(hb)} d`);
   let treatUp = false;
   for (const id of Object.keys(b.ways || {})) {
     const y = (b.ways[id] || {}).n || 0, x = ((a.ways || {})[id] || {}).n || 0;

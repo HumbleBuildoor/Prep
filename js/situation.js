@@ -7,10 +7,13 @@
 const DK = ['dk', 'Not sure'];
 export const KINDS = [['home', 'Home'], ['bag', 'Grab bag'], ['gethome', 'Get-home bag'], ['vehicle', 'Vehicle'], ['safehouse', 'Safe house'], ['storage', 'Storage'], ['other', 'Other']];
 
+/** The answers that are about someone's health or body, or the household's toilet. They stay on the household's own devices: nothing sent to an online AI carries them. */
+export const HEALTH_QS = ['dependence', 'mobility', 'toiletPlan', 'flushL', 'flushes'];
+
 export const SECTIONS = [
   { id: 'people', title: 'Your people', intro: 'Who you are planning for, beyond the head count. Children are counted by age in the first run.', qs: [
     { id: 'mobility', q: 'Can everyone walk a few kilometres carrying a bag?', opts: [['yes', 'Yes'], ['slow', 'With difficulty', 'Someone would struggle on foot, so leaving by car and leaving early matter more.'], ['no', 'Someone cannot', 'Someone cannot leave on foot. Plan around staying put or leaving early by vehicle.']] },
-    { id: 'dependence', q: 'Does anyone depend on daily medication or powered equipment?', opts: [['no', 'No'], ['meds', 'Daily medication', 'Someone depends on daily medication. Keep a spare supply at home and in a bag, and watch its dates. The app does not track medicine yet.'], ['power', 'Powered equipment', 'Someone depends on powered equipment. Backup power for it comes before everything else.']], multi: true },
+    { id: 'dependence', q: 'Does anyone depend on daily medication or powered equipment?', opts: [['no', 'No'], ['meds', 'Daily medication', 'Someone depends on daily medication. Keep a spare supply at home and in a bag, and watch its dates.'], ['power', 'Powered equipment', 'Someone depends on powered equipment. Backup power for it comes before everything else.']], multi: true },
     { id: 'firstaid', q: 'Has anyone had first-aid training?', opts: [['recent', 'Yes, recently'], ['old', 'Yes, long ago'], ['no', 'No', 'Nobody has first-aid training. A basic course is the cheapest preparation there is.']] },
     { id: 'drivers', q: 'How many of you can drive?', opts: [['all', 'All adults'], ['one', 'One', 'Only one of you drives. If that person is hurt or away, the car is not an option.'], ['none', 'None']] },
     { id: 'swim', q: 'Can everyone swim?', opts: [['yes', 'Yes'], ['some', 'Some'], ['no', 'No']] },
@@ -241,13 +244,13 @@ export function findOuts(answers, other) {
 }
 
 /** Plain text of everything answered, for Ask Claude. */
-export function summary(sit, locations, kindOf) {
+export function summary(sit, locations, kindOf, skip) {
   const a = (sit && sit.answers) || {}, notes = (sit && sit.notes) || {}, kinds = (sit && sit.kinds) || {}, other = (sit && sit.other) || {}, lines = [];
   const said = (q, ans, oth) => `${q.q} ${picked(ans, q).map(v => (typeof v === 'number' ? `${v} ${q.num || ''}`.trim() : (q.opts.find(o => o[0] === v) || [v, v])[1])).concat(oth && oth[q.id] ? ['in their own words: ' + oth[q.id]] : []).join(', ')}.`;
   const named = (locations || []).filter(l => kinds[l]).map(l => `${l} is a ${(KINDS.find(k => k[0] === kinds[l]) || ['', kinds[l]])[1].toLowerCase()}`);
   if (named.length) lines.push('Locations: ' + named.join('; ') + '.');
   for (const s of SECTIONS) {
-    const parts = s.qs.filter(q => asked(q, a) && (picked(a, q).length || other[q.id])).map(q => `${q.q} ${picked(a, q).map(v => (typeof v === 'number' ? `${v} ${q.num || ''}`.trim() : (q.opts.find(o => o[0] === v) || [v, v])[1])).concat(other[q.id] ? ['in their own words: ' + other[q.id]] : []).join(', ')}.`);
+    const parts = s.qs.filter(q => !(skip || []).includes(q.id) && asked(q, a) && (picked(a, q).length || other[q.id])).map(q => `${q.q} ${picked(a, q).map(v => (typeof v === 'number' ? `${v} ${q.num || ''}`.trim() : (q.opts.find(o => o[0] === v) || [v, v])[1])).concat(other[q.id] ? ['in their own words: ' + other[q.id]] : []).join(', ')}.`);
     if (notes[s.id]) parts.push('Note: ' + notes[s.id]);
     if (parts.length) lines.push(s.title + ' — ' + parts.join(' '));
   }

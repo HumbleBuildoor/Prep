@@ -10,11 +10,18 @@ export const AREAS = [
     types: [{ id: 'butane', label: 'Butane can' }, { id: 'gas', label: 'Gas cylinder' }, { id: 'other', label: 'Other fuel' }, { id: 'stove', label: 'Stove' }] },
   { id: 'power', name: 'Power', short: 'Power', capLabel: 'Watt-hours in one unit', capUnit: 'Wh',
     types: [{ id: 'powerbank', label: 'Power bank' }, { id: 'station', label: 'Power station' }, { id: 'other', label: 'Other' }, { id: 'light', label: 'Torch or lantern' }] },
-  { id: 'medical', name: 'Medical', short: 'Medical', capLabel: 'Doses in one pack', capUnit: 'doses',
-    types: [{ id: 'daily', label: 'Regular medication' }, { id: 'otc', label: 'Over the counter' }, { id: 'firstaid', label: 'First aid' }, { id: 'other', label: 'Other' }] },
-  { id: 'hygiene', name: 'Hygiene', short: 'Hygiene', capLabel: 'One unit lasts one person (days)', capUnit: 'person-days',
-    types: [{ id: 'toiletpaper', label: 'Toilet paper' }, { id: 'soap', label: 'Soap' }, { id: 'wipes', label: 'Wipes' },
-      { id: 'sanitary', label: 'Sanitary products' }, { id: 'binbags', label: 'Bin bags' }, { id: 'bleach', label: 'Bleach or disinfectant' }, { id: 'other', label: 'Other' }] },
+  // Health supplies (js/health.js). count: what one pack is counted in, for the types that are counted; the rest are kept or not.
+  // The types marked old are the ones these areas had before the Health rules: an item keeps its type, and nothing counts it.
+  { id: 'medical', name: 'Medicine', short: 'Medicine', capLabel: 'Doses in one pack', capUnit: 'doses',
+    types: [{ id: 'daily', label: 'Medicine taken every day', count: 'Doses' }, { id: 'inhaler', label: 'Inhaler' }, { id: 'allergy', label: 'Severe-allergy kit' },
+      { id: 'fever', label: 'Fever medicine', count: 'Doses' }, { id: 'ors', label: 'Rehydration salts', count: 'Sachets' }, { id: 'antiseptic', label: 'Antiseptic' },
+      { id: 'dressing', label: 'Waterproof dressings' }, { id: 'repellent', label: 'Mosquito repellent' }, { id: 'other', label: 'Other medicine' },
+      { id: 'otc', label: 'Over the counter', old: true }, { id: 'firstaid', label: 'First aid', old: true }] },
+  { id: 'hygiene', name: 'Toilet and hands', short: 'Hygiene', capLabel: 'How many in one pack', capUnit: '',
+    types: [{ id: 'toiletbag', label: 'Bags that line the toilet', count: 'Bags' }, { id: 'absorb', label: 'Cat litter or sawdust, to soak up' }, { id: 'soap', label: 'Soap' },
+      { id: 'sanitiser', label: 'Hand sanitiser, 60% alcohol or more' }, { id: 'toiletpaper', label: 'Toilet paper' }, { id: 'wipes', label: 'Wipes' },
+      { id: 'sanitary', label: 'Period supplies' }, { id: 'nappies', label: 'Nappies', count: 'Nappies' }, { id: 'bleach', label: 'Bleach or disinfectant' }, { id: 'other', label: 'Other' },
+      { id: 'binbags', label: 'Bin bags', old: true }] },
   { id: 'pets', name: 'Pets', short: 'Pets', capLabel: 'One pack feeds one pet (days)', capUnit: 'pet-days',
     types: [{ id: 'dogfood', label: 'Dog food' }, { id: 'catfood', label: 'Cat food' }, { id: 'litter', label: 'Litter' }, { id: 'other', label: 'Other' }] },
   // Gear: what is owned and used again, sorted by what it lets the household do (js/gear.js). The id is the one older versions
@@ -29,8 +36,12 @@ export const AREAS = [
 
 // The areas the app works with today. Cooking fuel is kept as its own kind of item but shown inside Power.
 export const ACTIVE = ['water', 'food', 'fuel', 'power', 'pets', 'kit'];
-export const UI_AREAS = [{ id: 'water', name: 'Water', short: 'Water' }, { id: 'food', name: 'Food', short: 'Food' }, { id: 'power', name: 'Power and fuel', short: 'Power' }, { id: 'pets', name: 'Pets', short: 'Pets' }, { id: 'kit', name: 'Gear', short: 'Gear' }];
-export const uiArea = id => (id === 'fuel' ? 'power' : id);
+// Health supplies are shown and edited like any supply, but the scenarios never judge them: Home's number stays water, food and
+// power. The Health rules read them (js/health.js). Medicine and hygiene are shown together as Health.
+export const HEALTH_AREAS = ['medical', 'hygiene'];
+export const UI_AREAS = [{ id: 'water', name: 'Water', short: 'Water' }, { id: 'food', name: 'Food', short: 'Food' }, { id: 'power', name: 'Power and fuel', short: 'Power' }, { id: 'pets', name: 'Pets', short: 'Pets' },
+  { id: 'health', name: 'Health', short: 'Health' }, { id: 'kit', name: 'Gear', short: 'Gear' }];
+export const uiArea = id => (id === 'fuel' ? 'power' : HEALTH_AREAS.includes(id) ? 'health' : id);
 
 export const areaOf = id => AREAS.find(a => a.id === id) || AREAS[1];
 
@@ -56,10 +67,6 @@ export const TEMPLATES = {
   power: [
     { label: 'Power bank 10,000 mAh', set: { name: 'Power bank 10,000 mAh', type: 'powerbank', cap: 37, checkEveryMonths: 3, basis: '10,000 mAh × 3.7 V = 37 Wh stored (estimate; use the Wh printed on the label if there is one).' } },
     { label: 'Power bank 20,000 mAh', set: { name: 'Power bank 20,000 mAh', type: 'powerbank', cap: 74, checkEveryMonths: 3, basis: '20,000 mAh × 3.7 V = 74 Wh stored (estimate; use the Wh printed on the label if there is one).' } },
-  ],
-  hygiene: [
-    { label: 'Soap bar 100 g', set: { name: 'Soap bar 100 g', type: 'soap', unitSize: 100, unit: 'g', cap: 12, basis: '100 g at 250 g per person per month = 12 person-days.' } },
-    { label: 'Toilet roll', set: { name: 'Toilet roll', type: 'toiletpaper' } },
   ],
   kit: [
     { label: 'Torch', set: { name: 'Torch', type: 'light', checkEveryMonths: 6 } },
@@ -196,9 +203,24 @@ export const SOURCES = [
   { what: 'On the move, 2,700 kcal per adult',
     why: 'Midpoint of the "active" estimates for a man (3,000) and a woman (2,400) aged 26 to 30. Carrying a pack on foot can need more.',
     url: 'https://www.fda.gov/media/112972/download', from: 'Dietary Guidelines for Americans' },
-  { what: 'Soap, 250 g per person per month',
-    why: 'Minimum bathing soap in humanitarian hygiene standards. It sets how long a bar lasts.',
-    url: 'https://sswm.info/humanitarian-crises/prolonged-encampments/hygiene-promotion-community-mobilisation/important/selecting-and-distributing-hygiene-items', from: 'Sphere standards' },
+  { what: 'The toilet: 6 pees and 1.1 poos a person a day, until you count your own',
+    why: 'With no tap, each use of the toilet takes a bag. The app starts each person on the medians a review of the medical literature found, with one use to a bag, and marks the figure as an estimate. Your own count on a normal day, and how many uses you put in one bag, take its place. One use to a bag is the app’s own starting point.',
+    url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC4500995/table/T0012', from: 'Rose and others 2015, Critical Reviews in Environmental Science and Technology' },
+  { what: 'A toilet with no tap: bags, something that soaks up, soap',
+    why: 'A state health department’s instructions for when the toilet cannot be flushed: a strong bag inside the bowl or a bucket, cat litter or similar in it, tied when full and kept away from children and pets, and hands washed after.',
+    url: 'https://doh.wa.gov/fj/node/5926', from: 'Washington State Department of Health' },
+  { what: 'Hand sanitiser: 60% alcohol or more',
+    why: 'Soap and water are best. Where there is none, the US health agency says to use a sanitiser of at least 60% alcohol. It does not work well on hands that are visibly dirty.',
+    url: 'https://www.cdc.gov/clean-hands/about/hand-sanitizer.html', from: 'US CDC' },
+  { what: 'Daily medicine: its lowest point, not today’s count',
+    why: 'The app’s own rule. Medicine runs down between restocks, so what you hold today says little. The app counts your doses down from the day you counted them, and reads the lowest point: the days you hold today, less the days until your next restock. Medicine past its date counts for nothing. The app gives no doses and never asks what a medicine is for.',
+    from: 'The app’s own rule' },
+  { what: 'Rehydration salts: a floor for your household',
+    why: 'The WHO calls three or more loose stools a day diarrhoea. Its plan for treating it at home gives 50 to 300 mL of solution after each loose stool, by body weight, and says to see a health worker when a child is no better in three days. The app multiplies the three for each person, and reads what one sachet makes from your own pack. The combination is the app’s own, and the amounts come from a table for children by weight.',
+    url: 'https://medicalguidelines.msf.org/en/viewport/mme/english/appendix-14-plan-rehydration-who-32408338.html', from: 'WHO treatment plan A, as given in the MSF clinical guidelines' },
+  { what: 'A first-aid kit for every four people',
+    why: 'The American Red Cross lists what a first-aid kit for a family of four holds, and says to check it and replace what is out of date. The app asks for one kit for every four people. The scaling is the app’s own.',
+    url: 'https://www.redcross.org/get-help/how-to-prepare-for-emergencies/anatomy-of-a-first-aid-kit.html', from: 'American Red Cross' },
   { what: 'Pet water, 0.3 litres per small pet a day',
     why: 'The veterinary maintenance formula (30 × body weight in kg + 70 ml a day) gives about 0.2 L for a 4 to 5 kg animal. 0.3 L adds a margin. Raise it for larger pets.',
     url: 'https://www.merckvetmanual.com/emergency-medicine-and-critical-care/fluid-therapy/maintenance-fluid-plan-in-animals', from: 'Merck Veterinary Manual' },
