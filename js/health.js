@@ -195,6 +195,7 @@ export function feverCourses(items) {
 export const enough = (have, need, unknown) => (have >= need - 1e-9 ? true : unknown ? null : false);
 
 // ---------- the four parts, each on a ladder ----------
+// A rung may be aside(c): another way in that this household has not chosen. It can still be held, and is never the next step.
 // A rung: { id, tier, name, test, lack(c) (what the app can see is missing, '' when nothing is; absent when it can check nothing),
 // ask (the household must say it too: true, or a function of c), either (its word is enough), say (what to say) }.
 // c is what the app passes in: { held, next (the days of the rank held and of the next one), aid, med, toilet, ill }, described
@@ -223,8 +224,7 @@ const M5 = c => M4(c) || (c.med.second ? '' : `${span(FLOOR)} of it at a second 
 // toilet: { plan, flush (stored water flushes for some days), bagsAny, absorb, soap, sanitiser, days (how long the toilet lasts),
 //   own (its figures are the household's own count), buckets (bucket toilets at home), period, nappies ('' or what is missing) }
 const T2 = c => (c.toilet.bagsAny ? '' : 'bags that line the toilet') || (c.toilet.absorb ? '' : 'something that soaks up: cat litter or sawdust') || (c.toilet.soap ? '' : 'soap') || c.toilet.period || c.toilet.nappies;
-// A household whose plan is bags is not sent to flushing: what it lacks at the bottom is what the bags take.
-const T1 = c => (c.toilet.plan === 'flush' ? (c.toilet.flush ? '' : 'water kept for flushing, and your bucket test') : T2(c));
+const T1 = c => (c.toilet.plan === 'flush' && c.toilet.flush ? '' : 'water kept for flushing, and your bucket test');
 const T3 = c => T2(c) || (c.toilet.own ? '' : 'count your pees and poos on a normal day') || (c.toilet.days >= c.held - 1e-9 ? '' : `bags for ${span(c.held)}`) || (c.toilet.sanitiser ? '' : 'hand sanitiser, 60% alcohol or more');
 const T4 = c => T3(c) || (c.toilet.days >= c.next - 1e-9 ? '' : `bags for ${span(c.next)}`) || (c.toilet.buckets >= 1 ? '' : 'a bucket toilet with a seat and lid');
 const T5 = c => T4(c) || (c.toilet.buckets >= 2 ? '' : 'a second bucket, so pee and poo stay apart');
@@ -255,7 +255,7 @@ export const PARTS = [
     { id: 'm5', tier: 5, name: 'A second place, and the cold kept', test: 'Three days of it at a second place you can reach, and a way to keep cold what needs the cold', lack: M5, ask: c => !!c.med.cold, say: 'say how you keep it cold' },
   ] },
   { id: 'toilet', name: 'Toilet and hands', what: 'A toilet and clean hands with no tap', rungs: [
-    { id: 't1', tier: 1, name: 'Flush with a bucket', test: 'Your own toilet, flushed with stored water. It works only while the drains do', lack: T1, either: true },
+    { id: 't1', tier: 1, name: 'Flush with a bucket', test: 'Your own toilet, flushed with stored water. It works only while the drains do', lack: T1, either: true, aside: c => c.toilet.plan !== 'flush' },      // flushing is another way in: a household that plans on bags is never sent to it
     { id: 't2', tier: 2, name: 'Bags, something that soaks up, soap', test: 'Strong bags that line the toilet, cat litter or sawdust to soak up, and soap', lack: T2 },
     { id: 't3', tier: 3, name: 'Bags for your rank, and sanitiser', test: 'Bags for as many days as the rank you hold, by your own count, and hand sanitiser of 60% alcohol or more', lack: T3 },
     { id: 't4', tier: 4, name: 'Bags for your next rank, a bucket toilet', test: 'Bags for as many days as your next rank, and a bucket toilet with a seat and lid', lack: T4 },
@@ -290,7 +290,7 @@ export function readPart(id, c, said) {
   let gap = null;
   for (const r of rungs) { if (r.tier < 2) continue; if (gap) { if (r.ok) Object.assign(r, { ok: false, miss: gap.miss }); r.can = false; } else if (!r.ok) gap = r; }
   const tier = applies ? rungs.reduce((t, r) => (r.ok ? Math.max(t, r.tier) : t), 0) : 0;
-  return { id: P.id, name: P.name, what: P.what, applies, tier, rungs, next: applies ? rungs.find(r => r.tier > tier && !r.ok) || null : null };
+  return { id: P.id, name: P.name, what: P.what, applies, tier, rungs, next: applies ? rungs.find(r => r.tier > tier && !r.ok && !(r.aside && r.aside(c))) || null : null };
 }
 
 /** All four parts, and the grade of the whole: the lowest tier among the parts that apply. */

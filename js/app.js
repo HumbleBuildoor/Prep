@@ -35,7 +35,7 @@ import * as GR from './grade.js';
 import * as PK from './picks.js';
 import * as H from './health.js';
 
-const APP_VERSION = '1.82.0';
+const APP_VERSION = '1.82.1';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));

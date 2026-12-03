@@ -338,4 +338,6 @@ test('a ladder is climbed in order: a rung above one that waits for the househol
   // The first rung is another way in: Basic is held without it.
   const t = mk({ toilet: { plan: 'bags', bagsAny: true, absorb: true, soap: true } });
   assert.equal(H.readPart('toilet', t, {}).tier, 2);
+  // and a household that plans on bags is not shown as flushing
+  assert.equal(H.readPart('toilet', t, {}).rungs[0].ok, false);
 });
