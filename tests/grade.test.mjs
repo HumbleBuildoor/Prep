@@ -120,9 +120,92 @@ test('kit that fills a slot is graded by its facts too: a watch, eyewear, a radi
   assert.deepEqual(at(G.gradeOf(kit('eyewear', { spec: { z87: 'Z87+', seal: true, antifog: true, lenses: true, milspec: 'APEL' } }))), [5, 'ballistic', null]);
   assert.deepEqual(G.gradeOf(kit('eyewear', { spec: { z87: 'Z87+', seal: true } })).next.miss, ['anti-fog lenses', 'clear and dark lenses']);
   // a radio's rungs are kinds of radio: a satellite messenger is not asked for a licence-free band, and nothing waits for a licence
-  assert.deepEqual(at(G.gradeOf(kit('radio'))), [2, 'fm', 'pair']); assert.deepEqual(at(G.gradeOf(kit('walkie'))), [2, 'fm', 'pair']);      // a walkie-talkie is not licence-free until a page says so
+  assert.deepEqual(at(G.gradeOf(kit('walkie'))), [2, 'fm', 'pair']);      // a walkie-talkie is not licence-free until a page says so
+  assert.deepEqual([G.ladderFor(kit('radio')), at(G.gradeOf(kit('radio')))], [{ where: 'home', id: 'receiver' }, [2, 'any', 'two']]);      // a radio nothing says can talk is a receiver
   assert.deepEqual(at(G.gradeOf(kit('walkie', { spec: { licfree: true } }))), [3, 'pair', 'ham']);
   assert.deepEqual(at(G.gradeOf(kit('walkie', { spec: { ham: true } }))), [4, 'ham', 'sat']); assert.match(G.gradeOf(kit('walkie', { spec: { ham: true } })).you, /licence, before you transmit/);
   assert.deepEqual(at(G.gradeOf(kit('radio', { spec: { sat: true } }))), [5, 'sat', null]);
   assert.deepEqual([G.carried('radio', kit('radio', { spec: { sat: true } })).rung.id, G.carried('radio', kit('radio', { spec: { sat: true } })).by], ['sat', 'facts']);
+});
+
+test('round four: the pieces kept at home that had no rules are graded by what a page states', () => {
+  const kit = (kind, spec, o) => ({ id: 'k', area: 'kit', type: 'tools', kind, qty: 1, ...(spec ? { spec } : {}), ...o });
+  const g = (kind, spec, o) => G.gradeOf(kit(kind, spec, o)), T = (kind, spec, o) => at(g(kind, spec, o));
+  // a fire extinguisher: ABC powder from a named lab at the home minimum, then one that is refilled and hangs on a bracket
+  assert.deepEqual(T('extinguisher'), [2, 'any', 'abc']);
+  assert.deepEqual(T('extinguisher', { fclass: 'ABC', fcert: 'UL', frating: '2-A:10-B:C' }), [3, 'abc', 'metal']);
+  assert.deepEqual(T('extinguisher', { fcert: 'EN 3', frating: '13A 89B' }), [3, 'abc', 'metal']);            // the European scale; a rating with A and B on it is an ABC unit
+  assert.deepEqual(g('extinguisher', { fclass: 'ABC', fcert: 'UL', frating: '1-A:10-B:C' }).next.fails, ['about 2 kg of powder or more: rated 2-A:10-B:C or 13A']);
+  assert.deepEqual(g('extinguisher', { fclass: 'ABC', fcert: 'EN 3', frating: '8A 34B' }).next.fails, ['about 2 kg of powder or more: rated 2-A:10-B:C or 13A']);
+  assert.deepEqual(T('extinguisher', { fclass: 'ABC', fcert: 'MS 1539', agent: 2 }), [3, 'abc', 'metal']); assert.deepEqual(g('extinguisher', { fclass: 'BC', fcert: 'UL', agent: 2 }).next.fails, ['a mark for A, B and C fires']);
+  assert.deepEqual(T('extinguisher', { fclass: 'ABC', fcert: 'UL', frating: '3-A:40-B:C', refill: true, mvalve: true, bracket: true }), [4, 'metal', null]);
+  assert.deepEqual([G.fireOK('2-A:10-B:C'), G.fireOK('1-A:10-B:C'), G.fireOK('2A 10B'), G.fireOK('13A 70B'), G.fireOK('5A 34B'), G.fireOK('4-A:60-B:C'), G.fireOK(''), G.FIRE_KG], [true, false, true, true, false, true, null, 1.8]);
+  assert.match(g('extinguisher').L.note, /lithium/); assert.match(g('extinguisher', { fclass: 'ABC', fcert: 'UL', frating: '3-A:40-B:C', refill: true, mvalve: true, bracket: true }).you, /gauge is in the green, and it hangs on your way out/);
+  // every rung of these ladders says one thing only the household can check
+  for (const [k, spec, o] of [['extinguisher', { fclass: 'ABC', fcert: 'UL', frating: '2-A:10-B:C' }], ['alarm', { sstd: 'UL 217', sealed10: true, s8: true }, { det: 'smoke' }], ['radio', { aa: true, crank: true, ant: true }], ['tarp', { hh: 5000, ties: 16, seams: true }],
+    ['net', { treated: true, whopq: true }], ['fan', { fan_h: 12 }], ['trolley', { load: 150 }], ['trolley', { load: 150, wheel: 25, folds: true }], ['drybag', { zipseal: true, submersible: true }], ['drybag', { rolltop: true, welded: true }]]) assert.equal(g(k, spec, o).you.length > 10, true, k);
+  assert.deepEqual([g('drybag', { zipseal: true, submersible: true }).you, g('drybag', { rolltop: true, welded: true }).you], ['that its zip is pulled fully shut', 'that you roll it three times']);
+  // an alarm is graded by what it detects, once that is said
+  assert.equal(G.ladderFor(kit('alarm')), null); assert.deepEqual(G.ladderFor(kit('alarm', null, { det: 'co' })), { where: 'home', id: 'coalarm' }); assert.deepEqual(G.ladderFor(kit('alarm', null, { det: 'both' })), { where: 'home', id: 'smoke' });
+  const sm = o => ({ det: 'smoke', ...o });
+  assert.deepEqual(T('alarm', null, sm()), [2, 'any', 'listed']);
+  assert.deepEqual(T('alarm', { sstd: 'UL 217', sealed10: true }, sm()), [3, 'listed', 'newer']); assert.deepEqual(T('alarm', { sstd: 'EN 14604', hardwired: true, sensor: 'photoelectric' }, sm()), [3, 'listed', 'newer']);
+  assert.deepEqual(T('alarm', { sstd: 'UL 217', sealed10: true, sensor: 'dual' }, sm()), [4, 'newer', 'linked']); assert.deepEqual(T('alarm', { sstd: 'UL 217', hardwired: true, s8: true, linked: true }, sm()), [5, 'linked', null]);
+  assert.deepEqual(g('alarm', { sstd: 'UL 217' }, sm()).next.miss, ['a battery sealed for 10 years, or mains with a backup']);
+  // one that detects both must pass both sets
+  const both = { det: 'both' }, full = { sstd: 'UL 217', sealed10: true, costd: 'UL 2034', coeol: true };
+  assert.deepEqual(g('alarm', { sstd: 'UL 217', sealed10: true }, both).next.miss, ['its carbon monoxide standard: UL 2034 or EN 50291', 'an end-of-life signal']);
+  assert.deepEqual(T('alarm', full, both), [3, 'listed', 'newer']); assert.deepEqual(g('alarm', { ...full, s8: true }, both).next.miss, ['a display of the carbon monoxide level']);
+  assert.deepEqual(T('alarm', { ...full, s8: true, codisp: true, linked: true }, both), [5, 'linked', null]);
+  // a carbon monoxide alarm: its standard, an end-of-life signal and a battery; then a display with a peak memory
+  const co = { det: 'co' };
+  assert.deepEqual(T('alarm', null, co), [2, 'any', 'listed']); assert.match(g('alarm', null, co).you, /maker’s name/); assert.match(g('alarm', null, co).L.note, /silent at low levels/);
+  assert.deepEqual(T('alarm', { costd: 'EN 50291', coeol: true, cobatt: true }, co), [3, 'listed', 'display']);
+  assert.deepEqual(T('alarm', { costd: 'UL 2034', coeol: true, cobatt: true, codisp: true, copeak: true }, co), [4, 'display', null]);
+  // a radio that only receives: ways to power it, then a phone socket, then stations beyond the country
+  assert.deepEqual(T('radio', { aa: true, crank: true, ant: true }), [3, 'two', 'three']); assert.deepEqual(g('radio', { aa: true, ant: true }).next.miss, ['two ways to power it']);
+  assert.deepEqual(T('radio', { rech: true, crank: true, solar: true, ant: true, usb_out: true }), [4, 'three', 'beyond']);
+  assert.deepEqual(T('radio', { rech: true, crank: true, solar: true, ant: true, usb_out: true, sw: true }), [5, 'beyond', null]);
+  assert.deepEqual(G.ladderFor(kit('radio', { sw: true, ham: true })), { where: 'lo', id: 'radio' });      // one that talks is graded on the contact ladder
+  // a tarp: fabric or a water column, with bands or tie points; then sealed seams and a deeper column
+  assert.deepEqual(T('tarp', { gsm: 190, bands: true }), [3, 'built', 'sealed']); assert.deepEqual(T('tarp', { hh: 2000, ties: 16 }), [3, 'built', 'sealed']);
+  assert.deepEqual(g('tarp', { hh: 1500, ties: 6 }).next.fails, ['170 g/m² or more, or a water column of 2,000 mm or more', 'reinforced bands, or 8 tie points or more']);
+  assert.deepEqual(T('tarp', { hh: 5000, ties: 16, seams: true }), [4, 'sealed', null]); assert.deepEqual(g('tarp', { hh: 2000, ties: 16, seams: true }).next.fails, ['a water column of 3,000 mm or more']);
+  assert.deepEqual([G.TARP_GSM, G.TARP_MM, G.TARP_TIES, G.TARP_PRO_MM, G.NET_MESH, G.FAN_HOURS, G.WHEEL_CM], [170, 2000, 8, 3000, 156, 8, 20]);
+  // a sleeping bag: a tested comfort figure, and the ladder ends there
+  assert.deepEqual(T('blanket'), [2, 'any', 'rated']); assert.deepEqual(T('blanket', { bagstd: true, comfort: 0 }), [3, 'rated', null]); assert.match(g('blanket', { bagstd: true, comfort: 5 }).you, /coldest night.*mat under it/);
+  // a mosquito net: a fine mesh or a treatment, then a treated net on the WHO list
+  assert.deepEqual(T('net', { mesh: 156 }), [3, 'mesh', 'treated']); assert.deepEqual(g('net', { mesh: 100 }).next.fails, ['a mesh of 156 holes per square inch or finer, or a treated net']);
+  assert.deepEqual(T('net', { mesh: 97, treated: true }), [3, 'mesh', 'treated']); assert.deepEqual(T('net', { treated: true, whopq: true }), [4, 'treated', null]); assert.match(g('net').L.note, /Dengue/);
+  // a fan: a night on one charge, then power that swaps. Power that swaps passes the night: there is always another bank
+  assert.deepEqual(T('fan', { fan_h: 12 }), [3, 'night', 'swap']); assert.deepEqual(g('fan', { fan_h: 4 }).next.fails, ['8 hours or more on its lowest speed']);
+  assert.deepEqual(T('fan', { usbpow: true }), [4, 'swap', null]); assert.deepEqual(T('fan', { fan_h: 5, aa: true }), [4, 'swap', null]); assert.match(g('fan').L.note, /35 °C/);
+  // a trolley: a stated load, wheels for rough ground and a fold, then stairs. One that climbs stairs has the wheels
+  assert.deepEqual(T('trolley', { load: 150 }), [3, 'load', 'rough']); assert.deepEqual(g('trolley', { load: 150, wheel: 13, folds: true }).next.fails, ['wheels of 20 cm or more, or six wheels']);
+  assert.deepEqual(T('trolley', { load: 150, wheel: 25, folds: true }), [4, 'rough', 'stairs']); assert.deepEqual(T('trolley', { load: 120, stairs: true, folds: true }), [5, 'stairs', null]);
+  assert.deepEqual(G.fitOf(kit('trolley', { load: 150 }), { heavyKg: 20 }), { have: 150, unit: 'kg', heavy: 20 }); assert.equal(G.fitOf(kit('trolley', { load: 150 }), {}), null); assert.equal(G.fitOf(kit('trolley'), { heavyKg: 20 }), null);
+  // a dry bag: a closure with welded seams, then one that stays dry under water
+  assert.deepEqual(T('drybag', { rolltop: true, welded: true }), [3, 'rolltop', 'submersible']); assert.deepEqual(g('drybag', { rolltop: true }).next.miss, ['welded seams']);
+  assert.deepEqual(T('drybag', { zipseal: true, submersible: true }), [4, 'submersible', null]); assert.deepEqual(T('drybag', { rolltop: true, welded: true, ip: 'IPX7' }), [4, 'submersible', null]);
+  assert.deepEqual(g('drybag', { rolltop: true, welded: true, ip: 'IPX6' }).next.fails, ['a maker’s word that it can be submerged, or IPX7 or IPX8']);
+  assert.equal(G.ladderFor(kit('tape')), null); assert.equal(G.ladderFor(kit('whistle')), null);
+});
+
+test('round four: a mask is graded by what is printed on it, and a hood with a half mask is the top rung', () => {
+  const m = (spec, o) => ({ id: 'm', area: 'kit', type: 'aid', kind: 'masks', qty: 1, ...(spec ? { spec } : {}), ...o });
+  assert.deepEqual(G.ladderFor(m()), { where: 'lo', id: 'mask' });
+  assert.deepEqual(at(G.gradeOf(m())), [2, 'n95', 'straps']); assert.deepEqual(G.gradeOf(m()).next.miss, ['a NIOSH approval number (TC-84A)', 'two head straps, not ear loops']);
+  assert.deepEqual(at(G.gradeOf(m({ mclass: 'KN95' }))), [2, 'n95', 'straps']);                    // a mark alone is Basic
+  assert.deepEqual(at(G.gradeOf(m({ niosh: 'TC-84A-1234', mclass: 'N95' }))), [2, 'n95', 'straps']);   // an approval number and no word of straps: ear loops are a sign of a fake
+  assert.deepEqual(at(G.gradeOf(m({ niosh: 'TC-84A-1234', mclass: 'N95', straps: true }))), [3, 'straps', 'hood']);
+  assert.deepEqual(at(G.gradeOf(m({ hoodstd: 'EN 403' }))), [4, 'hood', 'reusable']);                // a hood is not asked for straps or for NIOSH
+  assert.deepEqual(at(G.gradeOf(m({ niosh: 'TC-84A-9876', mclass: 'P100', halfmask: true }))), [3, 'straps', 'hood']);   // a half mask alone is a Rated respirator
+  // the slot sees the pair: with a hood carried, the half mask stands on the top rung
+  const hood = { id: 'h', rung: 'hood' }, half = { id: 'r', rung: 'straps', spec: { niosh: 'TC-84A-9876', halfmask: true } }, n95 = { id: 'n', rung: 'straps', spec: { niosh: 'TC-84A-1234', straps: true } };
+  assert.deepEqual(G.together('mask', [hood, half]).map(p => p.rung), ['hood', 'reusable']); assert.deepEqual(G.together('mask', [half, hood]).map(p => p.rung), ['reusable', 'hood']);
+  assert.deepEqual(G.together('mask', [half]).map(p => p.rung), ['straps']); assert.deepEqual(G.together('mask', [n95, half]).map(p => p.rung), ['straps', 'straps']);   // no hood, no pair
+  assert.deepEqual(G.together('mask', [hood, n95]).map(p => p.rung), ['hood', 'straps']); assert.deepEqual(G.together('light', [hood, half]).map(p => p.rung), ['hood', 'straps']);
+  assert.deepEqual(G.together('mask', null), []);
+  const lone = { id: 'x', rung: 'hood', spec: { niosh: 'TC-84A-9876', halfmask: true } };      // a half mask its owner called a hood is not its own hood
+  assert.deepEqual(G.together('mask', [lone, n95]).map(p => p.rung), ['hood', 'straps']); assert.deepEqual(G.together('mask', [lone, hood]).map(p => p.rung), ['reusable', 'hood']);
 });

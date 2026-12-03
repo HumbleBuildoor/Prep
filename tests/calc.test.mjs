@@ -1212,7 +1212,12 @@ test('a power bank: one way to count it, whether its watt-hours are printed or w
 
 import * as PL from '../js/ladders.js';
 test('home ladders and what treats water: five rungs of tests, and what tablets and a purifier stand on', () => {
-  assert.deepEqual(PL.LADDERS.map(l => [l.id, l.max, l.rungs.map(r => r.tier).join('')]), [['station', 5, '12345'], ['stove', 3, '123'], ['lantern', 5, '12345'], ['treatment', 5, '12345'], ['toilet', 4, '1234']]);
+  assert.deepEqual(PL.LADDERS.map(l => [l.id, l.max, l.rungs.map(r => r.tier).join('')]), [['station', 5, '12345'], ['stove', 3, '123'], ['lantern', 5, '12345'], ['treatment', 5, '12345'], ['toilet', 4, '1234'],
+    ['extinguisher', 4, '234'], ['smoke', 5, '2345'], ['coalarm', 4, '234'], ['receiver', 5, '2345'], ['tarp', 4, '234'], ['bedding', 3, '23'], ['net', 4, '234'], ['fan', 4, '234'], ['trolley', 5, '2345'], ['drybag', 4, '234']]);
+  // round four: every ladder names where it was read, every rung says its test, and a note is one plain sentence or none
+  for (const l of PL.LADDERS) { assert.match(l.src[1], /^https:\/\//, l.id); assert.equal(l.rungs.every(r => r.name && r.test), true, l.id); assert.equal(typeof l.note, 'string', l.id); }
+  assert.deepEqual(PL.LADDERS.filter(l => l.note).map(l => l.id), ['extinguisher', 'coalarm', 'net', 'fan']);
+  assert.equal(/warrant|lifetime|premium|guarantee/i.test(JSON.stringify(PL.LADDERS.map(l => l.rungs))), false);      // a rung is a test, never a promise
   assert.equal(PL.rungOf('station', 'lfp').tier, 4); assert.equal(PL.rungOf('station', 'nothing'), null); assert.equal(PL.ladder('nothing'), null);
   assert.equal(PL.LADDERS.every(l => l.src && l.src[1].startsWith('https://') && l.rungs.every(r => r.name && r.test)), true);
   assert.deepEqual(WT.CHEMS.map(k => k[0]), ['clo2', 'chlorine', 'iodine']); assert.deepEqual(WT.PROOFS.map(k => k[0]), ['listed', 'lab', 'maker']);

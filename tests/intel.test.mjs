@@ -236,3 +236,63 @@ test('a watch, eyewear and a radio are asked the facts their ladders test, and e
   assert.deepEqual(look(kit('eyewear'), [['seal', 'yes', 'Slim arms fit under goggles and helmets']]).dropped, [{ key: 'seal', why: 'proof' }]);      // worn under a goggle is not a goggle
   assert.deepEqual(look(kit('eyewear'), [['seal', 'yes', 'Low-profile goggle with a face foam']]).facts.map(f => f.value), [true]);
 });
+
+test('round four: what Gear intel asks the pieces kept at home, each fact read from the quoted words', () => {
+  const u = 'https://kit.example/p', rep = { results: [{ url: u, title: 'P' }], cites: [] }, kit = (kind, o) => ({ id: 'k', area: 'kit', type: 'tools', kind, brand: 'Dowsel', model: 'P2', ...o });
+  const read = (it, key, quote, value = 'yes') => { const r = IN.clean({ match: 'exact', facts: [{ key, value, url: u, quote }] }, it, rep); return r.facts.length ? r.facts[0].value : 'DROP:' + r.dropped[0].why; };
+  const ex = kit('extinguisher'), al = kit('alarm'), sm = kit('alarm', { det: 'smoke' }), co = kit('alarm', { det: 'co' }), ra = kit('radio'), mk = kit('masks'), tp = kit('tarp'), bl = kit('blanket'), nt = kit('net'), fn = kit('fan'), tr = kit('trolley'), db = kit('drybag');
+  assert.deepEqual(IN.asksOf(ex), ['fclass', 'frating', 'agent', 'fcert', 'refill', 'mvalve', 'bracket']);
+  assert.deepEqual([IN.asksOf(al).length, IN.asksOf(al)[0], IN.asksOf(sm), IN.asksOf(co), IN.asksOf(kit('alarm', { det: 'both' })).length],
+    [12, 'det', ['sstd', 's8', 'sensor', 'sealed10', 'hardwired', 'linked'], ['costd', 'coeol', 'codisp', 'copeak', 'cobatt'], 11]);
+  assert.deepEqual(IN.asksOf(ra), ['sat', 'licfree', 'ham', 'sw', 'wx', 'ant', 'aa', 'rech', 'crank', 'solar', 'usb_out', 'play_h']); assert.deepEqual(IN.asksOf(kit('walkie')), ['sat', 'licfree', 'ham']);
+  assert.deepEqual([mk, tp, bl, nt, fn, tr, db].map(x => IN.asksOf(x).length), [5, 5, 2, 3, 6, 5, 5]); assert.deepEqual(IN.asksOf(kit('whistle')), []);
+  for (const k of Object.keys(IN.KEYS)) assert.equal(typeof IN.KEYS[k].say === 'string' && IN.KEYS[k].say.length > 10 && !!IN.KEYS[k].label, true, k);      // every fact says what is asked, and has a name
+  const cases = [
+    // a fire extinguisher: both rating scales are read as printed, and an agent weight is not the weight of the whole thing
+    [ex, 'fclass', 'Fights Class A, B and C fires', 'ABC'], [ex, 'fclass', 'UL rated 2-A:10-B:C', 'ABC'], [ex, 'fclass', 'ABC dry chemical', 'ABC'], [ex, 'fclass', 'Rated 5-B:C for kitchens', 'BC'],
+    [ex, 'frating', 'UL rated 2-A:10-B:C', '2-A:10-B:C'], [ex, 'frating', 'Rating: 2A:10B:C', '2-A:10-B:C'], [ex, 'frating', 'Fire rating 13A 89B C', '13A 89B'], [ex, 'frating', 'A high rating', 'DROP:proof'],
+    [ex, 'agent', 'Holds 5 lb of dry chemical agent', 2.3, 5], [ex, 'agent', '2 kg powder charge', 2, 2], [ex, 'agent', 'Weighs 4 kg', 'DROP:proof', 4],
+    [ex, 'fcert', 'UL listed and USCG approved', 'UL'], [ex, 'fcert', 'BSI Kitemark certified to BS EN 3', 'EN 3'], [ex, 'fcert', 'Approved to MS 1539 by SIRIM', 'MS 1539'],
+    [ex, 'refill', 'Rechargeable by a certified professional', true], [ex, 'refill', 'Non-rechargeable, single use', 'DROP:proof'],
+    [ex, 'mvalve', 'Commercial-grade metal valve and trigger', true], [ex, 'bracket', 'Includes a wall bracket', true], [ex, 'bracket', 'Mounting bracket not included', 'DROP:proof'],
+    // an alarm: what it detects, then the tests of that kind
+    [al, 'det', 'Combination smoke and carbon monoxide alarm', 'both'], [al, 'det', 'Carbon monoxide alarm with digital display', 'co'], [al, 'det', 'Photoelectric smoke alarm', 'smoke'],
+    [sm, 'sstd', 'Listed to UL 217', 'UL 217'], [sm, 'sstd', 'Certified to BS EN 14604:2005', 'EN 14604'], [sm, 's8', 'Meets UL 217 8th Edition', true],
+    [sm, 'sensor', 'Dual-sensor: photoelectric and ionization', 'dual'], [sm, 'sensor', 'Optical sensor', 'photoelectric'], [sm, 'sensor', 'Ionization sensing', 'ionization'],
+    [sm, 'sealed10', '10-year sealed lithium battery', true], [sm, 'hardwired', 'Hardwired with battery backup', true],
+    [sm, 'linked', 'Wireless interconnect with up to 24 alarms', true], [sm, 'linked', 'Stand-alone alarm, not interconnectable', 'DROP:proof'],
+    [co, 'costd', 'Conforms to UL 2034', 'UL 2034'], [co, 'costd', 'Kitemarked to BS EN 50291-1:2018', 'EN 50291'], [co, 'coeol', 'End-of-life warning after 10 years', true],
+    [co, 'codisp', 'Digital display shows CO level in ppm', true], [co, 'copeak', 'Peak level memory', true], [co, 'cobatt', 'Battery operated: 2 AA batteries included', true],
+    [co, 'sstd', 'Listed to UL 217', 'DROP:key'],      // a carbon monoxide alarm is not asked the smoke tests
+    // a radio that only receives
+    [ra, 'sw', 'AM/FM/SW bands', true], [ra, 'sw', 'Shortwave 1-9', true], [ra, 'wx', '7 NOAA weather channels', true], [ra, 'ant', 'Telescopic antenna extends to 14 inches', true],
+    [ra, 'rech', 'Built-in 2,600 mAh lithium-ion battery', true], [ra, 'play_h', 'Up to 32 hours of radio play', 32, 32], [ra, 'play_h', 'Charges in 4 hours', 'DROP:proof', 4],
+    // a respirator: an approval number is a number, and ear loops are not head straps
+    [mk, 'niosh', 'NIOSH approved, TC-84A-9315', 'TC-84A-9315'], [mk, 'niosh', 'NIOSH N95 approved', 'DROP:proof'], [mk, 'mclass', 'N95 particulate respirator', 'N95'], [mk, 'mclass', 'KN95 protective mask GB2626', 'KN95'], [mk, 'mclass', 'FFP2 NR', 'FFP2'],
+    [mk, 'straps', 'Two head straps for a secure seal', true], [mk, 'straps', 'Comfortable ear loops, no head straps', 'DROP:proof'], [mk, 'hoodstd', 'Certified to EN 403:2004', 'EN 403'], [mk, 'hoodstd', 'Meets ASTM E2952', 'ASTM E2952'],
+    [mk, 'halfmask', 'Reusable half facepiece respirator', true], [mk, 'halfmask', 'Disposable filtering facepiece', 'DROP:proof'],
+    // a tarp: a size in millimetres is not a water column
+    [tp, 'gsm', 'Fabric weight 190 g/m2', 190, 190], [tp, 'hh', '3,000 mm hydrostatic head', 3000, 3000], [tp, 'hh', 'Measures 3000 mm by 3000 mm', 'DROP:proof', 3000], [tp, 'ties', '19 reinforced tie-out points', 19, 19],
+    [tp, 'bands', 'Six reinforcement bands', true], [tp, 'seams', 'Fully taped seams', true], [tp, 'seams', 'Seam sealing is recommended', 'DROP:proof'],
+    // a sleeping bag: the comfort figure, in either scale, below zero too
+    [bl, 'bagstd', 'Temperature ratings tested to ISO 23537-1', true], [bl, 'comfort', 'Comfort: 5°C / Limit: 0°C', 5], [bl, 'comfort', 'Comfort rating 41°F', 5], [bl, 'comfort', 'Comfort -1 °C', -1], [bl, 'comfort', 'Extreme: -15°C', 'DROP:proof'],
+    // a mosquito net
+    [nt, 'mesh', '156 holes per square inch', 156, 156], [nt, 'mesh', '25 holes/cm²', 161, 25], [nt, 'treated', 'Long-lasting insecticidal net with deltamethrin', true], [nt, 'treated', 'Untreated polyester net', 'DROP:proof'], [nt, 'whopq', 'WHO prequalified', true],
+    // a fan
+    [fn, 'fan_h', 'Runs up to 40 hours on low', 40, 40], [fn, 'usbpow', 'USB-C powered: runs from any power bank', true], [fn, 'swap', 'Removable battery pack', true], [fn, 'mains', 'Includes AC adapter', true],
+    // a trolley: pounds and inches are turned, and a folded thickness is not a wheel
+    [tr, 'load', 'Load capacity 330 lb', 150, 330], [tr, 'load', '150 kg max load', 150, 150], [tr, 'wheel', '10-inch pneumatic wheels', 25, 10], [tr, 'wheel', 'Folds to 10 in thick', 'DROP:proof', 10],
+    [tr, 'six', '6-wheel design', true], [tr, 'folds', 'Folds flat for storage', true], [tr, 'stairs', 'Tri-wheel stair climbing system', true],
+    // a dry bag
+    [db, 'rolltop', 'Roll-top closure with buckle', true], [db, 'zipseal', 'Waterproof zipper keeps water out', true], [db, 'welded', 'RF-welded seams', true], [db, 'welded', 'Stitched and taped seams', 'DROP:proof'],
+    [db, 'submersible', 'Fully submersible', true], [db, 'submersible', 'Not designed for submersion', 'DROP:proof'], [db, 'ip', 'Rated IPX7', 'IPX7'],
+  ];
+  for (const [it, key, quote, want, said] of cases) assert.deepEqual(read(it, key, quote, said === undefined ? 'yes' : said), want, `${key}: ${quote}`);
+  // what an alarm detects is kept on the piece, and decides what it is asked next time
+  const got = IN.clean({ match: 'exact', facts: [{ key: 'det', value: 'both', url: u, quote: 'Smoke and carbon monoxide alarm' }, { key: 'sstd', value: 'x', url: u, quote: 'Listed to UL 217' }, { key: 'comfort', value: 1, url: u, quote: 'Comfort 5 °C' }] }, al, rep);
+  assert.deepEqual(got.facts.map(IN.sayFact), ['Detects: smoke and carbon monoxide', 'Smoke standard: UL 217']); assert.deepEqual(got.dropped, [{ key: 'comfort', why: 'key' }]);
+  const { patch } = IN.patchOf(al, got.facts, '2026-12-03', '3 Dec 2026');
+  assert.deepEqual([patch.det, patch.spec, patch.intelAt], ['both', { sstd: 'UL 217' }, '2026-12-03']);
+  assert.deepEqual([IN.stateOf(al), IN.stateOf({ ...al, det: 'both' }), IN.gradable(al), IN.gradable(kit('tape'))], ['none', 'plain', true, false]);
+  assert.equal(IN.sayFact(IN.clean({ match: 'exact', facts: [{ key: 'comfort', value: 5, url: u, quote: 'Comfort: 5°C' }] }, bl, rep).facts[0]), 'Comfort 5 °C');
+});

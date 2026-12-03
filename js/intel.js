@@ -92,6 +92,80 @@ export const KEYS = {
   seal: flag('Sealed to the face', 'it has a foam seal or gasket against the face, or is itself a goggle', /\bfoam\b|\bgasket\b|\bgoggles?\b/i, { not: /(?:under|over|beneath|with|fits?) (?:your |a |most |any )?goggles/i }),
   antifog: flag('Anti-fog', 'its lenses are anti-fog', /anti[- ]?fog/i),
   lenses: flag('Clear and dark lenses', 'it comes with both clear and dark lenses, or its lenses can be swapped', /interchangeable|clear and (?:smoke|dark|tinted|gr[ae]y)|(?:smoke|dark|tinted|gr[ae]y) and clear|spare lens|lens kit|photochromic/i),
+  // Round four of the audit. A fire extinguisher: a rating reads 2-A:10-B:C in North America and 13A 89B C in Europe
+  fclass: { label: 'Fires', grade: true, say: 'which classes of fire it is marked for, in the page\'s own words, such as ABC',
+    read: [[/\b\d{1,2}-?A[:,\s]+\d{1,3}-?B[:,\s]*C\b/i, 'ABC'], [/\bA[-:, ]{0,2}B[-:, ]{0,2}C\b|\bA, ?B (?:and|&) C\b/, 'ABC'], [/\bB[-:, ]{0,2}C\b/, 'BC']] },
+  frating: { label: 'Rating', grade: true, say: 'its fire rating exactly as printed, such as 2-A:10-B:C or 13A 89B C',
+    read: [[/\b(\d{1,2})-?A:\s?(\d{1,3})-?B:?\s?C\b/i, m => `${m[1]}-A:${m[2]}-B:C`], [/\b(\d{1,2})-A[,\s]+(\d{1,3})-B[,:\s]*C\b/i, m => `${m[1]}-A:${m[2]}-B:C`], [/\b(\d{1,2})\s?A[,&\s]+(\d{2,3})\s?B/i, m => `${m[1]}A ${m[2]}B`]] },
+  agent: { label: 'Powder', unit: 'kg', grade: true, lo: 0.3, hi: 20, dp: 1, say: 'the weight of extinguishing agent it holds, not its total weight',
+    units: [unit('kg\\b|kilos?\\b|kilograms?\\b'), unit('lbs?\\b|pounds?\\b', 0.4536)], also: /agent|powder|chemical|capacity|charge|extinguish/i },
+  fcert: { label: 'Certified by', grade: true, say: 'the lab or standard it is certified by, such as UL, ULC, CSA, FM, ETL, EN 3 with a Kitemark, or MS 1539',
+    read: [[/\bULC\b/, 'ULC'], [/\bUL\b/, 'UL'], [/\bCSA\b/, 'CSA'], [/\bFM\b/, 'FM'], [/\bETL\b/, 'ETL'], [/kitemark|\bEN ?3\b/i, 'EN 3'], [/\bMS ?1539\b|\bSIRIM\b/i, 'MS 1539'], [/\bAS\/?NZS ?1841\b/i, 'AS/NZS 1841']] },
+  refill: flag('Refillable', 'it can be recharged or refilled after use', /\brechargeable\b|\brefillable\b|can be (?:recharged|refilled)/i, { not: /non[- ]?rechargeable|not rechargeable|disposable|single[- ]use/i }),
+  mvalve: flag('Metal valve', 'its valve, head or handle is metal', /metal (?:valve|head|handle|trigger)|all[- ]metal|(?:aluminium|aluminum|brass|steel) (?:valve|head|handle)/i),
+  bracket: flag('Wall bracket', 'it comes with a wall bracket or hanger', /\bbracket\b|wall (?:mount|hook|hanger)|\bhanger\b|mounting (?:strap|hook)/i, { not: /bracket[^.;]{0,20}not included|not included[^.;]{0,20}bracket/i }),
+  // An alarm: what it detects is said first, and the tests of each kind follow
+  det: { label: 'Detects', feeds: 'det', names: { smoke: 'smoke', co: 'carbon monoxide', both: 'smoke and carbon monoxide' }, say: 'what it detects, in the page\'s own words: smoke, carbon monoxide, or both',
+    read: [[/smoke[^.;]{0,60}(?:carbon monoxide|\bCO (?:alarm|detector|sensor|detection|gas)|& CO\b|and CO\b)|(?:carbon monoxide|\bCO\b)[^.;]{0,60}smoke/i, 'both'], [/carbon monoxide|\bCO (?:alarm|detector|sensor|detection|gas)/i, 'co'], [/smoke/i, 'smoke']] },
+  sstd: { label: 'Smoke standard', grade: true, say: 'the smoke alarm standard it is certified to, such as UL 217, EN 14604 or AS 3786',
+    read: [[/\bUL ?217\b/i, 'UL 217'], [/\bEN ?14604\b/i, 'EN 14604'], [/\bAS ?3786\b/i, 'AS 3786'], [/\bULC[- ]?S531\b/i, 'ULC-S531']] },
+  s8: flag('Newer fire tests', 'it is listed to UL 217 8th edition or later', /\b(?:8|9|10)th ed(?:ition)?\b|\b(?:eighth|ninth|tenth) edition\b/i),
+  sensor: { label: 'Sensor', grade: true, say: 'its smoke sensor, in the page\'s own words: photoelectric, ionization, or both',
+    read: [[/dual[- ]sens\w+|photo[- ]?electric[^.;]{0,40}ioni[sz]ation|ioni[sz]ation[^.;]{0,40}photo[- ]?electric/i, 'dual'], [/photo[- ]?electric|\boptical\b/i, 'photoelectric'], [/ioni[sz]ation/i, 'ionization']] },
+  sealed10: flag('Sealed 10-year battery', 'it has a sealed battery that lasts 10 years', /(?:10|ten)[- ]year[^.;]{0,30}(?:sealed|battery|lithium)|sealed[^.;]{0,30}(?:10|ten)[- ]year/i),
+  hardwired: flag('Mains with a backup', 'it is wired to the mains and has a battery backup', /hard[- ]?wired[^.;]{0,60}back[- ]?up|mains[^.;]{0,60}back[- ]?up|back[- ]?up[^.;]{0,60}(?:hard[- ]?wired|mains)/i),
+  linked: flag('Links to others', 'it links with other alarms so that all sound together', /inter[- ]?connect\w*|inter[- ]?link\w*|wireless(?:ly)? (?:link|connect)\w*/i, { not: /\b(?:not|non|no)[- ]?inter[- ]?(?:connect|link)|stand[- ]?alone/i }),
+  costd: { label: 'CO standard', grade: true, say: 'the carbon monoxide alarm standard it is certified to, such as UL 2034, EN 50291 or CSA 6.19',
+    read: [[/\bUL ?2034\b/i, 'UL 2034'], [/\bEN ?50291\b/i, 'EN 50291'], [/\bCSA ?6\.19\b/i, 'CSA 6.19']] },
+  coeol: flag('Says when it is spent', 'it gives an end-of-life warning', /end[- ]of[- ](?:unit[- ])?life|replace (?:alarm|unit)|sensor life/i, { neg: false }),
+  codisp: flag('Shows the level', 'it has a display that shows the carbon monoxide level', /display[^.;]{0,60}(?:ppm|levels?|\bCO\b|carbon monoxide)|(?:ppm|levels?)[^.;]{0,40}display|shows? (?:the )?(?:CO|carbon monoxide) (?:levels?|concentration)/i),
+  copeak: flag('Remembers the peak', 'it has a peak-level memory', /peak[- ](?:level[- ])?(?:memory|reading|value)/i),
+  cobatt: flag('Works in an outage', 'it runs on a battery, or has a battery backup', /battery[- ](?:powered|operated|backup|back-up)|sealed[^.;]{0,20}battery|\b(?:AA|AAA|9[- ]?V(?:olt)?)\b[^.;]{0,20}batter|back[- ]?up battery|lithium battery/i),
+  // A radio that only receives
+  sw: flag('Shortwave', 'it receives shortwave broadcasts', /[Ss]hort[- ]?[Ww]ave|\bSW\d?\b/),
+  wx: flag('Alert band', 'it receives an official weather or emergency alert band', /\bNOAA\b|weather (?:band|alerts?|radio)|\bWB\b|emergency alerts?/i),
+  ant: flag('Telescoping antenna', 'it has a telescoping antenna', /telescop\w+ (?:antenna|aerial)|(?:antenna|aerial)[^.;]{0,20}telescop|extend\w* (?:antenna|aerial)|pull[- ]out (?:antenna|aerial)/i),
+  rech: flag('Built-in battery', 'it has a rechargeable battery built in', /rechargeable|built[- ]in[^.;]{0,20}batter|\b\d[\d,]{2,5}\s?mAh\b|lithium[- ]ion/i, { not: /non[- ]?rechargeable|not rechargeable/i }),
+  play_h: { label: 'Plays', unit: 'h', grade: true, lo: 1, hi: 2000, say: 'how many hours of radio it plays on one charge or one set of cells, quoted with the word radio or play', units: HOURS, also: /radio|play|listen|broadcast/i },
+  // A respirator: what NIOSH prints on an approved one, and what a fake lacks
+  niosh: { label: 'NIOSH approval', grade: true, say: 'its NIOSH approval number exactly as printed, such as TC-84A-1234', read: [[/\bTC[- ]?(84A|21C|23C)[- ]?(\d{3,4}[A-Z]?)\b/i, m => `TC-${m[1].toUpperCase()}-${m[2].toUpperCase()}`]] },
+  mclass: { label: 'Filter class', grade: true, say: 'its filter class as marked, such as N95, P100, FFP2 or KN95',
+    read: [[/\b([NRP](?:95|99|100))\b/, m => m[1]], [/\bFFP ?([123])\b/i, m => `FFP${m[1]}`], [/\bKN95\b/i, 'KN95'], [/\bKF94\b/i, 'KF94']] },
+  straps: flag('Head straps', 'it is held by straps round the head, not ear loops', /head[- ]?(?:straps?|bands?)|headbands?|straps? (?:that go |go )?(?:a)?round the head|head harness/i, { not: /ear[- ]?loops?/i }),
+  hoodstd: { label: 'Hood standard', grade: true, say: 'for a smoke escape hood, the standard it meets: EN 403 or ASTM E2952', read: [[/\bEN ?403\b/i, 'EN 403'], [/\bASTM ?E ?2952\b/i, 'ASTM E2952']] },
+  halfmask: flag('Reusable half mask', 'it is a reusable half-mask respirator that takes filters', /half[- ]?(?:mask|face(?:piece)?)|elastomeric/i, { not: /filtering face ?piece|disposable/i }),
+  // A tarp
+  gsm: { label: 'Fabric', unit: 'g/m²', grade: true, lo: 20, hi: 1000, dp: 0, say: 'the weight of its fabric in grams per square metre', units: [unit('g\\s?\\/\\s?m\\s?(?:2|²)|gsm\\b|grams? per square met(?:er|re)')] },
+  hh: { label: 'Water column', unit: 'mm', grade: true, lo: 300, hi: 60000, say: 'its waterproof rating as a water column (hydrostatic head) in mm', units: [unit('mm\\b')], also: /hydrostatic|water ?column|waterproof|\bHH\b|rating/i },
+  ties: { label: 'Tie points', grade: true, lo: 1, hi: 60, say: 'how many tie-out points, loops or grommets it has',
+    units: [unit('(?:reinforced |webbing |perimeter |total )?(?:tie[- ]?outs?|tie[- ]?downs?|tie[- ]?points?|guy[- ]?(?:out )?points?|loops?|grommets?|eyelets?|attachment points?)')] },
+  bands: flag('Reinforced bands', 'it has reinforcement bands or a reinforced hem', /reinforc\w+ (?:bands?|hems?|edges?|corners?)|(?:bands?|hems?|edges?|corners?)[^.;]{0,20}reinforc/i),
+  seams: flag('Sealed seams', 'its seams are sealed, taped or welded', /seam[- ]?(?:sealed|taped)|(?:sealed|taped|welded) (?:ridge ?line|ridge|seams?)|seams? (?:are |is )?(?:fully |factory[- ])?(?:sealed|taped|welded)/i, { not: /un[- ]?sealed|seam[- ]?seal(?:er|ing|ant) (?:is )?(?:recommended|required|needed)/i }),
+  // A sleeping bag
+  bagstd: flag('Tested rating', 'its temperature rating is tested to ISO 23537 or EN 13537', /\bISO ?23537\b|\bEN ?13537\b/i),
+  comfort: { label: 'Comfort', unit: '°C', grade: true, say: 'its comfort temperature, quoted with the word comfort',
+    read: [[/comfort[^.;\d-]{0,40}(-?\d+(?:\.\d+)?)\s?°?\s?C\b/i, m => Number(m[1])], [/comfort[^.;\d-]{0,40}(-?\d+(?:\.\d+)?)\s?°?\s?F\b/i, m => Math.round((Number(m[1]) - 32) / 1.8)]] },
+  // A mosquito net
+  mesh: { label: 'Mesh', unit: 'holes/in²', grade: true, lo: 20, hi: 2000, dp: 0, say: 'its mesh, as holes per square inch or per square centimetre',
+    units: [unit('holes?\\s?(?:per|\\/)\\s?(?:sq(?:uare)?\\.?\\s?in(?:ch)?|in(?:ch)?\\s?(?:2|²))|mesh\\b'), unit('holes?\\s?(?:per|\\/)\\s?(?:sq(?:uare)?\\.?\\s?cm|cm\\s?(?:2|²)|square centimet(?:er|re))', 6.4516)] },
+  treated: flag('Insecticide-treated', 'it is treated with insecticide', /insecticid\w+|permethrin|deltamethrin|alpha[- ]?cypermethrin|\bLLIN\b|\bITN\b/i, { not: /un[- ]?treated|not treated|insecticide[- ]free|no insecticide/i }),
+  whopq: flag('On the WHO list', 'it is prequalified or recommended by WHO', /\bWHO\b[^.;]{0,40}(?:[Pp]requalif\w+|[Rr]ecommend\w+|[Aa]pprov\w+|list)|(?:[Pp]requalif\w+|[Aa]pproved|[Rr]ecommended)[^.;]{0,30}\bWHO\b|\bWHOPES\b/),
+  // A fan
+  fan_h: { label: 'Runs', unit: 'h', grade: true, lo: 0.5, hi: 500, say: 'how many hours it runs on its lowest speed on one charge or one set of cells', units: HOURS, also: /low|min(?:imum)? speed|up to|run ?time|battery|hours? of/i },
+  usbpow: flag('Runs from a power bank', 'it runs straight from a USB power source such as a power bank', /usb[- ]?(?:c[- ])?power(?:ed)?|power(?:ed)? (?:by|via|from|through) (?:a |any )?(?:usb|power ?bank)|(?:while|when) (?:it is |being )?charging/i),
+  swap: flag('Battery you can swap', 'its battery can be taken out and swapped', /(?:removable|replaceable|swappable|interchangeable|detachable) batter|tool batter|battery (?:pack )?(?:is |can be )?(?:removable|replaceable|swapp\w+)/i),
+  mains: flag('Runs from the mains', 'it also runs from a wall socket', /\bAC (?:power|adapter|adaptor|cord)\b|\bmains\b|wall (?:outlet|socket|plug|adapter|adaptor)|\bcorded\b/i),
+  // A trolley
+  load: { label: 'Carries', unit: 'kg', grade: true, lo: 5, hi: 2000, dp: 0, say: 'the load it is rated to carry', units: [unit('kg\\b|kilos?\\b|kilograms?\\b'), unit('lbs?\\b|pounds?\\b', 0.4536)], also: /load|capacity|carr|hold|rated|weight limit|max/i },
+  wheel: { label: 'Wheels', unit: 'cm', grade: true, lo: 3, hi: 80, dp: 0, say: 'the diameter of its main wheels', units: [unit('cm\\b'), unit('mm\\b', 0.1), unit('in(?:ch(?:es)?)?\\b', 2.54)], also: /wheel|tyre|tire|caster/i },
+  six: flag('Six wheels', 'it rolls on six wheels', /\b(?:6|six)[- ]wheel/i),
+  folds: flag('Folds', 'it folds flat', /\bfold(?:s|ing|able|ed)?\b|collaps\w+/i, { not: /non[- ]?folding|does not fold/i }),
+  stairs: flag('Climbs stairs', 'it has three-wheel clusters that climb stairs', /stair[- ]?climb\w*|tri[- ]?wheel|three[- ]wheel (?:cluster|assembl)\w*|climbs? stairs/i),
+  // A dry bag
+  rolltop: flag('Roll-top', 'it closes with a roll-top', /roll[- ]?top|roll[- ]down/i),
+  zipseal: flag('Waterproof zip', 'it closes with a waterproof zip or a press seal', /water(?:proof|tight)[^.;]{0,20}zip|zip[^.;]{0,30}(?:waterproof|watertight|airtight|submersible)|press[- ]?seal/i),
+  welded: flag('Welded seams', 'its seams are welded', /weld(?:ed|ing)/i, { not: /stitched|sewn/i }),
+  submersible: flag('Submersible', 'its maker states it can be submerged', /\bsubmersi\w+|\bsubmer[gs]\w+|under ?water|\bimmersion\b/i),
   usb_out: flag('Charges a phone', 'it has a USB output that charges a phone', /\busb\b[^.;]{0,30}\bout(?:put)?\b|charges? (?:a |your |other |small )?(?:phones?|devices?)|power ?bank/i),
   burn: { label: 'Burns', unit: 'g/h', grade: true, lo: 1, hi: 5000, say: 'the gas it burns at full flame, in grams an hour', units: [unit('g\\s*\\/\\s*h\\b')] },
 };
@@ -105,11 +179,21 @@ const str = v => String(v ?? '').replace(/\s+/g, ' ').trim();
 const numOf = v => { const n = typeof v === 'number' ? v : Number(String(v ?? '').replace(/,/g, '').match(/-?\d+(?:\.\d+)?/)?.[0] ?? NaN); return Number.isFinite(n) ? n : null; };
 const same = (a, b) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
 
+// What a piece of kit is asked, by its tile: the facts its ladder tests (grade.js). An alarm is asked what it detects first, and
+// then only the tests of that kind; one whose kind nobody has said is asked both sets.
+const SMOKE_ASKS = ['sstd', 's8', 'sensor', 'sealed10', 'hardwired', 'linked'], CO_ASKS = ['costd', 'coeol', 'codisp', 'copeak', 'cobatt'];
+const KIT_ASKS = {
+  watch: ['wr', 'gps', 'abc', 'solar', 'batt_d', 'sat'], eyewear: ['z87', 'milspec', 'seal', 'antifog', 'lenses'], walkie: ['sat', 'licfree', 'ham'],
+  radio: ['sat', 'licfree', 'ham', 'sw', 'wx', 'ant', 'aa', 'rech', 'crank', 'solar', 'usb_out', 'play_h'],
+  extinguisher: ['fclass', 'frating', 'agent', 'fcert', 'refill', 'mvalve', 'bracket'],
+  alarm: it => (it.det === 'smoke' ? SMOKE_ASKS : it.det === 'co' ? CO_ASKS : it.det === 'both' ? [...SMOKE_ASKS, ...CO_ASKS] : ['det', ...SMOKE_ASKS, ...CO_ASKS]),
+  masks: ['niosh', 'mclass', 'straps', 'hoodstd', 'halfmask'], tarp: ['gsm', 'hh', 'ties', 'bands', 'seams'], blanket: ['bagstd', 'comfort'], net: ['mesh', 'treated', 'whopq'],
+  fan: ['fan_h', 'usbpow', 'aa', 'swap', 'rech', 'mains'], trolley: ['load', 'wheel', 'six', 'folds', 'stairs'], drybag: ['rolltop', 'zipseal', 'welded', 'ip', 'submersible'],
+};
 /** What is asked about a piece, by what kind of thing it is. A piece of plain kit is asked for other facts only. */
 export function asksOf(it) {
   if (!it) return [];
-  if (it.area === 'kit') return it.kind === 'watch' ? ['wr', 'gps', 'abc', 'solar', 'batt_d', 'sat'] : it.kind === 'eyewear' ? ['z87', 'milspec', 'seal', 'antifog', 'lenses']
-    : it.kind === 'radio' || it.kind === 'walkie' ? ['sat', 'licfree', 'ham'] : [];
+  if (it.area === 'kit') { const a = KIT_ASKS[it.kind]; return typeof a === 'function' ? a(it) : a || []; }
   if (it.area === 'power' && it.type === 'light') return ['lantern', 'solarlight'].includes(it.kind) ? ['lumens', 'runtime', 'low_h', 'aa', 'crank', 'solar', 'usb_out']
     : ['lumens', 'runtime', 'low_h', 'ip', 'regulated', 'dual', 'lock', 'usb_c', 'aa', 'drop_m'];
   if (it.area === 'power') return it.type === 'station' ? ['wh', 'out_w', 'surge_w', 'cells', 'cycles', 'solar_w', 'car_in'] : ['wh', 'mah', 'pd_w', 'two_out', 'ip', 'gives_pct'];
@@ -129,6 +213,7 @@ export function stateOf(it) {
   const cap = numOf(it.cap);
   if (feeds.some(k => KEYS[k].feeds === 'cap') && (cap === null || !(cap > 0))) return 'none';
   if (feeds.includes('kind') && !str(it.kind)) return 'none';
+  if (feeds.includes('det') && !str(it.det)) return 'none';
   return /estimate/i.test(str(it.basis)) ? 'estimate' : 'ok';
 }
 const ORDER = { none: 0, estimate: 1, plain: 2, ok: 3 };
@@ -233,7 +318,7 @@ export function checkFact(f, asks, reply) {
     let value;
     for (const [re, v] of K.read) { const m = re.exec(quote); if (m) { value = typeof v === 'function' ? v(m) : v; break; } }
     if (value === undefined) return { drop: 'proof' };
-    return { ...base, label: K.label, value, ...(K.names ? { text: K.names[value] } : {}), unit: '', feeds: K.feeds || null, grade: !!K.grade, proof: mine.some(c => overlap(c.text, quote)) ? 'page' : 'quote' };
+    return { ...base, label: K.label, value, ...(K.names ? { text: K.names[value] } : {}), unit: K.unit || '', feeds: K.feeds || null, grade: !!K.grade, proof: mine.some(c => overlap(c.text, quote)) ? 'page' : 'quote' };
   }
   if (K.words) {
     const value = str(f.value).toLowerCase();
@@ -300,6 +385,7 @@ export function ticked(draft, f, it) {
   if (f.feeds === 'cap') { const v = f.key === 'mah' ? whOfMah(f.value) : f.value, cur = it.area === 'power' ? whStored(it) : numOf(it.cap); return cur === null || !same(cur, v) || (f.key === 'wh' && /estimate/i.test(str(it.basis))); }
   if (f.feeds === 'kind') return str(it.kind) !== f.value;
   if (f.feeds === 'chem') return str(it.chem) !== f.value;
+  if (f.feeds === 'det') return str(it.det) !== f.value;
   if (f.grade) return !it.spec || it.spec[f.key] !== f.value;
   return true;
 }
@@ -316,12 +402,13 @@ export const sayFact = f => (f.value === true ? f.label : `${f.label}${typeof f.
 export function patchOf(it, facts, iso, day) {
   const patch = {}, picked = (facts || []).filter(Boolean), by = k => picked.find(f => f.key === k), basis = [];
   const src = f => (f.from === 'label' ? `printed on its label (your photo, ${day})` : `"${f.quote}" (${f.host}, looked up ${day})`);
-  const wh = by('wh'), mah = by('mah'), litres = by('litres'), kind = by('kind'), tab = by('tab');
+  const wh = by('wh'), mah = by('mah'), litres = by('litres'), kind = by('kind'), tab = by('tab'), det = by('det');
   if (wh) { patch.cap = wh.value; basis.push(`${fig(wh.value)} Wh as the maker states it: ${src(wh)}.`); }
   else if (mah) { patch.cap = whOfMah(mah.value); basis.push(`${fig(mah.value)} mAh × ${MAH_VOLTS} V = ${patch.cap} Wh stored (estimate from the maker's mAh: ${src(mah)}).`); }
   if (litres) { patch.cap = litres.value; basis.push(`One unit treats ${fig(litres.value)} L: ${src(litres)}.`); }
   if (kind) { patch.kind = kind.value; basis.push(`Kind "${kind.value}" by the maker's own claims: ${src(kind)}.`); }
   if (tab) { patch.chem = tab.value; basis.push(`Chemical "${tab.text || tab.value}": ${src(tab)}.`); }
+  if (det) patch.det = det.value;      // what an alarm detects decides which tests it is graded by
   if (basis.length) patch.basis = basis.join(' ');
   const rest = picked.filter(f => !f.feeds);
   if (rest.length) {
@@ -329,7 +416,7 @@ export function patchOf(it, facts, iso, day) {
     const old = String(it.notes || '').split('\n').filter(l => !/^Gear intel /.test(l.trim()) && l.trim());
     patch.notes = [...old, line].join('\n');
   }
-  const filled = (wh || mah ? 1 : 0) + (litres ? 1 : 0) + (kind ? 1 : 0) + (tab ? 1 : 0) + rest.length;
+  const filled = (wh || mah ? 1 : 0) + (litres ? 1 : 0) + (kind ? 1 : 0) + (tab ? 1 : 0) + (det ? 1 : 0) + rest.length;
   if (filled) patch.intelAt = iso;
   // The facts a ladder tests are kept on the piece, each under its key, beside the ones an earlier lookup found. A piece that
   // was looked up carries the list even when it is empty: that is how the app knows the facts were asked for.

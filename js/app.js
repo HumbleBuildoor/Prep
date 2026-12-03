@@ -34,7 +34,7 @@ import * as CP from './compass.js';
 import * as GR from './grade.js';
 import * as PK from './picks.js';
 
-const APP_VERSION = '1.79.0';
+const APP_VERSION = '1.80.0';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -2599,7 +2599,9 @@ function openItem(id, preset, startArea, opts) {
         <label class="f">Cooking time on the pack, min<input id="i-cookmin" type="number" inputmode="decimal" min="0" step="1" value="${esc(val(v.cookMin))}" placeholder="${v.category ? C.cookMinOf({ category: v.category }) + ' if left blank' : 'Blank: a typical time'}"></label>
         <div id="i-kwarn"></div></fieldset>`;
     } else if (v.area === 'kit') {
+      // An alarm says what it detects: a smoke alarm and a carbon monoxide alarm are different devices, graded by different tests.
       special = `<fieldset><legend>Gear</legend>
+        ${v.kind === 'alarm' ? `${SEL('i-det', 'What it detects', [{ id: '', label: 'Not sure' }, ...ALARM_KINDS.map(k => ({ id: k[0], label: k[1] }))], v.det || '')}${ALARM_KINDS.some(k => k[0] === v.det) ? '' : '<p class="note" id="i-detnote">Smoke and carbon monoxide are tested differently. Say which, and the app can grade it.</p>'}` : ''}
         <label class="c"><input id="i-tested" type="checkbox"${v.tested ? ' checked' : ''}><span>It works and I have tried it</span></label>
         <p class="note">Gear is not counted by amount. Its brand and model say exactly what it is, so advice can fit it.</p></fieldset>`;
     } else if (C.isGear({ area: v.area, type: v.type })) {
@@ -2711,7 +2713,7 @@ function openItem(id, preset, startArea, opts) {
     if (t !== undefined) { if (v.area === 'food') v.category = t; else if (t.includes(':')) [v.area, v.type] = t.split(':'); else v.type = t; }
     const conf = $('#i-conf', dlg); if (conf) v.confirmed = conf.checked;
     const kd = g('i-kind'); if (kd !== undefined) v.kind = kd;
-    take('chem', 'i-chem'); take('proof', 'i-proof');
+    take('chem', 'i-chem'); take('proof', 'i-proof'); take('det', 'i-det');
     const tst = $('#i-tested', dlg); if (tst) v.tested = tst.checked;
     const cook = $('#i-cook', dlg); if (cook) v.needsCooking = cook.checked;
     const cm = g('i-cookmin'); if (cm !== undefined) v.cookMin = cm;
@@ -2844,6 +2846,8 @@ function openItem(id, preset, startArea, opts) {
     else if (orig && orig.area === 'water' && orig.type === 'treatment') delete item.kind;
     // The chemical of tablets and the footing of a purifier's claim go with the kind they belong to, and fall away with it.
     for (const [k, of] of [['chem', WT.chemOf], ['proof', WT.proofOf]]) { const x = of({ kind: item.kind, [k]: v[k] }); if (x) item[k] = x; else delete item[k]; }
+    // What an alarm detects goes with the alarm, and falls away with it.
+    if (item.area === 'kit' && item.kind === 'alarm' && ALARM_KINDS.some(k => k[0] === v.det)) item.det = v.det; else delete item.det;
     if (item.confirmed && !(orig && orig.confirmed)) item.countedAt = tdy;
     // An imported item whose count or place was to confirm: counting it here, or moving it, settles that part.
     if (GEAR.holdsWater(item)) { const l = C.num(v.holdsL); if (l !== null && l > 0) item.holdsL = round3(l); else delete item.holdsL; } else delete item.holdsL;
@@ -2878,6 +2882,7 @@ function openItem(id, preset, startArea, opts) {
       else if (t.id === 'i-cam' || t.id === 'i-gal') { const files = t.files; addFiles(files).then(() => { t.value = ''; }); }
       else if (t.id === 'i-loc') { locTouched = true; hints(); }
       else if ((t.id === 'i-kind' || t.id === 'i-chem' || t.id === 'i-proof') && v.area === 'water') { collect(); draw(); }      // each kind of treatment has its own words
+      else if (t.id === 'i-det') { collect(); draw(); }      // the ask goes once it is answered
       else if (t.id === 'i-type') {
         const before = v.area, gearBefore = C.isGear({ area: v.area, type: v.type });
         collect();
@@ -3531,7 +3536,7 @@ const opName = i => String((S.settings.opNames || [])[i] || '').trim() || `Opera
  * The household's loadouts (js/loadout.js): a kit for each adult, read from the pieces they carry and from their ticks, and where
  * the household stands as a whole: its goals, the set every adult holds, and its least equipped adult. An adult with no list of
  * their own takes what the household once said it carries every day. A piece carries its own rung. Cash, papers and medicine are
- * held by a tick and take the rung chosen for them. A tourniquet counts once a bleeding-control class is in date. An amateur radio
+ * held by a tick and take the rung chosen for them. A tourniquet counts with or without a bleeding-control class. An amateur radio
  * counts with or without a licence: the law only warns. Both are logged with the classes.
  */
 function loadoutNow() {
@@ -3541,7 +3546,8 @@ function loadoutNow() {
   const ticks = tickLists(), rungs = tickRungs(), dates = tickDates();
   // What each adult holds, thing by thing: their pieces, and for cash, papers and medicine a stand-in that carries the tier chosen
   // and, where one was given, the day the thing is good until with the day that was said.
-  const held = gear.map((g, i) => { const mine = Object.fromEntries(Object.entries(g).map(([t, ps]) => [t, ps.map(p => { const e = GR.carried(t, p); return e.by === 'facts' ? { ...p, rung: e.rung.id } : p; })]));
+  // A piece stands where its facts put it, when that is above what its owner said; and a slot's pieces are read together.
+  const held = gear.map((g, i) => { const mine = Object.fromEntries(Object.entries(g).map(([t, ps]) => [t, standOf(t, ps).map((e, k) => (e.by === 'facts' || e.by === 'pair' ? { ...ps[k], rung: e.rung.id } : ps[k]))]));
     for (const t of LO.TICKS) if (ticks[i].includes(t)) { const d = dates[i][t]; mine[t] = [{ tick: true, rung: rungs[i][t] || '', ...(d ? { bestBefore: d.by, createdAt: d.at } : {}) }]; }
     return mine; });
   const kits = held.map((m, i) => LO.kit(ticks[i], m, { class: trained, licence: licensed }));
@@ -3555,13 +3561,23 @@ const loName = id => LO.ladder(id).name.toLowerCase();
  * operator's own pieces say: a power bank's Wh against the airline's line. warn: something carried needs a look. done: what a tier
  * waited for is logged. act: what to log, when it is not.
  */
+/**
+ * What each piece of one slot stands on: { rung, by }. by 'said' is its owner's word, 'facts' what a page states, when that is
+ * higher, and 'pair' the one rung that takes two pieces (an escape hood with a reusable half mask), which neither holds alone.
+ */
+function standOf(thing, pieces) {
+  const each = pieces.map(p => GR.carried(thing, p)), tog = GR.together(thing, pieces.map((p, k) => (each[k].by === 'facts' ? { ...p, rung: each[k].rung.id } : p)));
+  return pieces.map((p, k) => { const r = LO.rungOf(thing, tog[k].rung); return r && r.tier > (each[k].rung ? each[k].rung.tier : LO.BASIC) ? { rung: r, by: 'pair' } : each[k]; });
+}
 function loFlags(thing, i, lo) {
   const region = phoneRegion(), pieces = (lo.gear[i] || {})[thing] || [];
   return LO.flagsOf(thing).map(f => {
     const F = LO.FLAGS[f.id], by = LO.flagNote(f.id, region), o = { id: f.id, name: F.name, text: F.text, mine: '', note: by ? by.text : '', src: (by && by.src) || F.src || null, warn: false, done: false, act: '' };
-    if (f.id === 'class') { o.done = lo.trained; if (o.done) o.text = 'A bleeding-control class is in date: a tourniquet counts.'; else o.act = 'Log a class'; }
-    // The law only warns: an amateur radio counts with or without the licence, and one carried without it is marked for a look.
-    if (f.id === 'licence') { o.done = lo.licensed; if (o.done) o.text = 'A radio licence is in date.'; else { o.act = 'Log a licence'; o.warn = pieces.some(p => (GR.carried(thing, p).rung || {}).id === 'ham'); } }
+    // Nothing waits: a tourniquet counts with no class and an amateur radio with no licence. A piece carried on a rung the note
+    // is about marks the slot for a look until the class or the licence is logged.
+    const flagged = () => pieces.some(p => (GR.carried(thing, p).rung || {}).flag === f.id);
+    if (f.id === 'class') { o.done = lo.trained; if (o.done) { o.text = 'A bleeding-control class is in date.'; o.src = null; /* the study backs the warning, and the warning is gone */ } else { o.act = 'Log a class'; o.warn = flagged(); } }
+    if (f.id === 'licence') { o.done = lo.licensed; if (o.done) o.text = 'A radio licence is in date.'; else { o.act = 'Log a licence'; o.warn = flagged(); } }
     if (f.id === 'flight' && pieces.length) {
       const fl = LO.flight(pieces);
       o.warn = fl.over > 0 || fl.many;
@@ -4713,20 +4729,21 @@ function openSlot(thing, i) {
     S.op.i = i; S.op.thing = thing; if (S.view === 'operator') render();
     dlgCleanup = () => { S.op.thing = ''; if (S.view === 'operator') render(); };
     const now = () => { const lo = loadoutNow(), pieces = tick ? [] : (lo.gear[i] || {})[thing] || [], ticked = tickLists()[i].includes(thing);
-      return { lo, pieces, ticked, kit: lo.kits[i], sl: lo.kits[i].slots.find(z => z.id === thing), held: tick ? (ticked ? [tickRungs()[i][thing] || ''] : []) : pieces.map(p => (GR.carried(thing, p).rung || {}).id || '') }; };
+      return { lo, pieces, ticked, kit: lo.kits[i], sl: lo.kits[i].slots.find(z => z.id === thing), held: tick ? (ticked ? [tickRungs()[i][thing] || ''] : []) : standOf(thing, pieces).map(e => (e.rung || {}).id || '') }; };
     const paint = () => {
       const { lo, pieces, ticked, sl, held } = now(), nx = LO.nextRung(thing, sl.tier), can = tick || pieces.length <= 1, claim = !tick && ticked && !pieces.length;
       const own = !tick && !pieces.length ? loCands(thing) : [];      // an empty slot leads with what the household already owns that fits it
       // A piece with no rung, a plain tick, and a tick from before pieces could be picked all stand on the Basic rung.
       const on = r => (claim ? r.tier === LO.BASIC : held.some(h => (LO.rungOf(thing, h) ? h === r.id : r.tier === LO.BASIC)));
       const has = { class: lo.trained, licence: lo.licensed }, notes = loFlags(thing, i, lo);
-      const row = r => { const me = on(r), next = !!nx && nx.id === r.id, gate = !!r.needs && !has[r.needs], tag = r.flag === 'region' ? 'Country rules' : r.flag === 'sat' ? 'Needs cover' : r.flag === 'licence' ? 'Licence to transmit' : '';
+      const row = r => { const me = on(r), next = !!nx && nx.id === r.id, gate = !!r.needs && !has[r.needs], tag = r.flag === 'region' ? 'Country rules' : r.flag === 'sat' ? 'Needs cover' : r.flag === 'licence' ? 'Licence to transmit' : r.flag === 'class' && !has.class ? 'Take a class' : '';      // a class in date is not asked for again
         const inner = `<i></i><span class="rg-t"><span class="mono">${esc(LO.TIERS[r.tier])}${me ? ' · yours' : ''}${next ? '<em>Next</em>' : ''}${gate ? `<em class="rg-lock">Needs a ${r.needs}</em>` : ''}${tag ? `<em class="rg-flag">${tag}</em>` : ''}</span><b>${esc(r.name)}</b><small>${esc(r.test)}</small></span>`;
         return can && !r.none ? `<button class="rg t${r.tier}${me ? ' mine' : ''}${next ? ' next' : ''}" type="button" data-rung="${r.id}" aria-pressed="${me}" aria-label="${esc(LO.TIERS[r.tier])}: ${esc(r.name)}. ${esc(r.test)}.${me ? ' Yours.' : ''}${gate ? ` Counts once a ${r.needs} is logged.` : ''}${tag ? ` ${tag}: see the note below.` : ''}">${inner}</button>`
           : `<div class="rg ref t${r.tier}${me ? ' mine' : ''}${next ? ' next' : ''}">${inner}</div>`; };
-      const piece = it => { const e = GR.carried(thing, it), r = e.rung, u = { ...LO.upkeep(it, today()), it };
+      const stands = standOf(thing, pieces);
+      const piece = (it, k) => { const e = stands[k], r = e.rung, u = { ...LO.upkeep(it, today()), it };
         return `<button class="eq s-on t${r ? r.tier : LO.BASIC}" type="button" data-piece="${esc(it.id)}" aria-label="${esc(pieceTitle(it))}: ${r ? esc(LO.TIERS[r.tier]) : 'not graded yet'}. Open its card.">
-          <span class="eq-pic">${it.thumb ? `<img alt="" src="${esc(it.thumb)}">` : pieceIcon(it)}</span><span class="eq-t"><span class="mono eq-k">${r ? esc(LO.TIERS[r.tier]) + (e.by === 'facts' ? ' · by its facts' : '') : 'Not graded yet'}</span><b>${esc(pieceTitle(it))}</b><small>${esc(r ? r.name : 'It reads as Basic until you say which one it is')}</small>${u.kind ? `<small class="eq-up k-${u.state}">${esc(upWords(u))}</small>` : ''}</span><i aria-hidden="true">›</i></button>`; };
+          <span class="eq-pic">${it.thumb ? `<img alt="" src="${esc(it.thumb)}">` : pieceIcon(it)}</span><span class="eq-t"><span class="mono eq-k">${r ? esc(LO.TIERS[r.tier]) + (e.by === 'facts' ? ' · by its facts' : e.by === 'pair' ? ' · with the hood' : '') : 'Not graded yet'}</span><b>${esc(pieceTitle(it))}</b><small>${esc(r ? r.name : 'It reads as Basic until you say which one it is')}</small>${u.kind ? `<small class="eq-up k-${u.state}">${esc(upWords(u))}</small>` : ''}</span><i aria-hidden="true">›</i></button>`; };
       const day = tick && ticked && LO.DATED.includes(thing) ? tickDates()[i][thing] || null : null, du = day ? { ...LO.upkeep({ bestBefore: day.by, createdAt: day.at }, today()), it: { tick: true } } : null;
       const dated = tick && ticked && LO.DATED.includes(thing) ? `<label class="f slt-by">Good until<input id="slt-by" type="date" value="${esc(day ? day.by : '')}"><small>${du ? `<b class="eq-up k-${du.state}">${esc(upWords(du))}.</b> ` : ''}The earliest date on what you carry. The app never asks what it is.</small></label>` : '';
       const ask = tick ? 'Tap how you carry it' : claim ? 'Ticked before pieces could be picked. Tap the one you carry' : own.length ? 'Or tap a tier for a new piece' : !pieces.length ? 'Tap the one you carry' : pieces.length > 1 ? 'Each piece is graded on its own card' : LO.rungOf(thing, pieces[0].rung) ? 'Tap another tier to change it' : 'Which one is it? Tap it';
@@ -4885,14 +4902,15 @@ function openPiece(id) {
     const paint = () => {
       const it = live().find(z => z.id === id);
       if (!it || !isCarried(it)) return dlg.close();
-      const L = LO.ladder(it.lo), said = LO.rungOf(it.lo, it.rung), eff = GR.carried(it.lo, it), r = eff.rung, byFacts = (GR.gradeOf(it) || {}).tier || 0, gear = GEAR.isGear(it), exact = gear && GEAR.identified(it), src = url || it.thumb, u = { ...LO.upkeep(it, today()), it };
+      const mates = ((loadoutNow().gear[it.op] || {})[it.lo] || []), at = mates.findIndex(z => z.id === it.id);
+      const L = LO.ladder(it.lo), said = LO.rungOf(it.lo, it.rung), eff = at < 0 ? GR.carried(it.lo, it) : standOf(it.lo, mates)[at], r = eff.rung, byFacts = (GR.gradeOf(it) || {}).tier || 0, gear = GEAR.isGear(it), exact = gear && GEAR.identified(it), src = url || it.thumb, u = { ...LO.upkeep(it, today()), it };
       dlg.innerHTML = `<div class="dlg eqc"><div class="dlg-head"><span class="mono">${esc(loPlace(L))} · ${esc(L.name)}</span><button class="btn small" type="button" data-x="back">Back</button></div>
         <div class="eqc-pic">${src ? `<img alt="" src="${esc(src)}">` : pieceIcon(it)}</div>
         <h2 class="eqc-name">${esc(pieceTitle(it))}</h2>
         <p class="eqc-kind mono">${esc(exact || !gear ? it.name : 'No brand or model yet')}</p>
         <div class="eqc-stats" role="group" aria-label="What is known about it">${gear ? `<span class="${exact ? 'on' : ''}">${exact ? 'Known exactly' : 'Not known exactly'}</span><span class="${it.tested === true ? 'on' : ''}">${it.tested === true ? 'Tried' : 'Not tried yet'}</span>` : ''}<span class="${r ? `on t${r.tier}` : byFacts ? `on t${byFacts}` : ''}">${r ? esc(LO.TIERS[r.tier]) : byFacts ? esc(LO.TIERS[byFacts]) : 'Not graded yet'}</span></div>
-        ${gradeHTML(it)}
-        <label class="f eqc-grade">${eff.by === 'facts' ? 'Or say which one it is yourself' : 'Which one is it?'}<select id="eqc-rung"><option value="">${eff.by === 'facts' ? `Graded by its facts: ${esc(LO.TIERS[r.tier])}` : 'Not graded yet: it reads as Basic'}</option>${L.rungs.filter(z => !z.none).map(z => `<option value="${z.id}"${said && said.id === z.id ? ' selected' : ''}>${esc(LO.TIERS[z.tier])}: ${esc(z.name)}</option>`).join('')}</select></label>
+        ${gradeHTML(it, eff.by === 'pair' ? { pair: r } : null)}
+        <label class="f eqc-grade">${eff.by === 'facts' || eff.by === 'pair' ? 'Or say which one it is yourself' : 'Which one is it?'}<select id="eqc-rung"><option value="">${eff.by === 'facts' ? `Graded by its facts: ${esc(LO.TIERS[r.tier])}` : eff.by === 'pair' ? `Graded with the hood: ${esc(LO.TIERS[r.tier])}` : 'Not graded yet: it reads as Basic'}</option>${L.rungs.filter(z => !z.none).map(z => `<option value="${z.id}"${said && said.id === z.id ? ' selected' : ''}>${esc(LO.TIERS[z.tier])}: ${esc(z.name)}</option>`).join('')}</select></label>
         ${u.kind ? `<p class="eqc-up k-${u.state}"><span>${esc(upWords(u))}</span>${u.kind === 'check' ? `<button class="btn small" type="button" data-x="checked">${upAct(u)}</button>` : ''}</p>` : ''}
         <p class="note">Carried by ${esc(opName(it.op))}. It is kept with your gear at ${esc(it.location || 'home')}, and counts there too.</p>
         <div class="dlg-foot"><button class="btn small" type="button" data-x="off">Take off</button><button class="btn primary grow" type="button" data-x="edit" aria-label="${exact || !gear ? 'Details' : 'Add its brand, model and a photo'}">${exact || !gear ? 'Details' : 'Add details'}</button></div></div>`;
@@ -5875,9 +5893,16 @@ function openAdvisor(kind, resume) {
 // Looks a piece of gear up on the web through the online model (js/intel.js). What comes back is checked: the page must be one the
 // search returned, and a figure is read from the words quoted, in the unit asked for. What passes is a draft: nothing is filled
 // until it is ticked. Sent for a piece: its brand, its model and what kind of thing it is. Never where it is, how many, or a note.
-/** What grading needs to know of the household: the watts of its biggest mains device kept on at its level, and what it holds. */
-const gradeCtx = () => { const s = S.settings, at = C.KEEP.indexOf(WT.postureOf(s));
-  return { needW: (Array.isArray(s.devices) ? s.devices : []).filter(d => !d.usb && Math.max(0, C.KEEP.indexOf(d.keep)) <= at).reduce((m, d) => Math.max(m, C.num(d.w) || 0), 0), items: live() }; };
+/** What an alarm detects, as the household may say it: [id, label]. */
+const ALARM_KINDS = [['smoke', 'Smoke'], ['co', 'Carbon monoxide'], ['both', 'Smoke and carbon monoxide']];
+/**
+ * What grading needs to know of the household: the watts of its biggest mains device kept on at its level, what it holds, and
+ * the weight of its heaviest water container when full: a can or a bucket it would fill, or a bottle or jug of stored water
+ * (a litre of water is a kilogram; the container's own weight is not known).
+ */
+const gradeCtx = () => { const s = S.settings, at = C.KEEP.indexOf(WT.postureOf(s)), all = live();
+  return { needW: (Array.isArray(s.devices) ? s.devices : []).filter(d => !d.usb && Math.max(0, C.KEEP.indexOf(d.keep)) <= at).reduce((m, d) => Math.max(m, C.num(d.w) || 0), 0), items: all,
+    heavyKg: all.filter(i => (C.num(i.qty) || 0) > 0).reduce((m, i) => Math.max(m, GEAR.holdsWater(i) ? C.num(i.holdsL) || 0 : i.area === 'water' && i.type !== 'treatment' ? C.num(i.cap) || 0 : 0), 0) }; };
 /**
  * Where a piece stands by its facts, as a block: its ladder as a track, the tier, what the next rung needs, what only the
  * household can check, and whether the piece is enough for this household. plain: no button, for a piece shown in a list.
@@ -5886,13 +5911,18 @@ function gradeHTML(it, o) {
   const g = GR.gradeOf(it, gradeCtx());
   if (!g) return '';
   const said = g.where === 'lo' && it.lo === g.id ? LO.rungOf(g.id, it.rung) : null, up = w => w.replace(/^./, c => c.toUpperCase());
-  const fit = GR.fitOf(it, it.area === 'water' ? { drinkDay: waterCtx().D } : { whDay: C.powerFor(S.settings, false) });
-  const can = !(o && o.plain) && g.next && g.next.unknown && GEAR.isGear(it) && !GI.fresh(it, today()), more = !!said && said.tier > g.tier;
-  return `<div class="gr t${more ? said.tier : g.tier}" data-tier="${g.tier}">${loTrack(g.L, g.tier, g.next && g.next.rung)}
-    <p class="gr-top"><b class="gr-tier">${more ? esc(GR.TIERS[said.tier]) : g.tier ? esc(GR.TIERS[g.tier]) : 'Not graded yet'}</b><span class="mono">${more ? `you said · its facts show ${g.tier ? esc(GR.TIERS[g.tier]) : 'none yet'}` : g.tier ? 'by its facts' : ''}</span>${PK.pickOf(it, g, today()) ? '<span class="gr-pick mono">Operator’s pick</span>' : ''}</p>
-    ${g.next ? `<p class="gr-next"><span class="mono">Next · ${esc(GR.TIERS[g.next.rung.tier])}</span><b>${esc(up(g.next.miss.join(' · ')))}</b></p>` : '<p class="gr-next"><span class="mono">Top of its ladder</span></p>'}
+  const fit = GR.fitOf(it, it.area === 'kit' ? { heavyKg: gradeCtx().heavyKg } : it.area === 'water' ? { drinkDay: waterCtx().D } : { whDay: C.powerFor(S.settings, false) });
+  const more = !!said && said.tier > g.tier;
+  // pair: the rung this piece holds only with another carried beside it (a half mask with an escape hood). It is the top of its ladder.
+  const pair = o && o.pair && g.where === 'lo' && o.pair.tier > Math.max(g.tier, said ? said.tier : 0) ? o.pair : null;
+  const can = !(o && o.plain) && !pair && g.next && g.next.unknown && GEAR.isGear(it) && !GI.fresh(it, today());
+  return `<div class="gr t${pair ? pair.tier : more ? said.tier : g.tier}" data-tier="${g.tier}">${loTrack(g.L, pair ? pair.tier : g.tier, pair ? null : g.next && g.next.rung)}
+    <p class="gr-top"><b class="gr-tier">${pair ? esc(GR.TIERS[pair.tier]) : more ? esc(GR.TIERS[said.tier]) : g.tier ? esc(GR.TIERS[g.tier]) : 'Not graded yet'}</b><span class="mono">${pair ? `with the hood · alone it is ${g.tier ? esc(GR.TIERS[g.tier]) : 'not graded'}` : more ? `you said · its facts show ${g.tier ? esc(GR.TIERS[g.tier]) : 'none yet'}` : g.tier ? 'by its facts' : ''}</span>${PK.pickOf(it, g, today()) ? '<span class="gr-pick mono">Operator’s pick</span>' : ''}</p>
+    ${pair ? '<p class="gr-next"><span class="mono">Top of its ladder</span></p>' : g.next ? `<p class="gr-next"><span class="mono">Next · ${esc(GR.TIERS[g.next.rung.tier])}</span><b>${esc(up(g.next.miss.join(' · ')))}</b></p>` : '<p class="gr-next"><span class="mono">Top of its ladder</span></p>'}
     ${g.you && !can ? `<p class="gr-you"><span class="mono">Only you can check</span>${esc(up(g.you))}</p>` : '' /* one thing first: what can be looked up leads */}
-    ${fit ? `<p class="gr-fit"><span class="mono">For you</span><b>${fit.unit === 'Wh' ? 'Gives' : 'Treats'} ${esc(n0(fit.have))} ${fit.unit} · ${esc(fmtDays(fit.days))} ${fit.days === 1 ? 'day' : 'days'} of your ${fit.unit === 'Wh' ? 'power' : 'drinking water'}</b><small>at ${esc(fit.perDay < 10 ? n1(fit.perDay) : n0(fit.perDay))} ${fit.unit} a day</small></p>` : ''}
+    ${g.L.note ? `<p class="gr-note"><span class="mono">Know this</span>${esc(g.L.note)}</p>` : '' /* one line that keeps a household safe whatever the rung */}
+    ${!fit ? '' : fit.unit === 'kg' ? `<p class="gr-fit"><span class="mono">For you</span><b>Carries ${esc(n0(fit.have))} kg · ${fit.have >= fit.heavy ? 'enough for' : 'less than'} your heaviest water container</b><small>about ${esc(n0(fit.heavy))} kg when full</small></p>`
+      : `<p class="gr-fit"><span class="mono">For you</span><b>${fit.unit === 'Wh' ? 'Gives' : 'Treats'} ${esc(n0(fit.have))} ${fit.unit} · ${esc(fmtDays(fit.days))} ${fit.days === 1 ? 'day' : 'days'} of your ${fit.unit === 'Wh' ? 'power' : 'drinking water'}</b><small>at ${esc(fit.perDay < 10 ? n1(fit.perDay) : n0(fit.perDay))} ${fit.unit} a day</small></p>`}
     ${can ? (GEAR.identified(it) ? '<button class="btn small" type="button" data-grade="intel">Look it up</button>' : '<p class="note">Add its brand and model, and Overwatch can look these up.</p>') : ''}</div>`;
 }
 const intelCands = () => GI.candidates(live(), { isGear: GEAR.isGear, identified: GEAR.identified }, today());

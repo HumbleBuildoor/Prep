@@ -7,7 +7,7 @@
 
 export const TIERS = ['', 'Improvised', 'Basic', 'Rated', 'Pro', 'Grail'];
 const rg = (tier, id, name, test) => ({ id, tier, name, test });
-const ld = (id, name, src, rungs) => ({ id, name, src, rungs, max: rungs[rungs.length - 1].tier });
+const ld = (id, name, src, rungs, note) => ({ id, name, src, rungs, max: rungs[rungs.length - 1].tier, note: note || '' });
 
 export const LADDERS = [
   ld('station', 'Power station', ['Outdoor Life, portable power stations tested (2026)', 'https://www.outdoorlife.com/gear/best-portable-power-stations-2026/'], [
@@ -40,6 +40,55 @@ export const LADDERS = [
     rg(2, 'bags', 'Strong bags that line your toilet', 'With something that soaks up; tied, and binned apart from other rubbish'),
     rg(3, 'made', 'Toilet bags made for it', 'With their gelling powder, and enough of them for your household’s days'),
     rg(4, 'twin', 'Two lidded buckets with a seat', 'Pee and poo apart; dry cover material after each use; soap and water, or a sanitiser of 60% alcohol or more, beside it')]),
+  // Round four of the audit: pieces kept at home that had no rules. Each rung is something a page can state, because a piece at
+  // home is graded only by its facts; what only the household can check is said beside the grade (js/grade.js). note: one line
+  // that keeps a household safe whatever the rung, shown with the grade.
+  ld('extinguisher', 'Fire extinguisher', ['Consumer Reports, fire extinguishers and fire blankets tested on a pan fire', 'https://www.consumerreports.org/home-garden/fire-extinguishers/fire-extinguishers-and-fire-blankets-review-a7793529833'], [
+    rg(2, 'any', 'Any extinguisher', 'Its gauge in the green. In one lab test a fire blanket did not put a pan fire out, and water sprays flared first'),
+    rg(3, 'abc', 'ABC powder, certified, about 2 kg', 'Marked for A, B and C fires; certified by a named lab; about 2 kg (4 lb) of powder or more: rated 2-A:10-B:C in North America, 13A in Europe'),
+    rg(4, 'metal', 'Rated, plus refillable, with a metal valve and a bracket', 'Can be recharged after use; metal valve and handle; hangs on its bracket on your way out')],
+  'Not for a burning lithium battery: no extinguisher is certified for one. Get out and call the fire service.'),
+  ld('smoke', 'Smoke alarm', ['NIST, dual photoelectric and ionization smoke alarms in full-scale fire tests', 'https://www.nist.gov/publications/performance-dual-photoelectric-ionization-smoke-alarms-full-scale-fire-tests'], [
+    rg(2, 'any', 'Any smoke alarm that sounds when tested', 'Press its button once a month'),
+    rg(3, 'listed', 'Certified, with power that will not go missing', 'UL 217, EN 14604 or your country’s standard; a battery sealed for 10 years, or mains with a backup'),
+    rg(4, 'newer', 'Passes the newer fire tests, or has both sensors', 'UL 217 8th edition or later (smouldering and flaming foam, and quiet for cooking), or photoelectric and ionisation together'),
+    rg(5, 'linked', 'Pro, and linked', 'When one sounds, all sound')]),
+  ld('coalarm', 'Carbon monoxide alarm', ['Which?, how carbon monoxide detectors are tested', 'https://www.which.co.uk/reviews/carbon-monoxide-detectors/article/how-we-test-carbon-monoxide-detectors-a6omX2j2oL12'], [
+    rg(2, 'any', 'Any carbon monoxide alarm that sounds when tested', 'Worth little with no maker’s name: every unbranded alarm one lab tested failed to detect the gas'),
+    rg(3, 'listed', 'Certified, and says when it is spent', 'UL 2034 or EN 50291; an end-of-life signal; a battery or a battery backup'),
+    rg(4, 'display', 'Rated, plus a display with a peak memory', 'Shows the level and the highest it has seen: by its standard the alarm stays silent at low levels')],
+  'An alarm stays silent at low levels for an hour or more. If it sounds, get out to fresh air, then call.'),
+  ld('receiver', 'Radio receiver', ['GearJunkie, emergency radios tested', 'https://gearjunkie.com/best-emergency-radio'], [
+    rg(2, 'any', 'Any FM radio with cells that fit it', 'Receives the news with no network'),
+    rg(3, 'two', 'Two ways to power it', 'Two of: cells you stock, a built-in battery, a crank, a solar panel; and a telescoping antenna'),
+    rg(4, 'three', 'Three ways to power it, and it charges a phone', 'Three of the four, and a USB output'),
+    rg(5, 'beyond', 'Pro, plus it hears beyond your country', 'Shortwave, or an alert band where your country has one')]),
+  ld('tarp', 'Tarp', ['ICRC and IFRC, plastic sheeting specification', 'https://emergencymanual.iom.int/pdf/11361'], [
+    rg(2, 'any', 'Any plastic sheet or tarp, with cord', 'Tie it by wrapping a stone in a corner and knotting the cord round it'),
+    rg(3, 'built', 'Built to hold', '170 g/m² or more, or a water column of 2,000 mm or more; reinforced bands, or 8 tie points or more'),
+    rg(4, 'sealed', 'Rated, plus sealed seams', 'Seams sealed, taped or welded; a water column of 3,000 mm or more')]),
+  ld('bedding', 'Blanket or sleeping bag', ['ISO 23537-1, requirements for sleeping bags', 'https://webstore.ansi.org/standards/iso/iso235372022'], [
+    rg(2, 'any', 'A blanket for each person', 'One for each of you'),
+    rg(3, 'rated', 'A sleeping bag or quilt with a tested comfort temperature', 'ISO 23537 or EN 13537, with the comfort figure stated')]),
+  ld('net', 'Mosquito net', ['Cochrane, insecticide-treated nets for preventing malaria (2018)', 'https://www.cochrane.org/CD000363/INFECTN_insecticide-treated-nets-preventing-malaria'], [
+    rg(2, 'any', 'Any net with no holes', 'Reaches the floor or tucks in'),
+    rg(3, 'mesh', 'A fine mesh, stated', '156 holes per square inch (25 per cm²) or finer, or a treated net'),
+    rg(4, 'treated', 'Insecticide-treated, on the WHO list', 'A long-lasting treated net that WHO has prequalified')],
+  'Dengue mosquitoes bite by day. A bed net protects whoever sleeps by day; screens and repellent do more.'),
+  ld('fan', 'Battery fan', ['Outdoor Life, camping fans tested', 'https://outdoorlife.com/gear/best-camping-fans'], [
+    rg(2, 'any', 'Any fan that runs without the mains', 'It runs'),
+    rg(3, 'night', 'Runs a night on one charge', '8 hours or more on its lowest speed'),
+    rg(4, 'swap', 'Power you can swap in seconds', 'Runs straight from any power bank, on cells you stock, or on a battery that comes out: it never waits on its own cell')],
+  'A fan cools you while the air is under about 35 °C. Hotter than that, do not rely on it.'),
+  ld('trolley', 'Trolley or cart', ['Bob Vila, hand trucks tested', 'https://www.bobvila.com/articles/bob-vila-radio-diy-dolly/'], [
+    rg(2, 'any', 'Any trolley or cart with wheels', 'Its wheels turn'),
+    rg(3, 'load', 'A stated load', 'The maker states what it carries'),
+    rg(4, 'rough', 'Rated, plus it rolls on rough ground and folds', 'Wheels of 20 cm (8 in) or more, or six wheels; folds flat'),
+    rg(5, 'stairs', 'Pro, plus it climbs stairs', 'Three-wheel clusters that turn over each step')]),
+  ld('drybag', 'Dry bag', ['OutdoorGearLab, dry bags tested', 'https://www.outdoorgearlab.com/topics/paddling/best-dry-bag'], [
+    rg(2, 'any', 'Zip bags inside your bag, or any dry bag', 'Closed, it keeps rain out'),
+    rg(3, 'rolltop', 'Roll-top or zip, with welded seams', 'Rolled three times: keeps out rain, splashes and a quick dunk'),
+    rg(4, 'submersible', 'Stays dry under water', 'Stated submersible, or IPX7 or IPX8')]),
 ];
 export const ladder = id => LADDERS.find(x => x.id === id) || null;
 export const rungOf = (id, rid) => { const L = ladder(id); return (L && L.rungs.find(r => r.id === rid)) || null; };
