@@ -1,7 +1,7 @@
 // Prep: the app shell, views and dialogs. Data lives in IndexedDB on this device (see db.js).
 
 import * as C from './calc.js';
-import { AREAS, ACTIVE, HEALTH_AREAS, UI_AREAS, uiArea, areaOf, typeLabel, TEMPLATES, MODELS, DEFAULT_SETTINGS, DEFAULT_SCENARIOS, SOURCES, RELAY_URL } from './defaults.js';
+import { AREAS, ACTIVE, HEALTH_AREAS, UI_AREAS, uiArea, areaOf, typeLabel, TEMPLATES, STARTERS, FOOD_NOTE, MODELS, DEFAULT_SETTINGS, DEFAULT_SCENARIOS, SOURCES, RELAY_URL } from './defaults.js';
 import * as DB from './db.js';
 import { readLabel, testKey, askJson, askSearch, extractJson, setBrain } from './reader.js';
 import * as GI from './intel.js';
@@ -41,10 +41,11 @@ import * as CM from './comms.js';
 import * as KS from './keystore.js';
 import * as SH from './shelter.js';
 import * as LD from './loads.js';
+import * as VA from './vault.js';
 import * as LVG from './leaving.js';
 import * as PT from './pets.js';
 
-const APP_VERSION = '1.96.0';
+const APP_VERSION = '1.96.1';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -146,6 +147,28 @@ function ask(message, okLabel, danger) {
     askDlg.onclick = e => { const b = e.target.closest('[data-v]'); if (b) { askDlg.close(); resolve(b.dataset.v === '1'); } };
     askDlg.oncancel = () => resolve(false);
     askDlg.showModal();
+  });
+}
+
+/**
+ * Asks for a passphrase and tries it. attempt(pass) resolves to a value, or throws an error whose userMessage is shown so the
+ * person can try again. Resolves to that value, or to undefined when cancelled. The passphrase is never kept.
+ */
+function askPass(message, okLabel, attempt) {
+  return new Promise(resolve => {
+    askDlg.innerHTML = `<form class="dlg" id="ap-form"><p class="askmsg">${esc(message)}</p><label class="f">Passphrase<input id="ap-pass" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+      <div id="ap-err"></div><div class="actions"><button class="btn" type="button" data-v="0">Cancel</button><button class="btn primary" type="submit">${esc(okLabel)}</button></div></form>`;
+    const done = v => { askDlg.onclick = null; askDlg.oncancel = null; askDlg.close(); resolve(v); };
+    let busy = false;
+    askDlg.onclick = e => { if (e.target.closest('[data-v="0"]') && !busy) done(undefined); };
+    askDlg.oncancel = () => resolve(undefined);
+    askDlg.querySelector('#ap-form').onsubmit = async e => {
+      e.preventDefault(); if (busy) return; busy = true;
+      const inp = askDlg.querySelector('#ap-pass'), err = askDlg.querySelector('#ap-err');
+      try { const v = await attempt(inp.value); done(v); }
+      catch (x) { busy = false; err.innerHTML = `<div class="banner bad"><span>${esc(x && x.userMessage ? x.userMessage : 'That did not work.')}</span></div>`; inp.value = ''; inp.focus(); }
+    };
+    askDlg.showModal(); askDlg.querySelector('#ap-pass').focus();
   });
 }
 
@@ -3206,10 +3229,15 @@ function viewMore() {
       <button class="mlink" type="button" data-act="places">${svg(ICON.place)}<b>Places</b><small>${s.locations.length}</small></button></div>` +
     fold('backup', 'Backup', backupState, `
       <p class="note">${S.sync.code ? 'Your data lives on the devices that sync with this one. A backup file is still your own copy if they are lost or a mistake spreads to all of them.' : 'Your data lives only on this phone. A backup file is your copy if the phone is lost, and how you move to another device.'}</p>
+      <div class="bk-lock" role="group" aria-label="A backup locked with a passphrase"><span class="bk-ico" aria-hidden="true">${svg(TP_ICON.lock)}</span>
+        <label class="f">Passphrase for the file<input id="b-pass" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false" placeholder="${VA.PASS_MIN} characters or more"><small>Locks the whole file. It is kept nowhere: without it the file cannot be opened.</small></label>
+        <div id="b-err"></div>
+        <button class="btn primary" type="button" data-act="backup-lock">Save a locked backup</button></div>
       <label class="c"><input id="b-photos" type="checkbox"><span>Include photos (a much larger file)</span></label>
-      <div class="actions start"><button class="btn primary" data-act="backup">Save a backup file</button>
-        <label class="btn small" for="b-file">Import a backup</label><input class="vh" id="b-file" type="file" accept=".json,application/json">
-        <button class="btn small" data-act="csv">Food list for Excel</button><button class="btn small" data-act="intake">Import a list</button></div>
+      <div class="actions start"><label class="btn" for="b-file">Import a backup</label><input class="vh" id="b-file" type="file" accept=".json,application/json">
+        <button class="btn small" data-act="backup">Save without a passphrase</button></div>
+      <p class="note">Import opens both kinds, with no connection. A locked file asks for its passphrase.</p>
+      <div class="actions start"><button class="btn small" data-act="csv">Food list for Excel</button><button class="btn small" data-act="intake">Import a list</button></div>
       <p class="note">Protected from automatic clean-up by the browser: ${persisted}.</p>`) +
     fold('cut', 'How far you would cut back', esc((WT.POSTURES.find(p => p[0] === WT.postureOf(s)) || WT.POSTURES[0])[1]), postureBlock()) +
     fold('look', 'Look', tac ? 'SHTF' : 'Prep season', `<div class="seg skin" role="group" aria-label="Look"><button type="button" data-act="skin" data-v="" aria-pressed="${!tac}">Prep season</button><button type="button" data-act="skin" data-v="tac" aria-pressed="${tac}">SHTF</button></div>
@@ -3801,7 +3829,7 @@ function openItem(id, preset, startArea, opts) {
     // Power and fuel share one list; the kind picked decides whether the item is counted in minutes of flame or in watt-hours.
     const types = v.area === 'food' ? s.foodCategories.map(c => ({ id: c, label: c }))
       : powerish ? ['fuel', 'power'].flatMap(k => areaOf(k).types.map(t => ({ id: k + ':' + t.id, label: t.id === 'other' ? (k === 'fuel' ? 'Other fuel' : 'Other power') : t.label }))) : a.types.filter(t => !t.old || t.id === v.type);
-    const tpl = isNew ? (TEMPLATES[v.area] || []) : [];
+    const tpl = isNew ? (TEMPLATES[v.area] || []) : [], starters = isNew && !expanded && !preset ? STARTERS.filter(t => t.set.area !== v.area || !tpl.length) : [];
     const refill = v.area === 'water' && v.type === 'filled';
     const checks = `<div class="grid2">${N('i-checkm', refill ? 'Replace the water every (months)' : 'Check or recharge every (months)', v.checkEveryMonths, 'step="1"')}
       <label class="f">${refill ? 'Last filled' : 'Last checked'}<input id="i-lastc" type="date" value="${esc(v.lastChecked)}"></label></div>`;
@@ -3854,7 +3882,8 @@ function openItem(id, preset, startArea, opts) {
       ${orig ? gradeHTML(orig) : ''}
       ${sweep ? `<div class="banner info" id="i-sweep"><span>${esc(sweepLine())}</span></div>` : '' /* in a cupboard sweep the count so far is in view, and the next pack is the main button */}
       ${SEL('i-area', 'Area', UI_AREAS.map(x => ({ id: x.id, label: x.name })), uiArea(v.area))}
-      ${tpl.length ? `<div class="chiprow" role="group" aria-label="Quick fill">${tpl.map((t, i) => `<button class="chip" type="button" data-x="tpl" data-i="${i}">${esc(t.label)}</button>`).join('')}</div>` : ''}
+      ${tpl.length ? `<div class="chiprow" role="group" aria-label="Quick fill">${tpl.map((t, i) => `<button class="chip" type="button" data-x="tpl" data-i="${i}">${esc(t.label)}</button>`).join('')}</div>${v.area === 'food' && !expanded ? '<p class="note i-typ">Typical figures. Check your label.</p>' : ''}` : ''}
+      ${starters.length ? `<div class="i-start" role="group" aria-label="Common things"><span class="mono">Or a common thing</span><div class="chiprow">${starters.map(t => `<button class="chip" type="button" data-x="starter" data-k="${t.key}">${esc(t.label)}</button>`).join('')}</div></div>` : ''}
       <fieldset><legend>Photos</legend><div class="photos" id="ph"></div>
         <div class="actions start"><input class="vh" id="i-cam" type="file" accept="image/*" capture="environment">
           <label class="btn" for="i-gal">Choose photos</label><input class="vh" id="i-gal" type="file" accept="image/*" multiple>
@@ -4076,6 +4105,7 @@ function openItem(id, preset, startArea, opts) {
     else if (item.area === 'kit') item.tested = v.tested === undefined || v.tested === null ? null : !!v.tested;
     // What a piece of gear is can be changed, and the facts its kind is asked for are kept on it (js/facts.js).
     if (item.area === 'kit') { if (v.kind) item.kind = v.kind; else delete item.kind; }
+    if (item.area === 'power' && item.type === 'light' && v.kind && !item.kind) item.kind = v.kind;      // a light added as a torch or a headlamp stays one
     if (C.isGear(item) || item.area === 'kit') { if (v.spec && Object.keys(v.spec).length) item.spec = { ...v.spec }; else if (item.spec && !Object.keys(v.spec || {}).length) delete item.spec; }
     // What makes water safe says which kind it is. A thing that stops being that drops the word.
     if (item.area === 'water' && item.type === 'treatment') { if (WT.treatKind({ kind: v.kind })) item.kind = v.kind; else delete item.kind; }
@@ -4156,7 +4186,11 @@ function openItem(id, preset, startArea, opts) {
       if (x === 'close') dlg.close();
       else if (x === 'read') doRead();
       else if (x === 'manual') { collect(); expanded = true; draw(); const n = $('#i-name', dlg); if (n) n.focus(); }
-      else if (x === 'tpl') { collect(); Object.assign(v, TEMPLATES[v.area][Number(b.dataset.i)].set); areaTouched = true; expanded = true; draw(); }
+      else if (x === 'tpl') { collect(); const t = TEMPLATES[v.area][Number(b.dataset.i)]; Object.assign(v, t.set);
+        // A food staple carries per-100 g figures: the pack is worked out by the form's own sum, shown open, and says it is a typical figure.
+        if (t.per) { calc.k = String(t.per.k); calc.p = String(t.per.p); calc.w = String(t.per.w); perPack(); v.basis = `${FOOD_NOTE} ${v.basis}`; open.calc = true; }
+        areaTouched = true; expanded = true; draw(); }
+      else if (x === 'starter') { const t = STARTERS.find(z => z.key === b.dataset.k); if (t) { collect(); Object.assign(v, t.set); areaTouched = true; expanded = true; draw(); } }
       else if (x === 'savenext') save(true);
       else if (x === 'calc') { collect(); if (perPack()) { open.calc = true; draw(); } else toast('Enter the weight and at least one per-100 figure.'); }
       else if (x === 'mah') {
@@ -6621,7 +6655,9 @@ function viewOperator() {
           <g transform="translate(${G.cx} ${G.fy.toFixed(1)}) scale(${G.sc})">${fig.svg}</g>${LO_WORN.map(link).join('')}
           ${fld ? '' : `<text class="lo-count${cov.filled >= cov.of ? ' full' : ''}" x="${G.cx}" y="${G.h - 10}" text-anchor="middle">${cov.filled >= cov.of ? 'FULLY SLOTTED' : `<tspan>${cov.filled}</tspan> / ${cov.of} SLOTTED`}</text>`}</svg>
         ${LO_WORN.map(([id, side, top]) => tile(id, `left:${((side < 0 ? G.pad : G.w - G.pad - G.box) / G.w * 100).toFixed(3)}%;top:${(top / G.h * 100).toFixed(3)}%`)).join('')}</div>
-      ${LO.LAYERS.filter(l => l.id !== 'worn').map(tray).join('')}` : ''}
+      ${LO.LAYERS.filter(l => l.id !== 'worn').map(tray).join('')}`
+        : `<div class="lo-fig solo" aria-hidden="true"><svg class="lo-svg" viewBox="0 0 ${G.w} ${G.h}"><defs><pattern id="lo-hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(40)"><rect width="1.2" height="5"/></pattern></defs>
+          <ellipse class="lo-floor" cx="${G.cx}" cy="${FY.toFixed(1)}" rx="${RX - 26}" ry="9"/><g transform="translate(${G.cx} ${G.fy.toFixed(1)}) scale(${G.sc})">${fig.svg}</g></svg></div>`}
       ${(w => (w.length ? `<section class="lo-also" aria-label="Also carried: ${w.length}"><span class="mono">Also carried <b>${w.length}</b></span><ul>${w.map(it => `<li><button class="also-main" type="button" data-act="edit" data-id="${esc(it.id)}">${esc(pieceTitle(it))}</button><button class="btn small" type="button" data-act="op-off" data-id="${esc(it.id)}" aria-label="Take off: ${esc(pieceTitle(it))}">Take off</button></li>`).join('')}</ul></section>` : ''))(live().filter(it => isWorn(it) && it.op === i))}
       ${fld ? `${fixes}<div class="lo-legend" aria-hidden="true">${[['ready', 'Ready'], ['soon', 'Soon'], ['due', 'Due'], ['expired', 'Expired'], ['none', 'No upkeep']].map(([k, nm]) => `<span class="k-${k}"><i></i>${nm}</span>`).join('')}</div>`
         : `<div class="lo-legend" aria-hidden="true"><span class="t1 low"><i></i>${esc(LO.TIERS[LO.MAKESHIFT])}</span><b class="lg-bar"></b>${[2, 3, 4].map(t => `<span class="t${t}"><i></i>${esc(LO.TIERS[t])}</span>`).join('')}<span class="t5 grail"><i></i>${esc(LO.TIERS[LO.GRAIL])}</span></div>`}
@@ -8094,24 +8130,44 @@ function openConfirm() {
 }
 
 // ---------- backup ----------
-async function exportBackup(withPhotos) {
+/**
+ * Saves a backup file. With a passphrase the whole of it is locked (js/vault.js): the file can be moved by any means and opened
+ * only with the passphrase, which is kept nowhere. Without one it is plain JSON, as before.
+ */
+async function exportBackup(withPhotos, pass) {
   const data = { app: 'prep', format: 1, exportedAt: nowISO(), deviceId: S.deviceId, settings: S.settings, scenarios: S.scenarios, items: S.items, events: S.events };
   if (withPhotos) {
     const photos = await DB.all('photos');
     data.photos = [];
     for (const p of photos) data.photos.push({ id: p.id, itemId: p.itemId, at: p.at, dataUrl: await blobToDataURL(p.blob) });
   }
-  download(JSON.stringify(data), `prep-backup-${today()}.json`, 'application/json');
+  const locked = pass !== undefined && pass !== null;
+  download(locked ? await VA.wrap(data, pass, today()) : JSON.stringify(data), `prep-backup-${today()}${locked ? '.locked' : ''}.json`, 'application/json');
   S.lastBackupAt = nowISO();
   await DB.put('meta', S.lastBackupAt, 'lastBackupAt');
   refresh();
-  toast('Backup saved to your downloads.');
+  toast(locked ? 'Locked backup saved to your downloads. Keep the passphrase: there is no way round it.' : 'Backup saved to your downloads.');
+}
+/** The button for a locked backup: the passphrase typed in Settings, checked before anything is made. */
+async function exportLocked() {
+  const inp = $('#b-pass'), box = $('#b-err'), pass = inp ? inp.value : '', photos = !!($('#b-photos') && $('#b-photos').checked);
+  const say = m => { if (box) box.innerHTML = m ? `<div class="banner bad"><span>${esc(m)}</span></div>` : ''; };
+  if (!VA.passOk(pass)) { say(`Type a passphrase of ${VA.PASS_MIN} characters or more. It locks the file.`); if (inp) inp.focus(); return; }
+  say('');
+  try { await exportBackup(photos, pass); }
+  catch (e) { if (e instanceof VA.VaultError) { say(e.userMessage); return; } throw e; }
 }
 
 async function importBackup(file) {
   PAY.base = null;      // a backup brought in is not something done: the next reading starts afresh
   let data;
   try { data = JSON.parse(await file.text()); } catch (e) { data = null; }
+  // A locked backup is opened first, on this phone, with the passphrase it was made with. From there it is a backup like any other.
+  if (VA.isSealed(data)) {
+    const sealed = data;
+    data = await askPass(`This backup is locked${sealed.madeAt ? `. It was made on ${fdate(sealed.madeAt)}` : ''}. Type its passphrase to open it.`, 'Open', p => VA.unwrap(sealed, p));
+    if (data === undefined) return;
+  }
   if (!data || data.app !== 'prep' || !Array.isArray(data.items)) {
     if (data && typeof data === 'object' && await ask('That file is not a Prep backup. Read it as a list of things you own?', 'Read it', false)) openIntake(file);
     else if (!data || typeof data !== 'object') toast('That file is not a Prep backup.');
@@ -8369,6 +8425,7 @@ document.addEventListener('click', async e => {
     case 'posture':        // the food ration follows the posture; rationLevel is kept in step for devices on an older version
       Object.assign(S.settings, { posture: b.dataset.v, rationLevel: b.dataset.v === 'bare' ? 'survival' : 'standard' }); await guard(saveSettings); render(); break;
     case 'backup': await guard(() => exportBackup($('#b-photos').checked)); break;
+    case 'backup-lock': await guard(exportLocked); break;
     case 'csv': download(C.foodCSV(S.items, S.settings, today()), `food-inventory-${today()}.csv`, 'text/csv'); toast('Food list saved to your downloads.'); break;
     case 'key-remove':
       if (await ask('Remove the API key from this phone?', 'Remove', true)) { await guard(keyForget); render(); toast('Key removed.'); }

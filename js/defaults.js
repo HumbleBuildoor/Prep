@@ -55,7 +55,22 @@ export function typeLabel(area, type) {
 }
 
 // One tap fills in the fields of a common item. Every value stays editable.
+// Food staples. No pack is read and no key is needed: the figures are typical ones for the plain food, per 100 g, from USDA FoodData
+// Central, and the item is saved as a generic figure that says so. per: k (kcal per 100 g), p (protein, g per 100 g), w (the grams
+// that are eaten: the drained weight for fish). The pack size is the app's own pick of a common one, to be changed to the pack in hand.
+export const FOOD_NOTE = 'Typical figures for this food, from USDA FoodData Central. Check them against your label.';
+const staple = (label, name, category, w, k, p, cook) => ({ label, per: { k, p, w }, set: { name, category, unitSize: w, unit: 'g', needsCooking: !!cook, source: 'GENERIC' } });
 export const TEMPLATES = {
+  food: [
+    staple('Rice 1 kg', 'White rice 1 kg', 'Rice & Grains', 1000, 365, 7.1, true),
+    staple('Instant noodles', 'Instant noodles, 1 pack', 'Noodles & Porridge', 85, 440, 10.2, true),
+    staple('Oats 500 g', 'Rolled oats 500 g', 'Noodles & Porridge', 500, 379, 13.2, true),
+    staple('Pasta 500 g', 'Dry pasta 500 g', 'Rice & Grains', 500, 371, 13, true),
+    staple('Canned tuna', 'Canned tuna in water, 1 can', 'Protein (canned)', 100, 90, 19, false),
+    staple('Canned sardines', 'Canned sardines in oil, 1 can', 'Protein (canned)', 90, 208, 24.6, false),
+    staple('Baked beans', 'Canned baked beans 400 g', 'Protein (canned)', 400, 94, 4.8, false),
+    staple('Peanut butter', 'Peanut butter 340 g', 'Fruit & Snacks', 340, 597, 22.5, false),
+  ],
   water: [
     { label: '500 ml bottle', set: { name: 'Water bottle 500 ml', type: 'drinking', unitSize: 500, unit: 'ml', cap: 0.5 } },
     { label: '1.5 L bottle', set: { name: 'Water bottle 1.5 L', type: 'drinking', unitSize: 1500, unit: 'ml', cap: 1.5 } },
@@ -78,6 +93,14 @@ export const TEMPLATES = {
     { label: 'Cash', set: { name: 'Emergency cash', type: 'cash', checkEveryMonths: 12 } },
   ],
 };
+// The common things a household starts with, whatever area the form is on: one tap fills the form, a second saves it.
+export const STARTERS = [
+  { key: 'water', label: 'Water 1.5 L', set: { area: 'water', ...TEMPLATES.water[1].set } },
+  { key: 'bank', label: 'Power bank', set: { area: 'power', ...TEMPLATES.power[1].set } },
+  { key: 'torch', label: 'Torch', set: { area: 'power', type: 'light', kind: 'torch', name: 'Torch', checkEveryMonths: 6 } },
+  { key: 'fan', label: 'Battery fan', set: { area: 'kit', type: 'shelter', kind: 'fan', name: 'Battery fan' } },
+  { key: 'aid', label: 'First aid kit', set: { area: 'kit', type: 'aid', kind: 'firstaid', name: 'First aid kit' } },
+];
 
 export const MODELS = [
   { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5 (balanced)' },
@@ -317,6 +340,12 @@ export const SOURCES = [
   { what: 'Devices you would run in a cut: typical watts to start from, and what a wall plug costs',
     why: 'List what you would run, on the Power board. Each device is watts times hours a day, and is kept on at a level: Bare minimum, Normal or Comfortable. A device on a power station’s mains socket costs more than it uses, twice over. Making mains power loses about a tenth. And the socket burns a few watts for every hour it is on, whatever is plugged in, which is what sinks a small device: in one test of stations in 2026 (Outdoor Life) a 34 W light got 49 to 70% of the watt-hours on the label, and a 380 W load got 90%. So a wall-plug device is counted at its use divided by 0.9, and the socket at 19 W for the hours it is on: the middle of the three units in that test, which burned about 11, 19 and 32 W by this sum. With both, a 34 W light gets 60% and a 380 W load 86%, close to the 85% that makers of power stations plan with. The app does not know when each device runs, so it counts the socket as on for each in turn, up to a whole day: run them together and switch the socket off, and you do better. The 19 W is an estimate until you give your own station’s idle watts under Power you use in a cut, from its manual or from one run-down. A USB or DC device is counted as it is. The typical figures are a start, to be corrected from the label: a stand fan 58 W and a ceiling fan 73 W, a router 5 to 20 W, a laptop 50 W, a 36-inch TV 40 to 60 W, a common CPAP machine 53 W. A fridge and an air-con draw only part of their rated watts, and how much follows your own climate. For a fridge it is 0.019 for each degree between the room and its inside (about 4°C), and never under one third. That line passes close to three published figures: about one third in homes in the United States, 0.386 measured in an office in Malaysia, and the 0.45 the same study chose for homes in Southeast Asia. None of the three gives a room temperature: the app reads them as 21.5°C, 25°C and 28°C. Your room is taken at the average temperature of your hottest month, as there is no cooling in a cut. For an air-con it is 0.087 for each degree a hot day is over 25°C. One study measured 0.4 in an office, with 29 to 30°C outside and 25°C inside, and used 0.6 for homes: the line gives 0.4 at 29.5°C and 0.6 at 32°C. It is the rougher of the two. Until your climate is set, a fridge is taken at 0.4 and an air-con at 0.6. The hours a day are the app’s own starting guesses. Your rank counts the devices you keep on at Bare minimum, because they are what you cannot do without.',
     url: 'https://www.eria.org/RPR_FY2012_No.19_Annex_1.pdf', from: 'ERIA (appliance study, Malaysia); Penn State EGEE 102 appliance table; Virginia Tech energy series; ResMed; power-station makers’ runtime guides; Outdoor Life (twelve power stations tested, 2026)' },
+  { what: 'Food staples: typical figures, to check against your label',
+    why: 'Eight plain foods can be logged with no photo and no key: white rice, instant noodles, rolled oats, dry pasta, canned tuna in water, canned sardines in oil, canned baked beans and peanut butter. Their figures are typical ones for the plain food, for 100 g: rice 365 kcal and 7.1 g of protein, instant noodles 440 and 10.2, oats 379 and 13.2, pasta 371 and 13, tuna 90 and 19 (drained), sardines 208 and 24.6 (drained, with bone), baked beans 94 and 4.8, peanut butter 597 and 22.5. Canned tuna has two records, and the app takes the lower. The pack is worked out in the open, as figure × weight, and the item is saved as a generic figure, never as a label. The pack sizes are the app’s own pick of a common one: change the weight to the pack in your hand, and for fish use the drained weight. A real product can differ, so the label on yours is better.',
+    url: 'https://fdc.nal.usda.gov/', from: 'USDA FoodData Central (Foundation Foods and SR Legacy records). The pack sizes are the app’s own' },
+  { what: 'A backup locked with a passphrase',
+    why: 'A backup file can be locked: the whole of it is encrypted on the phone with a key made from your passphrase (PBKDF2-SHA256, 600,000 rounds, then AES-GCM, with a fresh salt for every file). Outside the lock the file holds only the day it was made. The passphrase is not in the file and is kept nowhere, so there is no way round it: a file whose passphrase is lost cannot be opened. Making a locked file and opening one both work with no connection, and nothing is sent anywhere. A backup without a passphrase is still there for those who want one: it is plain text that anyone holding the file can read.',
+    url: '', from: 'The app’s own design, on the Web Crypto standard built into the browser' },
   { what: 'Loads: what shedding buys, a fan logged as gear, and what the sun puts back',
     why: 'Loads reads the same list as what you keep on, as three tiers: Must keep (kept on at Bare minimum), Comfort and comms (Normal) and Heavy draws (Comfortable). The runtime is what your stores give, divided by what is switched on in a day; the sums are the same ones as Power’s days. A switch there is a what-if: it moves the runtime on the page and nothing that is saved. Plan and every rank count Must keep only. The next load to shed is the biggest one still on in the heaviest tier; a Must keep load is never offered. A load on the mains socket that draws more than your station’s steady watts is marked, from the watts you logged for the station; so is a mains load when no power station is logged, because a power bank has no socket. Both are warnings and move no number: the stores are counted together, and the app does not yet split what only a station can run. A fan logged as gear is a load by itself, so it is typed once. A fan on its own rechargeable battery, or one whose power is not said, is counted as a small fan on a USB lead; a mains fan as a stand fan on the socket; a fan on loose cells, or a hand fan, takes nothing from the stores and makes no load. Until the fan’s own watts are filled in, a USB fan starts from 5 W for 8 hours a day: the labels of small USB fans give 1.5 to 5 W, and the app takes the high end. That is makers’ labels, not a test. The sun is an estimate, and is off until you switch it on. A panel’s label is its watts in full sun on a test bench. The app counts 70% of the label: one tester’s head-to-head of folding panels measured 56 to 88% of the label reaching a power station, and 70% is toward the low end. It counts 4 hours of full sun in a good day, where one hour is 1 kWh on a square metre; places differ, from about 2 to 7, so set your own on that page. Under heavy cloud it counts a tenth of a sunny day: the range usually given is 10 to 25%, and the app takes the low end. The 70%, the 4 hours and the tenth are the app’s own choices within those ranges.',
     url: '', from: 'OutdoorGearLab (folding solar panels, measured output); makers’ labels of USB fans; the tiers, the shares and the hours are the app’s own choices' },

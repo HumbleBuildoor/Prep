@@ -1519,6 +1519,10 @@ body.live #paybig { display: none; }
 .jp-fig b { font: 500 34px/1.05 var(--mono); letter-spacing: -.03em; color: var(--warn); } .jp-fig.ok b { color: var(--ok); } .jp-fig small { font-size: 12.5px; color: var(--muted); }
 .jp-next { display: grid; gap: 3px; padding: 10px 12px; border-left: 3px solid var(--accent); background: var(--surface); border-radius: 0 10px 10px 0; }
 .jp-next .mono { font-size: 10.5px; letter-spacing: .1em; color: var(--muted); } .jp-next b { font-size: 18px; } .jp-next small { font: 500 13px var(--mono); color: var(--accent); }
+#item-form .chiprow { flex-wrap: wrap; overflow: visible; }
+.i-start { display: grid; gap: 6px; margin: 2px 0 4px; } .i-start .mono { font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); } .i-typ { margin: -2px 0 2px; }
+.bk-lock { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 8px 10px; align-items: start; padding: 12px; margin: 4px 0 10px; border: 1px solid var(--accent); border-radius: var(--r, 12px); background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.bk-lock > :not(.bk-ico) { grid-column: 2; } .bk-ico { grid-row: 1; padding-top: 22px; color: var(--accent); } .bk-ico svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; }
 /* Power: the loads */
 .ld-batt { width: 100%; max-width: 132px; justify-self: center; } .ld-batt .rim { fill: none; stroke: var(--line); stroke-width: 2; } .ld-batt .cap { fill: var(--line); }
 .ld-batt .fill { fill: color-mix(in srgb, var(--warn) 55%, transparent); } .ld-batt.met .fill { fill: color-mix(in srgb, var(--ok, var(--accent)) 50%, transparent); }
