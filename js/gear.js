@@ -130,6 +130,7 @@ export const CATALOG = {
     kit('tools', 'alarm', 'Smoke or CO alarm', '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 4v1.500M12 18.500V20M4 12h1.500M18.500 12H20"/>'),
     kit('tools', 'jumper', 'Jump starter or cables', '<path d="M4 20V9l2-5 2 5v11M16 20V9l2-5 2 5v11"/><path d="M6 13c4-4 8 4 12 0"/>'),
     kit('tools', 'toolparts', 'Bits, sheath or tool parts', '<path d="M9 3h6l-1 6h-4zM10 9v9l2 3 2-3V9"/>'),
+    { ...kit('tools', 'trolley', 'Trolley or cart', '<path d="M6 3v13h12M6 16l-2 3"/><rect x="9" y="6" width="8" height="7" rx="1"/><circle cx="9" cy="19" r="1.800"/><circle cx="16" cy="19" r="1.800"/>'), rare: true },
     kit('tools', 'triangle', 'Warning triangle', '<path d="M12 4 21 20H3z"/><path d="M12 10v4.500M12 17.200v.100"/>'),
   ],
   hygiene: [

@@ -136,7 +136,7 @@ export function foodChecks(c) {
   const d = num(c.days), n = v => Math.max(0, num(v) || 0), kit = (id, name, have, need, one, two) => ({ id, band: 'ess', group: 'kit', groupName: 'The cooking kit', name, ok: n(have) >= need,
     share: clamp(n(have) / need), miss: n(have) > 0 ? two : one, go: 'gear:cook' });
   return [
-    dayCheck(d, LINE, { id: 'fd14', group: 'days', groupName: 'Two weeks of food', name: 'Food at home for two weeks, with the shops shut', go: 'add-food', cta: 'Add food' }),
+    dayCheck(d, LINE, { id: 'fd14', group: 'days', groupName: 'Two weeks of food', name: 'Food at home for two weeks, with the shops shut', go: 'add-food', cta: `Add ${days(Math.max(0, LINE - (d || 0)))} of food` }),
     { id: 'fnc', band: 'ess', group: 'nocook', groupName: 'No-cook food', name: 'A day or more of food that needs no cooking', ok: !!c.nocook, miss: 'a day of food that needs no cooking', go: 'ways:eat' },
     { id: 'fcl', band: 'low', group: 'cook', groupName: 'A way to cook', name: 'A wood, charcoal or spirit stove', ok: !!c.cookLow, go: 'ways:eat' },
     { id: 'fck', band: 'ess', group: 'cook', groupName: 'A way to cook', name: 'A gas stove and fuel, or a hob that works in a power cut', ok: !!c.cook, miss: c.cookTip || 'a stove you can carry, and fuel', go: 'ways:eat' },
@@ -162,7 +162,7 @@ export function powerChecks(c) {
   c = c || {};
   const d = num(c.days), n = v => Math.max(0, num(v) || 0), heads = Math.max(1, Math.round(n(c.heads)) || 1), lack = Math.max(0, heads - n(c.lights));
   return [
-    dayCheck(d, LINE, { id: 'pd14', group: 'days', groupName: 'Two weeks of power', name: 'Power for what you keep on, for two weeks', go: 'addpower', cta: 'Add stored power' }),
+    dayCheck(d, LINE, { id: 'pd14', group: 'days', groupName: 'Two weeks of power', name: 'Power for what you keep on, for two weeks', go: 'addpower', cta: `Add ${days(Math.max(0, LINE - (d || 0)))} of stored power` }),
     { id: 'plc', band: 'low', group: 'light', groupName: 'A light each', name: 'Candles', ok: !!c.candles, go: 'gear:light' },
     { id: 'pl', band: 'ess', group: 'light', groupName: 'A light each', name: 'A torch, headlamp or lantern for each person', ok: lack === 0, share: clamp(n(c.lights) / heads), fig: `${Math.min(n(c.lights), heads)} of ${heads}`,
       miss: lack === 1 ? 'one more light' : `${lack} more lights`, go: 'gear:light' },

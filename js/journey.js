@@ -243,7 +243,7 @@ export const ROUTE = [
 
   { id: 'water', kind: 'stock',
     title: 'How much drinking water do you have right now?',
-    why: 'Sealed drinking water is what every plan rests on first. Count what is in the home today.' },
+    why: 'Sealed drinking water is what every plan rests on first. What is logged stays: add what you have that is not logged yet.' },
 
   { id: 'cook', kind: 'gear', gear: 'cook', art: 'hobs', q: 'cooking',
     title: 'What can you cook on?', pick: 'Tick everything you have.',

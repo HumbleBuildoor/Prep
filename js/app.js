@@ -39,7 +39,7 @@ import * as KT from './kits.js';
 import * as T3 from './three.js';
 import * as CM from './comms.js';
 
-const APP_VERSION = '1.90.0';
+const APP_VERSION = '1.91.0';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -904,6 +904,7 @@ function filtered() {
 function viewGear() {
   const f = S.f, s = S.settings, loc = s.locations.includes(f.gloc) ? f.gloc : '', b = GEAR.board(live(), loc), locs = s.locations.filter(l => b.byLoc[l]);
   const count = cap => (b.groups.find(g => g.cap === cap) || { items: [] }).items.length;
+  const only = GEAR.CAP_IDS.includes(f.gcap) && count(f.gcap) > 0 ? f.gcap : '', onlyCap = GEAR.CAPS.find(c => c.id === only), groups = only ? b.groups.filter(g => g.cap === only) : b.groups;
   const covered = GEAR.CAPS.filter(c => count(c.id) > 0).length, pc = n => (b.total ? Math.round(n / b.total * 100) : 0);
   // The head of the tab is the tally: how much there is, how many of the ten jobs it covers, how much of it is known exactly and tried.
   return `<div class="ghero" role="img" aria-label="${plural(b.total, 'piece')} of gear${loc ? ` in ${esc(loc)}` : ''}. ${covered} of ${GEAR.CAPS.length} areas covered. ${b.exact} known exactly. ${b.tried} tried.">
@@ -912,12 +913,14 @@ function viewGear() {
         <div class="gm"><span class="mono">Exact</span><span class="bar"><i style="width:${pc(b.exact)}%"></i></span><b>${b.exact}</b></div>
         <div class="gm"><span class="mono">Tried</span><span class="bar"><i style="width:${pc(b.tried)}%"></i></span><b>${b.tried}</b></div></div></div>
     <div class="capgrid" role="group" aria-label="Gear by what it is for">${GEAR.CAPS.map(c => { const n = count(c.id);
-      return `<button class="capsq${n ? ' on' : ''}" data-act="gearstep" data-v="${c.id}" aria-label="${esc(c.label)}: ${plural(n, 'piece')}. Open this step of the gear sweep.">${svg(GEAR.CAP_ICON[c.id])}<span>${esc(c.label)}</span><b>${n}</b></button>`; }).join('')}</div>
+      return n ? `<button class="capsq on${only === c.id ? ' sel' : ''}" data-act="gcap" data-v="${c.id}" aria-pressed="${only === c.id}" aria-label="${esc(c.label)}: ${plural(n, 'piece')}. ${only === c.id ? 'Showing only these. Tap to show all.' : 'Show only these.'}">${svg(GEAR.CAP_ICON[c.id])}<span>${esc(c.label)}</span><b>${n}</b></button>`
+        : `<button class="capsq" data-act="gearadd" data-v="${c.id}" aria-label="${esc(c.label)}: nothing logged. Add some.">${svg(GEAR.CAP_ICON[c.id])}<span>${esc(c.label)}</span><b>${n}</b></button>`; }).join('')}</div>
     ${locs.length > 1 ? `<span class="locbar" aria-hidden="true">${locs.map((l, i) => `<i class="lb${i % 4}${loc && loc !== l ? ' dim' : ''}" style="flex:${b.byLoc[l]}"></i>`).join('')}</span>` : ''}
     ${b.all ? `<div class="chiprow" role="group" aria-label="Where it is kept"><button class="chip" data-act="gloc" data-v="" aria-pressed="${!loc}">All<b>${b.all}</b></button>${locs.map(l => `<button class="chip" data-act="gloc" data-v="${esc(l)}" aria-pressed="${loc === l}">${esc(l)}<b>${b.byLoc[l]}</b></button>`).join('')}</div>` : ''}
     <div class="actions start"><button class="btn primary small" data-act="chapter" data-v="45">${b.all ? 'Gear sweep' : 'Start the gear sweep'}</button><button class="btn small" data-act="intake">Import a list</button></div>
-    ${loc ? '' : cellsStrip()}
-    ${b.groups.map(g => `<h2 class="sect gcap">${svg(GEAR.CAP_ICON[g.cap] || GEAR.CAP_ICON.other)}${esc(g.label)}<span>${g.items.length}</span></h2><ul class="rows">${g.items.map(rowHTML).join('')}</ul>`).join('')
+    ${loc || only ? '' : cellsStrip()}
+    ${only ? `<div class="gfilter"><span class="mono">Only ${esc(onlyCap.label)}</span><button class="btn small" data-act="gearadd" data-v="${only}">+ Add ${esc(onlyCap.label.toLowerCase())} gear</button><button class="link" data-act="gcap" data-v="${only}">Show all</button></div>` : ''}
+    ${groups.map(g => `<h2 class="sect gcap">${svg(GEAR.CAP_ICON[g.cap] || GEAR.CAP_ICON.other)}${esc(g.label)}<span>${g.items.length}</span></h2><ul class="rows">${g.items.map(rowHTML).join('')}</ul>`).join('')
       || `<p class="empty">${b.all ? 'No gear is kept here.' : 'No gear is logged yet. The sweep takes it one area at a time: tap what you own.'}</p>`}`;
 }
 
@@ -1346,7 +1349,10 @@ function waterCtx() {
   return { drinkL: C.totals(home).water, d3: ok(20), d7: ok(50), d14: ok(60), second: Object.values(all).flat().some(c => String(c.id).startsWith('stock@') && c.ok),
     fillSaid: hold.fill !== null, fillL: sums.drink + sums.wash, fillDrink: sums.drink, D: waterDay().D, boil: tj.ways.some(w => w.have && (w.id === 'stove' || String(w.id).startsWith('hob'))), has: sf.has, stale: sf.stale > 0 && !sf.has.tablets, ways: tj.n,
     sources: [].concat(a.source || []).some(x => ['pool', 'river', 'rain'].includes(x)), adults: adultsN(),
-    carryL: items.filter(i => GEAR.holdsWater(i) && i.kind !== 'bottle').reduce((x, i) => x + (C.num(i.qty) || 0) * (C.num(i.holdsL) || 0), 0) };
+    carryL: items.filter(i => GEAR.holdsWater(i) && i.kind !== 'bottle').reduce((x, i) => x + (C.num(i.qty) || 0) * (C.num(i.holdsL) || 0), 0),
+    canL: items.filter(i => GEAR.holdsWater(i) && i.kind === 'jerry').reduce((x, i) => x + (C.num(i.qty) || 0) * (C.num(i.holdsL) || 0), 0),
+    trolley: items.some(i => i.area === 'kit' && i.type === 'tools' && i.kind === 'trolley' && (C.num(i.qty) || 0) > 0), tarp: items.some(i => i.area === 'kit' && i.type === 'shelter' && i.kind === 'tarp' && (C.num(i.qty) || 0) > 0),
+    rainM2: C.num(a.rainM2) || 0, chemStage: home.some(i => i.type === 'treatment' && i.kind === 'purifier' && i.stage && (C.num(i.qty) || 0) > 0) };
 }
 const waterLadder = () => WL.read(waterCtx(), S.settings.waterSaid || {});
 /**
@@ -1359,35 +1365,39 @@ function openWaterPart(id) {
     let busy = false;
     const TOOL = { stored: ['wp-items', 'Open the list of water'], fill: ['hold', 'What you could fill'], safe: ['ways', 'Ways to make water safe'], fetch: ['wp-ask', 'Water near your home'] };
     const paint = () => {
-      const P = WL.readPart(id, waterCtx(), S.settings.waterSaid || {}), top = dlg.scrollTop;
-      const row = r => { const next = !!P.next && P.next.id === r.id, tap = r.ask || r.either;
-        const inner = `<i></i><span class="rg-t"><span class="mono">${esc(T3.word(r.band))}${r.ok ? ' · yours' : ''}${next ? '<em>Next</em>' : ''}${next && !r.ok && r.auto === false && !r.either ? `<em class="rg-lock">First: ${esc(r.miss)}</em>` : ''}${tap && !r.ok && r.can ? '<em class="rg-flag">Tap if you have it</em>' : ''}</span><b>${esc(r.name)}</b><small>${esc(r.test)}.</small></span>`;
-        return tap ? `<button class="rg t${T3.tcls(r.band)}${r.ok ? ' mine' : ''}${next ? ' next' : ''}" type="button" data-rung="${r.id}" aria-pressed="${r.said}" aria-label="${esc(T3.word(r.band))}: ${esc(r.name)}. ${esc(r.test)}.${r.ok ? ' Yours.' : r.can ? ' Tap if you have it.' : ` First: ${esc(r.miss)}.`}">${inner}</button>`
+      const P = WL.readPart(id, waterCtx(), S.settings.waterSaid || {}), top = dlg.scrollTop, aim = partAim(P, ((S.settings.situation || {}).answers || {}).homeType === 'landed' ? [] : ['f5']);      // a plumbed tank is for landed homes
+      // Gear and stock are read from what is logged: such a rung is never tapped. A habit, a drill or something known is one tap.
+      const lineHeld = !P.rungs.some(r => r.band === 'ess' && !r.ok), above = r => r.band !== 'low' && r.band !== 'ess';      // a tick above the line waits until the line is held
+      const row = r => { const next = !!aim && aim.id === r.id, tap = r.habit && (r.said || r.can) && (lineHeld || !above(r));
+        const inner = `<i></i><span class="rg-t"><span class="mono">${esc(T3.word(r.band))}${r.ok ? ' · yours' : ''}${next ? '<em>Next</em>' : ''}${tap && !r.ok ? `<em class="rg-flag">${esc(r.tick || 'Tap if it is so')}</em>` : ''}</span><b>${esc(r.name)}</b><small>${esc(r.test)}.</small></span>`;
+        return tap ? `<button class="rg t${T3.tcls(r.band)}${r.ok ? ' mine' : ''}${next ? ' next' : ''}" type="button" data-rung="${r.id}" aria-pressed="${r.said}" aria-label="${esc(T3.word(r.band))}: ${esc(r.name)}. ${esc(r.test)}.${r.ok ? ' Yours.' : ` ${esc(r.tick || 'Tap if it is so')}.`}">${inner}</button>`
           : `<div class="rg t${T3.tcls(r.band)}${r.ok ? ' mine' : ' ref'}${next ? ' next' : ''}">${inner}</div>`; };
       dlg.innerHTML = `<div class="dlg slt wps t${T3.tcls(bandOfPart(P))}"><div class="dlg-head"><span class="thg-h"><span class="th-ico">${svg(WP_ICON[id])}</span><h2>${esc(P.name)}</h2></span><button class="btn small" type="button" data-x="close">Close</button></div>
         <p class="note slt-for">${esc(P.what)} · <b class="slt-tier">${esc(bandNow(P))}</b></p>
         ${bandTrack(P)}
-        ${P.next ? `<p class="wps-next"><span class="mono">Next</span><b>${esc(P.next.miss.replace(/^./, c => c.toUpperCase()))}</b></p>` : '<p class="wps-next"><span class="mono">Top of its ladder</span></p>'}
-        ${partFacts(id)}
-        ${P.rungs.some(r => r.can || r.said) ? '<span class="mono slt-ask">Tap a rung to say you have it</span>' : ''}
+        ${aim ? `<p class="wps-next"><span class="mono">Next</span><b>${esc(aim.miss.replace(/^./, c => c.toUpperCase()))}</b></p>` : '<p class="wps-next"><span class="mono">Top of its ladder</span></p>'}
+        ${aim && aim.box ? gapBox(aim.box) : ''}
+        ${partFacts(id, P)}
+        ${P.rungs.some(r => r.habit && (r.said || r.can) && (lineHeld || !above(r))) ? '<span class="mono slt-ask">Tap what you do or know</span>' : ''}
         <div class="slt-rungs" role="group" aria-label="The ladder of ${esc(P.name.toLowerCase())}">${P.rungs.map((r, k) => row(r) + lineAfter(P, k)).join('')}</div>
         <p class="note slt-src">A step is a test you can check, never a brand or a price. The steps are the app’s own reading of its water research.</p>
-        <div class="dlg-foot"><button class="btn primary grow" type="button" data-x="tool">${TOOL[id][1]}</button></div></div>`;
+        <div class="dlg-foot"><button class="btn${aim && aim.box ? '' : ' primary'} grow" type="button" data-x="tool">${TOOL[id][1]}</button></div></div>`;
       dlg.scrollTop = top;
     };
     paint();
     dlg.onclick = async e => {
-      const b = e.target.closest('[data-x], [data-rung]');
+      const b = e.target.closest('[data-x], [data-rung], [data-go]');
       if (!b || busy) return;
       if (b.dataset.x === 'close') return dlg.close();
+      if (b.dataset.go) { dlg.close(); return tpGo(b.dataset.go); }
       if (b.dataset.x === 'ask') { dlg.close(); return openSituation(SIT.SECTIONS.findIndex(x => x.id === 'water') + 1); }
       if (b.dataset.x === 'rain') { busy = true; b.disabled = true; const got = await pullRain(); busy = false; if (got) { refresh(); toast('Rain read for where you are.'); } if (dlg.querySelector('.dlg.wps')) paint(); return; }
       if (b.dataset.x === 'tool') { dlg.close(); const [act] = TOOL[id];
         if (act === 'wp-items') { Object.assign(S.f, { area: 'water', loc: '', q: '', st: '' }); location.hash = '#supplies'; } else if (act === 'hold') openHold(); else if (act === 'ways') openWays('treat'); else openSituation(SIT.SECTIONS.findIndex(x => x.id === 'water') + 1);
         return; }
-      const r = WL.readPart(id, waterCtx(), S.settings.waterSaid || {}).rungs.find(x => x.id === b.dataset.rung);
+      const now = WL.readPart(id, waterCtx(), S.settings.waterSaid || {}), r = now.rungs.find(x => x.id === b.dataset.rung);
       if (!r) return;
-      if (!r.said && !r.can) { toast(`First: ${r.miss}.`); return; }
+      if (!r.habit || (!r.said && !r.can) || (now.rungs.some(x => x.band === 'ess' && !x.ok) && r.band !== 'low' && r.band !== 'ess')) { toast(`First: ${r.miss || 'the Essential rungs'}.`); return; }
       const said = { ...(S.settings.waterSaid || {}) };
       if (r.said) delete said[r.id]; else said[r.id] = today();
       S.settings.waterSaid = said; busy = true; const ok = await guard(saveSettings); busy = false;
@@ -1395,13 +1405,21 @@ function openWaterPart(id) {
     };
   });
 }
+/** What a health rung is missing that is stock or gear, and where it is logged: [what the rung says, s:area:type or g:area:kind, the button]. */
+const HADD = [[/^bags (that line|for )/, 's:hygiene:toiletbag', 'toilet bags'], [/^something that soaks up/, 's:hygiene:absorb', 'cat litter or sawdust'], [/bucket/, 'g:hygiene:toilet', 'a bucket toilet'],
+  [/^a first-aid kit/, 'g:aid:firstaid', 'a first-aid kit'], [/^fever medicine/, 's:medical:fever', 'fever medicine'], [/^rehydration salts/, 's:medical:ors', 'rehydration salts']];
+/** The rung a part's sheet works on: the first of the line that is not held, then the first above it that is not held. */
+const partAim = (P, skip) => (P.applies === false ? null : P.rungs.find(r => r.band === 'ess' && !r.ok) || P.rungs.find(r => r.tier > 1 && !r.ok && !(skip || []).includes(r.id)) || null);
+/** What a rung of gear or stock still takes: needed for this household, logged, missing, and the button that adds it. */
+const gapBox = b => `<div class="gapbox" role="group" aria-label="Needed: ${esc(b.need)}. Logged: ${esc(b.have)}. Missing: ${esc(b.miss)}."><div><span class="mono">Needed</span><b>${esc(b.need)}</b></div><div><span class="mono">Logged</span><b>${esc(b.have)}</b></div><div class="miss"><span class="mono">Missing</span><b>${esc(b.miss)}</b></div></div>
+  <button class="btn primary gap-add" type="button" data-go="${esc(b.add[1])}">+ ${esc(b.add[0])}</button>`;
 /**
  * The figures behind a part, on its sheet. Fill: what is stored and what could be filled against two weeks, the line; then what
  * one dry spell of rationing takes, against what could be filled. Fetch: what a
  * day's trips bring, against a day here, and the rain a poor week of this month gives. Both from the household's own answers.
  */
-function partFacts(id) {
-  const s = S.settings, a = (s.situation || {}).answers || {}, L = v => (v >= 100 || Math.abs(v - Math.round(v)) < 0.05 ? n0(v) : n1(v));
+function partFacts(id, P) {
+  const s = S.settings, lineHeld = !P || !P.rungs.some(r => r.band === 'ess' && !r.ok), a = (s.situation || {}).answers || {}, L = v => (v >= 100 || Math.abs(v - Math.round(v)) < 0.05 ? n0(v) : n1(v));
   const w = waterNow(WT.postureOf(s)), fact = (k, v, small = '', cls = '') => `<div class="wf${cls ? ' ' + cls : ''}"><span class="mono">${k}</span><b>${v}</b>${small ? `<small>${small}</small>` : ''}</div>`;
   if (id === 'fill') {
     const sums = HOLD.fillSums(HOLD.read(s).fill || []), dry = WT.RATION.offH / 24, nd = w.D * dry, nw = (w.W + w.T) * dry, bar = (have, need) => `<span class="wf-bar" aria-hidden="true"><i style="width:${need > 0 ? Math.round(Math.min(1, have / need) * 100) : 100}%"></i></span>`;
@@ -1415,10 +1433,11 @@ function partFacts(id) {
   if (id === 'fetch') {
     const day = w.D + w.W + w.T, fd = w.fetchDay, hasRain = [].concat(a.source || []).includes('rain'), m2 = C.num(a.rainM2), st = s.rain, mo = new Date().getMonth(), month = new Date(2024, mo, 1).toLocaleDateString(LOC, { month: 'long' });
     const hand = fd ? fact('By hand', `${L(fd)} L a day`, `${L(C.num(a.fetchL))} L a trip × ${n0(C.num(a.fetchTrips))} · ${fd >= day - 0.05 ? 'more than a day here takes' : `${Math.round(fd / day * 100)}% of a day here`}`)
-      : `${fact('By hand', 'Not said')}<button class="btn small" type="button" data-x="ask">Say what a trip brings</button>`;
-    const rain = !hasRain ? '' : !(m2 > 0) ? `${fact('Rain', 'Sheet not said')}<button class="btn small" type="button" data-x="ask">Say how big your sheet is</button>`
+      : !lineHeld ? '' : `${fact('By hand', 'Not said')}<button class="btn small" type="button" data-x="ask">Say what a trip brings</button>`;
+    const rain = !hasRain || (!lineHeld && !(m2 > 0 && st)) ? '' : !(m2 > 0) ? `${fact('Rain', 'Sheet not said')}<button class="btn small" type="button" data-x="ask">Say how big your sheet is</button>`
       : !st ? `${fact('Rain', 'Not read yet', `${L(m2)} m² sheet`)}<button class="btn small" type="button" data-x="rain">Read the rain where you are</button><p class="note">Your position is rounded to about 10 km, sent once to the weather service, and not kept.</p>`
       : `${fact('Rain', `${L(WT.rainDay(st, m2, today()))} L a day`, `a poor ${esc(month)} week on ${L(m2)} m² · longest dry run ${n0(st.dry[mo] || 0)} d · to wash and flush only`)}<button class="link" type="button" data-x="rain">Moved? Read the rain again</button>`;
+    if (!hand && !rain) return '';
     return `<div class="wfacts" role="group" aria-label="What fetching and rain bring">${hand}${rain}${fd ? '<p class="note">If water is handed out nearby, this is what your trips bring. Whether it comes is not yours to decide, so no day counts on it.</p>' : ''}</div>`;
   }
   if (id === 'safe') {
@@ -1508,7 +1527,9 @@ const TP_ICON = { longer: '<circle cx="12" cy="12" r="8.500"/><path d="M12 7.500
 /** The icon of each Essential row of Food and Power, by its group. */
 const TP_ROW = { food: { nocook: TP_ICON.bowl, cook: GEAR.CAP_ICON.cook, kit: AREA_ICON.kit }, power: { light: GEAR.CAP_ICON.light, refill: TP_ICON.sun, drill: TP_ICON.moon } };
 /** The band a part stands in: that of the highest rung it holds. '' when it holds none. */
-const bandOfPart = P => { const r = ((P && P.rungs) || []).filter(x => x.ok).sort((x, y) => y.tier - x.tier)[0]; return r ? r.band : ''; };
+// Where a part stands, as a band. Essential is the line: while a rung of it is not held, the part stands no higher than the line,
+// whatever is held above it.
+const bandOfPart = P => { const all = (P && P.rungs) || [], open = all.some(x => x.band === 'ess' && !x.ok), r = all.filter(x => x.ok && (!open || x.band === 'low' || x.band === 'ess')).sort((x, y) => y.tier - x.tier)[0]; return r ? r.band : ''; };
 const bandNow = P => T3.word(bandOfPart(P)) || 'Not started';
 /** The line, drawn after the last makeshift rung of a part's ladder. */
 const lineAfter = (P, k) => (P.rungs[k].band === 'low' && P.rungs[k + 1] && P.rungs[k + 1].band !== 'low' ? '<p class="slt-line" role="separator"><span class="mono">The line · Essential starts here</span></p>' : '');
@@ -1537,10 +1558,13 @@ function threeNow(pillar, pre = {}) {
     // The line: a week stored and ready to drink, lidded containers kept empty that fill the rest of two weeks, a way to make
     // water safe and a way to carry it (js/waterladder.js). Two weeks already stored is the first step of lasting longer. The
     // step for what is stored comes from the rank ladder, which knows the litres.
-    const w = pre.w || waterNow('bare'), nx = waterNext(), WLr = waterLadder(), stored = WLr.parts.find(p => p.id === 'stored'), needL = w.days !== null && w.D > 0 ? Math.max(0, (T3.LINE - w.days) * w.D) : 0;
+    const w = pre.w || waterNow('bare'), WLr = waterLadder(), needL = w.days !== null && w.D > 0 ? Math.max(0, (T3.LINE - w.days) * w.D) : 0;
     const checks = T3.rungChecks(WLr.parts, 'wpart', a.homeType === 'landed' ? [] : ['f5']);      // a plumbed tank is for landed homes
-    if (nx && nx.c.add && stored) for (const c of checks) { const r = stored.rungs.find(x => x.id === c.id); if (r && c.band === 'ess' && !c.ok && r.auto === false) Object.assign(c, { cta: nx.c.add.replace(/^\+ /, 'Add '), go: 'lvl:' + nx.key }); }
-    return T3.shape([T3.dayCheck(w.days, T3.LINE, { id: 'wd14', band: 'longer', name: 'Two weeks already stored', go: 'add-water', miss: needL >= 1 ? `${n0(Math.ceil(needL))} L more stored` : '' }), ...checks]);
+    // A rung of gear or stock names its own gap, and its step leads straight to where the gap is closed.
+    for (const c of checks) { const r = WLr.parts.flatMap(p => p.rungs).find(x => x.id === c.id); if (r && r.box && !c.ok) Object.assign(c, { cta: r.box.cta || r.box.add[0], go: r.box.add[1] }); }
+    const M = T3.shape([T3.dayCheck(w.days, T3.LINE, { id: 'wd14', band: 'longer', name: 'Two weeks already stored', go: 'add-water', miss: needL >= 1 ? `${n0(Math.ceil(needL))} L more stored` : '' }), ...checks]);
+    for (const r of M.ess.rows) r.go = 'wpart:' + r.id;      // a row opens its part
+    return M;
   }
   if (pillar === 'health' || pillar === 'hygiene') { const c = healthCtx(); return threeCare(pillar, c, H.read(c, s.healthSaid || {}, pillar)); }
   if (pillar === 'comms') { const M = T3.shape(CM.checks(pre.c || commsCtx())); for (const r of M.ess.rows) r.go = 'tpg:' + r.id; return M; }      // a row opens its own short list
@@ -1577,6 +1601,7 @@ function tpGo(go) {
   else if (act === 'lvl') { const key = String(go).slice(4), c = checkOf(key); if (c) goAct(c.act, key); }      // a check of the rank ladder, by its key
   else if (act === 'poweruse') openPowerUse();
   else if (act === 'tpg') openTpList(S.view, 'g:' + arg);
+  else if (act === 'addgear') { const t = (GEAR.CATALOG[arg] || []).find(k => k.key === String(go).split(':')[2]); if (t) openItem(null, { ...t.set }); }
   else if (act === 'plancard') openPlanCard();
   else if (act === 'cdrill') openCommsDrill();
   else if (act === 'csay') commsSay(arg);
@@ -1607,18 +1632,25 @@ function tpTrack(M) {
     <path class="tk-l t2" d="M${x0} ${Y}H${x1}"/>${M.ess.pct > 0 ? `<path class="tk-l t2 on" d="M${x0} ${Y}H${(x0 + (x1 - x0) * M.ess.pct / 100).toFixed(1)}"/>` : ''}
     <path class="tk-l t3${M.ess.met ? ' on' : ''}" d="M${xe + 11} ${Y}H${xs[0] - 8}"/><path class="tk-l t5${M.grail.met ? ' on' : ''}" d="M${xs[2] + 8} ${Y}H${xg - 11}"/>
     <path class="tk-n t1 low${low ? ' on' : ''}" d="${dia(14, 4.5)}"/><path class="tk-n t2${M.ess.met ? ' on' : ''}${s === 'ess' ? ' nx' : ''}" d="${dia(xe, s === 'ess' ? 8.5 : 6.5)}"/>
-    ${M.ways.map((w, k) => `<path class="tk-n t3${w.done ? ' on' : w.have ? ' part' : ''}" d="${dia(xs[k], 5)}"/>`).join('')}<path class="tk-n t5${M.grail.met ? ' on' : ''}${s === 'grail' ? ' nx' : ''}" d="${dia(xg, s === 'grail' || s === 'top' ? 8.5 : 6.5)}"/>
+    ${M.ways.map((w, k) => `<path class="tk-n t3${M.ess.met && w.done ? ' on' : M.ess.met && w.have ? ' part' : ''}" d="${dia(xs[k], 5)}"/>`).join('')}<path class="tk-n t5${M.grail.met ? ' on' : ''}${s === 'grail' ? ' nx' : ''}" d="${dia(xg, s === 'grail' || s === 'top' ? 8.5 : 6.5)}"/>
     <text class="tk-t t1 low" x="6" y="${Y + 26}" text-anchor="start">MAKESHIFT</text><text class="tk-t t2${s === 'ess' ? ' me' : ''}" x="${xe}" y="${Y + 26}" text-anchor="middle">ESSENTIAL</text>
     <text class="tk-t t3${s === 'xm' ? ' me' : ''}" x="${xs[1]}" y="${Y + 26}" text-anchor="middle">EXTRA MILE</text><text class="tk-t t5${s === 'grail' || s === 'top' ? ' me' : ''}" x="352" y="${Y + 26}" text-anchor="end">GRAIL</text></svg>`;
 }
-/** A part's ladder as a track, read by band: makeshift under the line, then Essential, the extra mile and the Grail. A band is named once, under its first rung. */
+/**
+ * A part's ladder as a track, by stage: makeshift under the line, Essential filling as its rungs are held, then one mark for the
+ * extra mile and one for the Grail, each named. Nothing past the line is lit before the line is held.
+ */
 function bandTrack(P) {
-  const Rg = P.rungs, n = Rg.length, X = k => (n === 1 ? 179 : 24 + k * (310 / (n - 1))), Y = 15, dia = (x, r) => `M${x} ${Y - r}L${x + r} ${Y}L${x} ${Y + r}L${x - r} ${Y}Z`;
-  const top = P.applies === false ? 0 : Rg.reduce((t, r) => (r.ok ? Math.max(t, r.tier) : t), 0), cls = r => `t${T3.tcls(r.band)}${r.band === 'low' ? ' low' : ''}`, cutAt = Rg.findIndex((r, k) => r.band === 'low' && !!Rg[k + 1] && Rg[k + 1].band !== 'low');
-  const bar = cutAt >= 0 ? `<path class="tk-bar" d="M${((X(cutAt) + X(cutAt + 1)) / 2).toFixed(1)} ${Y - 11}V${Y + 11}"/>` : '', first = (r, k) => k === 0 || T3.word(Rg[k - 1].band) !== T3.word(r.band);
-  return `<svg class="slt-track" viewBox="0 0 358 46" aria-hidden="true">${Rg.slice(1).map((r, k) => `<path class="tk-l ${cls(r)}${r.tier <= top ? ' on' : ''}${Rg[k].band === 'low' ? ' low' : ''}" d="M${(X(k) + 10).toFixed(1)} ${Y}H${(X(k + 1) - 10).toFixed(1)}"/>`).join('')}${bar}${Rg.map((r, k) =>
-    `<path class="tk-n ${cls(r)}${top && r.tier === top ? ' me' : r.tier < top && r.ok ? ' on' : ''}${P.next && P.next.id === r.id ? ' nx' : ''}" d="${dia(Number(X(k).toFixed(1)), top && r.tier === top ? 8.5 : r.band === 'low' ? 4.5 : 6)}"/>${first(r, k)
-      ? `<text class="tk-t ${cls(r)}${top && T3.word(r.band) === T3.word(bandOfPart(P)) ? ' me' : ''}" x="${(k === 0 ? X(k) - 8 : k === n - 1 ? X(k) + 8 : X(k)).toFixed(1)}" y="${Y + 26}" text-anchor="${k === 0 ? 'start' : k === n - 1 ? 'end' : 'middle'}">${T3.word(r.band).toUpperCase()}</text>` : ''}`).join('')}</svg>`;
+  const on = P.applies !== false, of = w => P.rungs.filter(r => T3.word(r.band) === w), held = l => (on ? l.filter(r => r.ok).length : 0);
+  const low = of('Makeshift'), ess = of('Essential'), xm = of('Extra mile'), gr = of('Grail'), met = ess.length > 0 && held(ess) === ess.length, share = ess.length ? held(ess) / ess.length : 0;
+  const Y = 15, dia = (x, r) => `M${x} ${Y - r}L${x + r} ${Y}L${x} ${Y + r}L${x - r} ${Y}Z`, x0 = 44, x1 = 196, xe = 208, xx = 276, xg = 344, mk = held(low) > 0 && !held(ess);
+  const st = !met ? 'ess' : xm.length && held(xm) < xm.length ? 'xm' : 'grail', xmOn = met && xm.length && held(xm) === xm.length, xmPart = met && held(xm) > 0 && !xmOn, grOn = met && gr.length && held(gr) === gr.length;
+  return `<svg class="slt-track tp-track" viewBox="0 0 358 46" role="img" aria-label="${on ? `Essential: ${held(ess)} of ${ess.length} held.${xm.length ? ` Extra mile: ${held(xm)} of ${xm.length}.` : ''}${gr.length ? ` Grail: ${held(gr)} of ${gr.length}.` : ''}` : 'Not needed.'}">
+    ${low.length ? `<path class="tk-l t1 low${mk ? ' on' : ''}" d="M21 ${Y}H27"/><path class="tk-bar" d="M33 ${Y - 11}V${Y + 11}"/><path class="tk-n t1 low${mk ? ' on' : ''}" d="${dia(14, 4.5)}"/><text class="tk-t t1 low" x="6" y="${Y + 26}" text-anchor="start">MAKESHIFT</text>` : ''}
+    <path class="tk-l t2" d="M${x0} ${Y}H${x1}"/>${share > 0 ? `<path class="tk-l t2 on" d="M${x0} ${Y}H${(x0 + (x1 - x0) * share).toFixed(1)}"/>` : ''}
+    <path class="tk-n t2${met ? ' on' : ''}${st === 'ess' ? ' nx' : ''}" d="${dia(xe, st === 'ess' ? 8.5 : 6.5)}"/><text class="tk-t t2${st === 'ess' ? ' me' : ''}" x="${xe}" y="${Y + 26}" text-anchor="middle">ESSENTIAL</text>
+    ${xm.length ? `<path class="tk-l t3${met ? ' on' : ''}" d="M${xe + 11} ${Y}H${xx - 9}"/><path class="tk-n t3${xmOn ? ' on' : xmPart ? ' part' : ''}${st === 'xm' ? ' nx' : ''}" d="${dia(xx, st === 'xm' ? 8.5 : 6)}"/><text class="tk-t t3${st === 'xm' ? ' me' : ''}" x="${xx}" y="${Y + 26}" text-anchor="middle">EXTRA MILE</text>` : ''}
+    ${gr.length ? `<path class="tk-l t5${xmOn || (met && !xm.length) ? ' on' : ''}" d="M${(xm.length ? xx : xe) + 11} ${Y}H${xg - 11}"/><path class="tk-n t5${grOn ? ' on' : ''}${st === 'grail' ? ' nx' : ''}" d="${dia(xg, st === 'grail' ? 8.5 : 6.5)}"/><text class="tk-t t5${st === 'grail' ? ' me' : ''}" x="352" y="${Y + 26}" text-anchor="end">GRAIL</text>` : ''}</svg>`;
 }
 /**
  * The three parts of a pillar's page, under its hero. Above the fold: where the pillar stands, and one next step. Then Essential
@@ -1703,7 +1735,7 @@ function daysNote(pillar) {
 /** Food or Power: the days at home, then the three parts. The list of items is one tap away. */
 function viewDays(pillar) {
   const d = (stopDays().find(r => r.id === pillar) || {}).days ?? null, title = TP_NAME[pillar];
-  return `<div class="wpage hpage tpage" data-pillar="${pillar}"><div class="wp-head"><h1>${title}</h1><div class="lo-seg" role="group" aria-label="Which view of ${title.toLowerCase()}"><button type="button" aria-pressed="true">Plan</button><button type="button" data-act="tp-items" data-v="${pillar}" aria-pressed="false">Items</button></div></div>
+  return `<div class="wpage hpage tpage" data-pillar="${pillar}"><div class="wp-head"><h1>${title}</h1><div class="lo-seg${pillar === 'food' ? ' three' : ''}" role="group" aria-label="Which view of ${title.toLowerCase()}"><button type="button" aria-pressed="true">Plan</button>${pillar === 'food' ? '<button type="button" data-act="meals" aria-pressed="false">Meals</button>' : ''}<button type="button" data-act="tp-items" data-v="${pillar}" aria-pressed="false">Items</button></div></div>
     ${daysHero(pillar, d)}${daysNote(pillar)}${tpBody(pillar, threeNow(pillar), { icons: TP_ROW[pillar] })}</div>`;
 }
 
@@ -1786,7 +1818,7 @@ function openPlanCard() {
       ${sec('jobs', f.jobs, 'Who does what', `<label class="f">Who texts whom, and who fetches whom<textarea id="pc-jobs" rows="2" maxlength="400">${esc(c.jobs)}</textarea></label>
         <label class="f"><span>The plan of a school or workplace <small>(optional)</small></span><textarea id="pc-other" rows="2" maxlength="400">${esc(c.other)}</textarea></label>`)}
       ${sec('stations', f.stations, 'Radio stations', `<p class="note">Tune your local FM news stations now, and write them down.</p>${rowsOf(c.stations, CM.MAX_STATIONS).map(r => pair('pc-station', r, 'Station', 'Frequency', 'name', 'freq', 'decimal')).join('')}${c.stations.length < CM.MAX_STATIONS ? more('more', '+ Another station') : ''}`)}
-      <label class="c"><input id="pc-printed" type="checkbox"${c.printed ? ' checked' : ''}><span>Printed: a copy for each of us, and one by the door</span></label>
+      <label class="c"><input id="pc-printed" type="checkbox"${c.printed ? ' checked' : ''}><span>On paper (printed or written): a copy for each of us, and one by the door</span></label>
       <label class="c"><input id="pc-share" type="checkbox"${c.shared ? ' checked' : ''}><span>Share it with my household’s devices</span></label>
       <p class="note">${S.sync.code ? 'Shared, it travels through your encrypted sync and is in backup files.' : 'Shared, it is kept with your settings and is in backup files.'} Not shared, it stays on this phone only. It is never sent to an online AI.</p>
       <div class="dlg-foot"><button class="btn small" type="button" data-x="print">Print</button><button class="btn primary grow" type="submit">Save</button></div></form>`;
@@ -1841,7 +1873,7 @@ function viewComms() {
   const hero = `<section class="wp-hero cm-hero" aria-label="${j.n} of 3 jobs covered with the networks down: ${CM.JOBS.map(x => `${x.name.toLowerCase()} ${j[x.id] ? 'yes' : 'no'}`).join(', ')}.">
       <div class="cm-jobs" aria-hidden="true">${CM.JOBS.map(tile).join('')}</div>
       <div class="wp-fig"><span class="mono">Networks down</span><div class="wp-n"><b>${j.n}</b><span>of 3 jobs</span></div><p class="wp-to">${nextJob ? `Next: <b>${nextJob.name}</b> · ${esc(nextJob.what.toLowerCase())}` : 'Hear, reach and find: covered'}</p></div></section>`;
-  const card = `<button class="tp-note cm-card${f.filled === f.of && f.printed ? ' ok' : ''}" type="button" data-act="tp-go" data-v="plancard" aria-label="The plan card: ${f.filled} of ${f.of} parts filled in${f.printed ? ', printed' : ', not printed yet'}. Open it."><span class="tp-n-i">${svg(CM_ICON.card)}</span><span class="tp-n-t"><b>The plan card</b><small>${f.filled} of ${f.of} filled in · ${f.printed ? 'printed' : 'not printed yet'}</small></span><i aria-hidden="true">›</i></button>`;
+  const card = `<button class="tp-note cm-card${f.filled === f.of && f.printed ? ' ok' : ''}" type="button" data-act="tp-go" data-v="plancard" aria-label="The plan card: ${f.filled} of ${f.of} parts filled in${f.printed ? ', on paper' : ', not on paper yet'}. Open it."><span class="tp-n-i">${svg(CM_ICON.card)}</span><span class="tp-n-t"><b>The plan card</b><small>${f.filled} of ${f.of} filled in · ${f.printed ? 'on paper' : 'not on paper yet'}</small></span><i aria-hidden="true">›</i></button>`;
   return `<div class="wpage hpage tpage" data-pillar="comms"><div class="wp-head"><h1>Comms</h1></div>${hero}${card}${tpBody('comms', M, { icons: CM_ICON })}</div>`;
 }
 
@@ -2048,25 +2080,32 @@ function openHealthPart(id) {
     const ADD = { toilet: ['hygiene', 'toiletbag'], hands: ['hygiene', 'soap'], body: ['hygiene', 'wipes'], waste: ['hygiene', 'rubbish'], ill: ['medical', 'repellent'] };
     const KS = { log: 'Logged', said: 'Yours', skip: 'Not for us' };
     const paint = () => {
-      const c = healthCtx(), P = H.readPart(id, c, S.settings.healthSaid || {}), top = dlg.scrollTop;
-      const row = r0 => { const r = P.applies ? r0 : { ...r0, ok: false, can: false, said: false, auto: null }, next = !!P.next && P.next.id === r.id, tap = P.applies && ((typeof r.ask === 'function' ? r.ask(c) : r.ask) || r.either);      // a part nobody needs shows its ladder for reference only
-        const inner = `<i></i><span class="rg-t"><span class="mono">${esc(T3.word(r.band))}${r.ok ? ' · yours' : ''}${next ? '<em>Next</em>' : ''}${next && !r.ok && r.auto === false && !r.either ? `<em class="rg-lock">First: ${esc(r.miss)}</em>` : ''}${tap && !r.ok && r.can && r.tier > P.tier ? '<em class="rg-flag">Tap if you have it</em>' : ''}</span><b>${esc(r.name)}</b><small>${esc(r.test)}.</small></span>`;
-        return tap ? `<button class="rg t${T3.tcls(r.band)}${r.ok ? ' mine' : ''}${next ? ' next' : ''}" type="button" data-rung="${r.id}" aria-pressed="${r.said}" aria-label="${esc(T3.word(r.band))}: ${esc(r.name)}. ${esc(r.test)}.${r.ok ? ' Yours.' : r.can ? ' Tap if you have it.' : ` First: ${esc(r.miss)}.`}">${inner}</button>`
+      const c = healthCtx(), P = H.readPart(id, c, S.settings.healthSaid || {}), top = dlg.scrollTop, aim = partAim(P);
+      const hLine = !P.rungs.some(r => r.band === 'ess' && !r.ok);
+      const HTICK = { m3: 'Tap if you keep the list', m5: 'Tap if you can keep it cold', i3: 'Tap once every adult has read them' }, tickOf = r => HTICK[r.id] || (r.band === 'low' ? 'Tap if this is your way' : 'Tap if it is so');
+      const row = r0 => { const r = P.applies ? r0 : { ...r0, ok: false, can: false, said: false, auto: null }, next = !!aim && aim.id === r.id, tap = P.applies && ((typeof r.ask === 'function' ? r.ask(c) : r.ask) || r.either) && (r.said || (r.can && (hLine || r.band === 'low' || r.band === 'ess')));      // a part nobody needs shows its ladder for reference only; a tick above the line waits for the line
+        const inner = `<i></i><span class="rg-t"><span class="mono">${esc(T3.word(r.band))}${r.ok ? ' · yours' : ''}${next ? '<em>Next</em>' : ''}${tap && !r.ok && r.tier > P.tier ? `<em class="rg-flag">${tickOf(r)}</em>` : ''}</span><b>${esc(r.name)}</b><small>${esc(r.test)}.</small></span>`;
+        return tap ? `<button class="rg t${T3.tcls(r.band)}${r.ok ? ' mine' : ''}${next ? ' next' : ''}" type="button" data-rung="${r.id}" aria-pressed="${r.said}" aria-label="${esc(T3.word(r.band))}: ${esc(r.name)}. ${esc(r.test)}.${r.ok ? ' Yours.' : ` ${tickOf(r)}.`}">${inner}</button>`
           : `<div class="rg t${T3.tcls(r.band)}${r.ok ? ' mine' : ' ref'}${next ? ' next' : ''}">${inner}</div>`; };
       // The kit of the part: each thing with why it is there. What is logged shows as logged; the rest is the household's to say.
       const kitRow = k => { const st = k.state, tag = st ? KS[st] : k.need ? T3.word(H.bandAt(id, k.tier, c)) : 'Option';
+        const add = !st && KT.loggable(k);      // gear and stock the app can see: logged from here, never ticked
         const body = `<i></i><span class="hk-t"><b>${esc(k.name)}</b><small>${esc(k.why)}${k.n ? ' ' + esc(k.n) : ''}</small>${k.who ? `<small class="hk-who">${esc(k.who)}</small>` : ''}${k.spot ? `<small class="hk-who hk-spot">${esc(k.spot)}</small>` : ''}</span><em class="mono">${esc(tag)}</em>`;
-        return `<div class="hk-row${st ? ' on' : ''}${st === 'skip' ? ' skip' : ''}">${st === 'log' ? `<div class="hk">${body}</div>`
+        return `<div class="hk-row${st ? ' on' : ''}${st === 'skip' ? ' skip' : ''}${add ? ' add' : ''}">${st === 'log' ? `<div class="hk">${body}</div>`
+          : add ? `<button class="hk" type="button" data-kadd="${k.id}" aria-label="${esc(k.name)}. ${esc(k.why)} Not logged yet. Add it.">${body.replace(`<em class="mono">${esc(tag)}</em>`, `<em class="mono">${esc(tag)}<span class="hk-add">+ Add</span></em>`)}</button>`
           : `<button class="hk" type="button" data-kit="${k.id}" aria-pressed="${st === 'said'}" aria-label="${esc(k.name)}. ${esc(k.why)} ${st === 'said' ? 'You said you have it. Tap to take that back.' : 'Tap if you have it.'}">${body}</button>`}${
           k.skip && st !== 'log' ? `<button class="hk-skip mono" type="button" data-kskip="${k.id}" aria-pressed="${st === 'skip'}">Not for us${st === 'skip' ? ' ✓' : ''}</button>` : ''}</div>`; };
       const kitL = KT.readKit(c, id).filter(k => !(k.id === 'repellent' && c.ill.dengue === 'no'));
-      const kitList = kitL.length ? `<span class="mono slt-ask hk-h">The kit · tap what you have</span><div class="hk-list" role="group" aria-label="The kit of ${esc(P.name.toLowerCase())}">${kitL.map(kitRow).join('')}</div>` : '';
+      const kitList = kitL.length ? `<span class="mono slt-ask hk-h">The kit · read from what is logged</span><div class="hk-list" role="group" aria-label="The kit of ${esc(P.name.toLowerCase())}">${kitL.map(kitRow).join('')}</div>` : '';
       dlg.innerHTML = `<div class="dlg slt wps hps t${P.applies ? T3.tcls(bandOfPart(P)) : 0}"><div class="dlg-head"><span class="thg-h"><span class="th-ico">${svg(HP_ICON[id])}</span><h2>${esc(P.name)}</h2></span><button class="btn small" type="button" data-x="close">Close</button></div>
         <p class="note slt-for">${esc(P.what)} · <b class="slt-tier">${!P.applies ? 'Not needed' : esc(bandNow(P))}</b></p>
         ${bandTrack(P)}
-        ${!P.applies ? '<p class="wps-next"><span class="mono">Nobody here takes daily medicine. Say so in the interview if that changes.</span></p>' : P.next ? `<p class="wps-next"><span class="mono">Next</span><b>${esc(P.next.miss.replace(/^./, x => x.toUpperCase()))}</b></p>` : '<p class="wps-next"><span class="mono">Top of its ladder</span></p>'}
+        ${!P.applies ? '<p class="wps-next"><span class="mono">Nobody here takes daily medicine. Say so in the interview if that changes.</span></p>' : aim ? `<p class="wps-next"><span class="mono">Next</span><b>${esc(aim.miss.replace(/^./, x => x.toUpperCase()))}</b></p>` : '<p class="wps-next"><span class="mono">Top of its ladder</span></p>'}
+        ${(() => { if (!P.applies || !aim) return '';      // the one thing missing, added from here: a thing of the kit, or stock the rung reads
+          const k = KT.readKit(c, id).find(x => x.need && !x.state && x.miss === aim.miss && KT.loggable(x)), h = k ? null : HADD.find(x => x[0].test(aim.miss));
+          return k ? `<button class="btn primary gap-add" type="button" data-kadd="${k.id}">+ Add ${esc(k.miss)}</button>` : h ? `<button class="btn primary gap-add" type="button" data-hadd="${h[1]}">+ Add ${esc(h[2])}</button>` : ''; })()}
         ${healthFacts(id, c)}
-        ${P.applies && P.rungs.some(r => r.can || r.said) ? '<span class="mono slt-ask">Tap a rung to say you have it</span>' : ''}
+        ${P.applies && P.rungs.some(r => ((typeof r.ask === 'function' ? r.ask(c) : r.ask) || r.either) && (r.said || (r.can && (hLine || r.band === 'low' || r.band === 'ess')))) ? '<span class="mono slt-ask">Tap what you do or know</span>' : ''}
         <div class="slt-rungs" role="group" aria-label="The ladder of ${esc(P.name.toLowerCase())}">${P.rungs.map((r, k) => row(r) + lineAfter(P, k)).join('')}</div>
         ${kitList}
         <p class="note slt-src">A step is a test you can check, never a brand or a price. “Your rank” is the rank you hold today, so a rung moves as you climb.${kitL.length ? ' The app gives no doses: follow the pack.' : ''}</p>
@@ -2075,6 +2114,14 @@ function openHealthPart(id) {
     };
     paint();
     dlg.onclick = async e => {
+      const ha = e.target.closest('[data-hadd]');      // stock or gear a rung reads, by its kind
+      if (ha) { const [w, a1, t1] = ha.dataset.hadd.split(':'); dlg.close();
+        if (w === 'g') { const t = (GEAR.CATALOG[a1] || []).find(x => x.key === t1); openItem(null, t ? { ...t.set } : { area: 'kit', type: a1, kind: t1 }); } else openHealthItem(null, { area: a1, type: t1 });
+        return; }
+      const ka = e.target.closest('[data-kadd]');      // gear or stock the app can see: its form, with what it is already filled in
+      if (ka) { const k = KT.KITS.find(x => x.id === ka.dataset.kadd); dlg.close();
+        if (k && k.g) { const t = (GEAR.CATALOG[k.g[0]] || []).find(x => x.key === k.g[1]); openItem(null, t ? { ...t.set } : { area: 'kit', type: k.g[0], kind: k.g[1], name: k.name }); } else if (k && k.s) openHealthItem(null, { area: k.s[0], type: k.s[1] });
+        return; }
       const kb = e.target.closest('[data-kit], [data-kskip]');      // a thing of the kit: "I have it", or "not for us"
       if (kb) { if (busy) return; const said = { ...(S.settings.healthSaid || {}) }, kid = kb.dataset.kit || kb.dataset.kskip, have = KT.saidKey(kid), not = KT.skipKey(kid);
         if (kb.dataset.kit) { if (said[have]) delete said[have]; else { said[have] = today(); delete said[not]; } } else if (said[not]) delete said[not]; else { said[not] = today(); delete said[have]; }
@@ -3334,7 +3381,8 @@ function openItem(id, preset, startArea, opts) {
             <p class="note">Chlorine goes off. Tablets and drops count until the date on the pack. Bleach has no such date: it counts for a year from the day you log it, unless you give a date below.</p>` : ''}
           ${v.kind === 'ro' ? `<label class="c"><input id="i-offgrid" type="checkbox"${v.offgrid ? ' checked' : ''}><span>It runs with no mains and no tap pressure: by hand or on its own battery</span></label>
             <p class="note">One under the sink works only while the taps run, so it is not counted for a cut.</p>` : ''}
-          ${v.kind === 'purifier' ? `${SEL('i-proof', 'What its claim stands on', [{ id: '', label: 'Not sure' }, ...WT.PROOFS.map(k => ({ id: k[0], label: k[1] }))], v.proof || '')}${WT.proofOf(v) ? `<p class="note">${esc(WT.PROOFS.find(k => k[0] === v.proof)[2])}</p>` : ''}` : ''}` : ''}
+          ${v.kind === 'purifier' ? `${SEL('i-proof', 'What its claim stands on', [{ id: '', label: 'Not sure' }, ...WT.PROOFS.map(k => ({ id: k[0], label: k[1] }))], v.proof || '')}${WT.proofOf(v) ? `<p class="note">${esc(WT.PROOFS.find(k => k[0] === v.proof)[2])}</p>` : ''}
+            <label class="c"><input id="i-stage" type="checkbox"${v.stage ? ' checked' : ''}><span>It has a stage with its own claims for chemicals (NSF/ANSI 53 or 58)</span></label>` : ''}` : ''}
         <div class="grid2">${N('i-cap', tk ? 'Litres one unit treats' : esc(a.capLabel), v.cap)}
         ${v.area === 'medical' ? N('i-perday', 'Doses taken a day (leave blank if not taken daily)', v.perDay) : ''}</div>
         ${v.area === 'power' ? `<details><summary>Work out Wh from mAh</summary><div class="grid2 gap-top">${N('c-mah', 'Capacity in mAh', '')}</div><div class="actions start gap-top"><button class="btn small" type="button" data-x="mah">Fill in Wh</button></div></details>` : ''}
@@ -3435,6 +3483,7 @@ function openItem(id, preset, startArea, opts) {
     take('chem', 'i-chem'); take('proof', 'i-proof'); take('det', 'i-det');
     const bl = $('#i-bleach', dlg); if (bl) v.bleach = bl.checked;
     const og = $('#i-offgrid', dlg); if (og) v.offgrid = og.checked;
+    const sg = $('#i-stage', dlg); if (sg) v.stage = sg.checked;
     const what = g('i-what'); if (what !== undefined && v.area === 'kit') { const [t, k] = what.split(':'); v.type = t || 'other'; v.kind = k || ''; }
     const fb = $('#i-facts', dlg); if (fb) for (const el of fb.querySelectorAll('.jfx')) v.spec = FX.patchFor({ spec: v.spec }, el.dataset.k, factRaw(fb, el)).spec;
     const tst = $('#i-tested', dlg); if (tst) v.tested = tst.checked;
@@ -3575,6 +3624,7 @@ function openItem(id, preset, startArea, opts) {
     // Bleach is said on tablets, and running with no mains on a reverse osmosis unit: each falls away with its kind.
     if (item.area === 'water' && item.type === 'treatment' && item.kind === 'tablets' && v.bleach) item.bleach = true; else delete item.bleach;
     if (item.area === 'water' && item.type === 'treatment' && item.kind === 'ro' && v.offgrid) item.offgrid = true; else delete item.offgrid;
+    if (item.area === 'water' && item.type === 'treatment' && item.kind === 'purifier' && v.stage) item.stage = true; else delete item.stage;
     // What an alarm detects goes with the alarm, and falls away with it.
     if (item.area === 'kit' && item.kind === 'alarm' && ALARM_KINDS.some(k => k[0] === v.det)) item.det = v.det; else delete item.det;
     if (item.confirmed && !(orig && orig.confirmed)) item.countedAt = tdy;
@@ -5627,7 +5677,7 @@ function goAct(go, key) {
   else if (act === 'hold') openHold();
   else if (act === 'reserve') openReserve();
   else if (act === 'journey') openJourney(arg || undefined, { mission: key });
-  else if (act === 'add-water') openJourney('water', { mission: key });
+  else if (act === 'add-water') openJourney('water', key ? { mission: key } : { solo: true });      // from a page it stands on its own: no step count
   else if (act === 'add-food') openSweep();
   else if (act === 'chapter') openJourney(extra || undefined, { chapter: Number(arg), mission: key });
   else if (act === 'bag') {
@@ -6455,6 +6505,7 @@ function openLevels() {
 function openJourney(at, opts) {
   const s = S.settings, chap = opts && opts.chapter && JN.CHAPTERS[opts.chapter] ? JN.CHAPTERS[opts.chapter] : null;       // a level's chapter, or the first run
   const mkey = (opts && opts.mission) || '';             // the mission this was opened from, if any
+  const solo = !!(opts && opts.solo);                   // one screen on its own, from a page: no step count, no way on, and Done
   const otherQ = new Set();                              // questions whose own-words box has been opened
   let idFor = '';                                        // the piece of gear whose label is being photographed
   // Edits to a piece of gear are saved one after another, each from the piece as the last one left it. A save is not instant, and two
@@ -6533,6 +6584,12 @@ function openJourney(at, opts) {
         : `<button class="link jown" type="button" data-own="${q.id}">None of these? Answer in your own words</button>`}
       ${p.how ? `<p class="note">${esc(p.how)}</p>` : ''}</section>`;
   };
+  /** The drinking water presets, and what the water screen is about to add: its counters, and one row of any size. */
+  let custL = '';
+  const waterTpl = () => TEMPLATES.water.filter(t => t.set.type === 'drinking');
+  const waterAdds = () => { const cl = C.num(custL); return waterTpl().map((t, i) => ({ area: 'water', type: 'drinking', qty: pend[i] || 0, cap: t.set.cap })).concat(cl > 0 ? [{ area: 'water', type: 'drinking', qty: pend.c || 0, cap: cl }] : []).filter(x => x.qty > 0); };
+  /** Drinking water at home: { logged (litres already logged), addL (litres the counters would add), total }. */
+  const stockNow = () => { const logged = C.totals(live().filter(it => it.area === 'water' && C.atHome(it, s))).water, addL = waterAdds().reduce((x, y) => x + y.qty * y.cap, 0); return { logged, addL, total: logged + addL }; };
   const stepRow = (key, label, n, note) => `<div class="jrow"><span>${esc(label)}${note ? `<small>${esc(note)}</small>` : ''}</span>
       <div class="jstepper"><button class="btn" type="button" data-step="${key}" data-d="-1" aria-label="One fewer: ${esc(label)}">−</button><b>${n}</b><button class="btn" type="button" data-step="${key}" data-d="1" aria-label="One more: ${esc(label)}">+</button></div></div>`;
   // A piece of gear in the sweep: what it is, its brand and model, where it is kept, whether it has been tried, and a photo of its label.
@@ -6575,21 +6632,24 @@ function openJourney(at, opts) {
       const mc = mkey ? checkOf(mkey) : null, goal = mc && mc.goal ? mc.goal : null, target = goal ? goal.days : 3, ys = goal ? yardSettings('basic') : s;
       const tpl = TEMPLATES.water.filter(t => t.set.type === 'drinking'), scn = goal ? { id: 'mission', place: 'home', grid: false, tap: false, shops: false, days: target } : { id: 'first-run', place: 'home', grid: true, tap: false, shops: true, days: 3 };
       const water = live().filter(it => it.area === 'water' && C.atHome(it, s)), plan = list => WT.plan(scn, list, ys, { ...sit.answers, containersL: 0, tubL: 0, source: [] }, { pets: pets(), target });
-      const adding = tpl.map((t, i) => ({ area: 'water', type: 'drinking', qty: pend[i] || 0, cap: t.set.cap })).filter(x => x.qty > 0), addL = adding.reduce((x, y) => x + y.qty * y.cap, 0);
+      const adding = waterAdds(), addL = adding.reduce((x, y) => x + y.qty * y.cap, 0), rd = C.num(s.reserveDays) ?? 1;
       const p = plan(water.concat(adding)), have = p.stock.sealed + p.stock.filled;
       const hold = Math.max(0, C.num(s.reserveDays) ?? 1) * C.peopleOf(s).water * (C.num(ys.drinkL) ?? 3), gap = goal ? Math.max(0, goal.gapL - addL) : Math.max(0, 3 * p.D + hold - have);
       const days = Number.isFinite(p.drinkDays) ? p.drinkDays : 0, span = target === 7 ? 'a week' : target === 14 ? 'two weeks' : `${target} days`, big = !!goal && gap >= 20, lim = storeLimit(), over = goal && have + gap > lim + 0.05;
       const pick = [Math.ceil((have + gap) / 10) * 10, Math.ceil((have + gap) / 10) * 10 * 2].filter((v, i, arr) => v > lim && arr.indexOf(v) === i);
       const limitAsk = over ? `<div class="jlimit"><p class="jmeans warn">${esc(span.charAt(0).toUpperCase() + span.slice(1))} takes <b>${n0(have + gap)} L</b> in all. Your home is set to hold <b>${n0(lim)} L</b>${C.num(s.storeL) === null ? ', a figure the app assumed' : ''}. How much can it really hold?</p>
           <div class="chipwrap" role="group" aria-label="How much your home can hold">${pick.map(v => `<button class="chip" type="button" data-store="${v}">${n0(v)} L</button>`).join('')}<button class="chip" type="button" data-store="${Math.round(lim)}" aria-pressed="${C.num(s.storeL) !== null}">${n0(lim)} L is all</button></div></div>` : '';
-      return `<section class="jq"><h2>${esc(goal ? `Water for ${span}` : st.title)}</h2><p class="jwhy">${esc(goal ? 'Log the drinking water you have added. Large sealed containers take less room than small bottles.' : st.why)}</p>
+      // What is logged stays: the counters only add. The summary says what is logged, what the reserve holds back, and the days left.
+      const was = have - addL, sum = `${n1(have)} L ${addL ? 'with what you add' : 'logged'}${rd > 0 ? ` · minus ${plural(rd, 'day')} reserve` : ''} = ${fmtDays(days)} ${fmtDays(days) === '1' ? 'day' : 'days'}${p.D > 0 && days < (have - Math.min(hold, p.stock.sealed)) / p.D - 0.15 ? ' to drink · the rest goes to washing' : ''}`;      // past the days the plan asks for, spare drinking water washes (js/water.js)
+      return `<section class="jq"><h2>${esc(goal ? `Water for ${span}` : 'Drinking water')}</h2>
+        <div class="wsum" role="status" aria-label="Already logged: ${n1(was)} litres.${addL ? ` Adding ${n1(addL)} litres: ${n1(have)} litres in all.` : ''} ${esc(sum)}."><span class="mono">Already logged</span><b>${n1(was)} L</b>${addL ? `<em>+ ${n1(addL)} L = ${n1(have)} L</em>` : ''}<small>${esc(sum)}</small></div>
         ${limitAsk}
-        <div class="jrows">${tpl.map((t, i) => stepRow('add:' + i, t.set.name, pend[i] || 0)).join('')}</div>
-        <p class="jmeans">${have > 0 ? `${addL ? 'With what you are adding: ' : 'Logged: '}<b>${n1(have)} L</b> of drinking water. ` : 'Nothing logged yet. '}Your household drinks about ${n1(p.D)} L a day when the taps ${goal ? 'and the power ' : ''}are off.
-          ${have > 0 ? ` ${goal ? 'Stored water alone' : 'That'} counts as <b>${fmtDays(days)} ${days === 1 ? 'day' : 'days'}</b>.` : ''}</p>
-        <p class="jmeans ${gap > 0 ? 'warn' : 'good'}">${gap > 0 ? `For ${span} you need <b>${n1(gap)} L more</b>: about ${big ? `${Math.ceil(gap / 10)} containers of 10 L` : `${Math.ceil(gap / 1.5)} bottles of 1.5 L`}.${goal ? ` That weighs ${n0(gap)} kg.` : ''}` : `That covers ${span}.`}</p>
-        ${gap > 0 && !goal ? '<p class="note">Log what you have today. What is missing becomes a job in To do, and nothing else waits for it.</p>' : ''}
-        <p class="note">The app keeps ${plural(C.num(s.reserveDays) ?? 1, 'day')} of sealed water back as a reserve and does not count it. Water you logged before is included.</p>
+        <h3 class="mono wadd-h">Add more water</h3>
+        <div class="jrows">${tpl.map((t, i) => stepRow('add:' + i, t.set.name, pend[i] || 0)).join('')}
+          <div class="jrow jcust"><label><span>Another size</span><span class="jc-l"><input id="j-cl" type="number" inputmode="decimal" min="0" step="any" placeholder="0" value="${esc(custL)}" aria-label="Litres in one container of another size"><i>L each</i></span></label>
+            <div class="jstepper"><button class="btn" type="button" data-step="add:c" data-d="-1" aria-label="One fewer of the other size">−</button><b>${pend.c || 0}</b><button class="btn" type="button" data-step="add:c" data-d="1" aria-label="One more of the other size">+</button></div></div></div>
+        <p class="jmeans ${gap > 0 ? 'warn' : 'good'}">${gap > 0 ? `For ${span} you need <b>${n1(gap)} L more</b>: about ${big ? `${Math.ceil(gap / 10)} containers of 10 L` : `${Math.ceil(gap / 1.5)} bottles of 1.5 L`}.${goal ? ` That weighs ${n0(gap)} kg.` : ''}` : `That covers ${span}.`} Your household drinks about ${n1(p.D)} L a day.</p>
+        ${gap > 0 && !goal && !solo ? '<p class="note">Log what you have today. What is missing becomes a job in To do, and nothing else waits for it.</p>' : ''}
         <label class="f">The most drinking water your home can hold, in litres<input id="j-store" type="number" inputmode="decimal" min="0" step="1" value="${esc(storeLimit())}"></label>
         <p class="note">The app never asks you to store more than this. Past it, it looks for other ways: containers to fill, a way to make water safe, a safe house.</p>
         <button class="btn small" type="button" data-x="photo">Add with a photo instead</button></section>`; },
@@ -6723,11 +6783,12 @@ function openJourney(at, opts) {
     const y = dlg.scrollTop, list = route();
     if (!list.some(x => x.id === id)) id = (list.find(x => x.kind !== 'start') || list[0]).id;      // a screen that no longer applies
     const st = list.find(x => x.id === id), steps = list.filter(x => x.kind !== 'start' && x.kind !== 'result'), n = steps.indexOf(st), first = list.indexOf(st) === 0;
-    const done = st.kind === 'fact' ? JN.answered(st, answersPlus(sit)) : true, adding = st.kind === 'stock' && Object.values(pend).some(v => v > 0);
-    dlg.innerHTML = `<div class="dlg journey" data-screen="${st.id}"><div class="dlg-head"><span class="jstep">${mkey && single && !chap ? `Mission · ${esc(missionFor(missionsAll().find(x => x.key === mkey) || { c: { t: 'home' }, n: 0 }))}` : `${chap ? `${esc(chap.title)} · ` : ''}${n >= 0 ? `Step ${n + 1} of ${steps.length}` : st.kind === 'result' ? 'Done' : 'Welcome'}`}</span><button class="btn small" type="button" data-x="close">${st.kind === 'start' ? 'Skip for now' : 'Close'}</button></div>
-      ${n >= 0 && !(mkey && single && !chap) ? `<div class="bar"><i style="width:${((n + (done ? 1 : 0.5)) / steps.length * 100).toFixed(0)}%"></i></div>` : ''}
+    const done = st.kind === 'fact' ? JN.answered(st, answersPlus(sit)) : true, adding = st.kind === 'stock' && stockNow().addL > 0;
+    const baseLabel = st.kind === 'result' ? ((chap ? allKnown() : journeyState().done === journeyState().steps.length) ? 'Done' : 'Finish later') : solo ? 'Done' : ret ? 'Back to the summary' : single ? 'Done' : done ? 'Next' : 'Skip for now';
+    dlg.innerHTML = `<div class="dlg journey" data-screen="${st.id}"><div class="dlg-head"><span class="jstep">${solo ? esc((GEAR.CAPS.find(c => 'g-' + c.id === st.id) || { label: st.id === 'water' ? 'Water' : st.title || '' }).label) : mkey && single && !chap ? `Mission · ${esc(missionFor(missionsAll().find(x => x.key === mkey) || { c: { t: 'home' }, n: 0 }))}` : `${chap ? `${esc(chap.title)} · ` : ''}${n >= 0 ? `Step ${n + 1} of ${steps.length}` : st.kind === 'result' ? 'Done' : 'Welcome'}`}</span><button class="btn small" type="button" data-x="close">${st.kind === 'start' ? 'Skip for now' : 'Close'}</button></div>
+      ${n >= 0 && !solo && !(mkey && single && !chap) ? `<div class="bar"><i style="width:${((n + (done ? 1 : 0.5)) / steps.length * 100).toFixed(0)}%"></i></div>` : ''}
       ${(screens[st.kind] || screens.fact)(st)}
-      ${st.kind === 'start' ? '' : `<div class="dlg-foot">${first || ((ret || single) && st.kind !== 'result') ? '' : '<button class="btn small" type="button" data-x="back">Back</button>'}${single && !ret && !adding && mkey && canSkip(mkey) ? '<button class="btn small" type="button" data-x="skipm">Skip<br>for now</button>' : ''}<button class="btn primary grow" type="button" data-x="${st.kind === 'result' ? 'finish' : 'next'}">${st.kind === 'result' ? ((chap ? allKnown() : journeyState().done === journeyState().steps.length) ? 'Done' : 'Finish later') : ret || single ? (adding ? 'Add' : ret ? 'Back to the summary' : 'Done') : adding ? 'Add and continue' : done ? 'Next' : 'Skip for now'}</button></div>`}</div>`;
+      ${st.kind === 'start' ? '' : `<div class="dlg-foot">${first || solo || ((ret || single) && st.kind !== 'result') ? '' : '<button class="btn small" type="button" data-x="back">Back</button>'}${single && !ret && !adding && mkey && canSkip(mkey) ? '<button class="btn small" type="button" data-x="skipm">Skip<br>for now</button>' : ''}<button class="btn primary grow" type="button" data-x="${st.kind === 'result' ? 'finish' : 'next'}" data-base="${esc(baseLabel)}">${adding ? `Save (${n1(stockNow().total)} L total)` : esc(baseLabel)}</button></div>`}</div>`;
     dlg.scrollTop = keep ? y : 0;
   };
   const go = to => { id = to; base = run(); touched = false; pend = {}; other = ''; paint(); };
@@ -6737,19 +6798,30 @@ function openJourney(at, opts) {
 
   /** Adds what the water screen's counters hold, to the home's stock. */
   const addWater = async () => {
-    const tpl = TEMPLATES.water.filter(t => t.set.type === 'drinking');
+    const tpl = TEMPLATES.water.filter(t => t.set.type === 'drinking'), cl = C.num(custL), ml = cl > 0 ? Math.round(cl * 1000) : 0;
+    // A container of any other size is logged like a preset: 600 ml as a bottle, 19 L as water of that size.
+    const own = cl > 0 ? { name: cl < 1 ? `Water bottle ${n0(ml)} ml` : `Water ${n1(cl)} L`, type: 'drinking', unitSize: ml, unit: 'ml', cap: Math.round(cl * 1000) / 1000 } : null;
     for (const [i, n] of Object.entries(pend)) {
-      if (!(n > 0)) continue;
-      const set = tpl[Number(i)].set, cur = live().find(x => x.area === 'water' && x.type === 'drinking' && x.name === set.name && x.location === homeLoc() && C.num(x.cap) === set.cap);
+      if (!(n > 0) || (i === 'c' && !own)) continue;
+      const set = i === 'c' ? own : tpl[Number(i)].set, cur = live().find(x => x.area === 'water' && x.type === 'drinking' && x.name === set.name && x.location === homeLoc() && C.num(x.cap) === set.cap);
       if (cur) await commit({ ...cur, qty: round3((C.num(cur.qty) || 0) + n) }, 'RESTOCK', n);
       else await commit(blankItem({ area: 'water', type: 'drinking', name: set.name, qty: n, cap: set.cap, unitSize: set.unitSize, unit: set.unit }), 'ADD', n);
     }
-    pend = {};
+    pend = {}; custL = '';
   };
 
   openDlg(() => {
     dlgCleanup = () => { save().then(() => { if (S.view !== 'log') render(); }); };
     go(id);
+    // Another size of water container, as it is typed: the summary and the button follow, and the field keeps its place.
+    dlg.oninput = e => {
+      if (e.target.id !== 'j-cl') return;
+      custL = e.target.value;
+      const tmp = document.createElement('div'); tmp.innerHTML = screens.stock(route().find(x => x.id === id));
+      for (const sel of ['.wsum', '.jq > .jmeans']) { const a = tmp.querySelector(sel), b = dlg.querySelector(sel); if (a && b) b.replaceWith(a); }
+      const btn = dlg.querySelector('.dlg-foot [data-x="next"]'), k = stockNow();
+      if (btn) btn.textContent = k.addL > 0 ? `Save (${n1(k.total)} L total)` : btn.dataset.base || 'Done';
+    };
     dlg.onchange = async e => {
       const row = e.target.closest('.jgear');
       if (e.target.id === 'j-other') { other = e.target.value; return; }
@@ -6787,7 +6859,7 @@ function openJourney(at, opts) {
       if (d.goto !== undefined) { await save(); ret = id === 'done'; return go(d.goto); }
       if (d.step !== undefined) {                                     // a counter: people, pets, or bottles to add
         const by = Number(d.d), [kind, key] = d.step.split(':');
-        if (kind === 'add') pend[key] = Math.max(0, (pend[key] || 0) + by);
+        if (kind === 'add') { const cl = dlg.querySelector('#j-cl'); if (cl) custL = cl.value; pend[key] = Math.max(0, (pend[key] || 0) + by); }
         else if (kind === 'kid') { s.kids = Object.assign({}, s.kids); s.kids[key] = Math.max(0, (C.num(s.kids[key]) || 0) + by); dirty = true; }
         else if (kind === 'phones') { s.phones = Math.max(0, (C.num(s.phones) ?? Math.round(C.peopleOf(s).adults)) + by); dirty = true; }
         else if (kind === 'pee' || kind === 'poo') {              // a person's own day at the toilet: the first tap on either makes both their own
@@ -6893,7 +6965,7 @@ function openJourney(at, opts) {
         if (x === 'finish' && chap) { dlg.close(); return; }
         if (x === 'finish') { dlg.close(); if (S.view !== 'ready') location.hash = '#ready'; if ((s.journey || {}).finished) toast('Saved. Your rank is on Home.'); return; }
         if (x === 'next' && ret) { ret = false; return go('done'); }
-        if (x === 'next' && single) return dlg.close();
+        if (x === 'next' && (single || solo)) return dlg.close();
         go(x === 'back' ? step(-1) : onward());
       }
     };
@@ -7680,6 +7752,8 @@ document.addEventListener('click', async e => {
       if (await guard(saveSettings)) { refresh(); const room = C.foodRoom(S.settings); if (v) toast(v === 'yes' ? 'Noted. The dates on your long-life food stand.' : room.warm ? 'Noted. In a warm room it is due sooner: the new days are under To do.' : 'Noted.'); }
       break; }
     case 'gearstep': openJourney('g-' + b.dataset.v, { chapter: 45 }); break;
+    case 'gcap': S.f.gcap = S.f.gcap === b.dataset.v ? '' : b.dataset.v; render(); break;      // a tile of All gear: show only that area, and tap again for all
+    case 'gearadd': openJourney('g-' + b.dataset.v, { chapter: 45, solo: true }); break;      // one area's picker on its own: no steps, and Done
     case 'chapter': openJourney(undefined, { chapter: Number(b.dataset.v) }); break;
     case 'mission': openMission(b.dataset.k); break;
     case 'mission-go': { const m = missionsAll().find(x => x.key === b.dataset.k); if (m) goAct(m.c.act, m.key); break; }

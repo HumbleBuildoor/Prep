@@ -121,7 +121,7 @@ test('the checks of a ladder as read: bands kept, parts that do not apply and ru
 test('Food: the line is two weeks, a no-cook share, a way to cook and the cooking kit', () => {
   const none = T.shape(T.foodChecks({ days: null }));
   assert.deepEqual(none.ess.rows.map(r => [r.id, r.name, r.have, r.of]), [['days', 'Two weeks of food', 0, 1], ['nocook', 'No-cook food', 0, 1], ['cook', 'A way to cook', 0, 1], ['kit', 'The cooking kit', 0, 3]]);
-  assert.deepEqual([none.rank, none.ess.pct, none.next.check.id, none.next.check.cta], [0, 0, 'fd14', 'Add food']);
+  assert.deepEqual([none.rank, none.ess.pct, none.next.check.id, none.next.check.cta], [0, 0, 'fd14', 'Add 14 days of food']);      // the step names the gap
   const some = T.shape(T.foodChecks({ days: 7, nocook: true, cook: false, cookLow: true, pot: 1, lighters: 1, openers: 0, ways: 1, stove: 0 }));
   assert.equal(some.ess.pct, Math.floor((0.5 + 1 + 0 + 1 + 0.5 + 0) / 6 * 100));
   assert.deepEqual(some.low.map(r => [r.id, r.low.name]), [['cook', 'A wood, charcoal or spirit stove']]);
@@ -148,4 +148,10 @@ test('Power: the line is two weeks, a light each, stored power, a refill and a n
   const top = T.shape(T.powerChecks({ days: 120, heads: 2, lights: 4, stored: true, refill: true, drill: true, lightWays: 3, chargeWays: 3, station: 5, lantern: 4 }));
   assert.deepEqual([top.ess.met, top.xm.done, top.grail.met, top.rank, top.stage.id], [true, true, true, 3, 'top']);
   assert.equal(T.shape(T.powerChecks({ heads: 1, lightWays: 3, chargeWays: 2 })).grail.items.find(c => c.id === 'pw3').go, 'ways:charge');
+});
+
+test('the next step names the exact gap in days', () => {
+  const cta = (f, c) => T.shape(f(c)).next.check.cta;
+  assert.equal(cta(T.foodChecks, { days: 12.8 }), 'Add 1.2 days of food'); assert.equal(cta(T.foodChecks, { days: 13 }), 'Add 1 day of food'); assert.equal(cta(T.foodChecks, { days: 0 }), 'Add 14 days of food');
+  assert.equal(cta(T.powerChecks, { days: 4.1, heads: 1, lights: 1 }), 'Add 9.9 days of stored power');
 });

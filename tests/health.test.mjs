@@ -452,10 +452,12 @@ test('a kit is data: every thing says why, belongs to a part, and can be found o
     // No thing names a dose, a brand or a price.
     assert.ok(!/\b\d+ ?(mg|ml|tablets?)\b|\bRM ?\d|\$/i.test([k.name, k.why, k.n, k.who].join(' ')), k.id);
   }
-  // What the rules read: logged beats said, said beats "not for us", and only a thing with a caution can be set aside.
-  const seen = k => k.id === 'tq' || k.id === 'pain', st = K.kitState(seen, { 'k:tq': true, 'k:gauze': true, 'x:pain': true, 'x:stopper': true, 'x:antacid': true });
-  assert.equal(st.tq, 'log'); assert.equal(st.gauze, 'said'); assert.equal(st.pain, 'log'); assert.equal(st.stopper, 'skip'); assert.equal(st.antacid, ''); assert.equal(st.pressure, '');
-  assert.deepEqual(K.readKit({ kit: st }, 'bleed').map(k => [k.id, k.state, k.need]).slice(0, 3), [['tq', 'log', true], ['gauze', 'said', true], ['pressure', '', true]]);
+  // What the rules read: gear and stock the app can see are read from the log alone, never from a word; a word stands for what
+  // cannot be logged; and only a thing with a caution can be set aside.
+  const seen = k => k.id === 'tq' || k.id === 'pain', st = K.kitState(seen, { 'k:tq': true, 'k:gauze': true, 'k:marker': true, 'x:pain': true, 'x:stopper': true, 'x:antacid': true });
+  assert.equal(st.tq, 'log'); assert.equal(st.gauze, ''); assert.equal(st.marker, 'said'); assert.equal(st.pain, 'log'); assert.equal(st.stopper, 'skip'); assert.equal(st.antacid, ''); assert.equal(st.pressure, '');
+  assert.equal(K.loggable(K.KITS.find(k => k.id === 'gauze')), true); assert.equal(K.loggable(K.KITS.find(k => k.id === 'marker')), false); assert.equal(K.loggable(null), false);
+  assert.deepEqual(K.readKit({ kit: st }, 'bleed').map(k => [k.id, k.state, k.need]).slice(0, 3), [['tq', 'log', true], ['gauze', '', true], ['pressure', '', true]]);
   assert.equal(K.readKit({ kit: st }, 'bleed').find(k => k.id === 'seal').need, false);
 });
 

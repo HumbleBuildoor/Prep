@@ -100,7 +100,7 @@ export function checks(c) {
     { id: 'chc', band: 'low', group: 'hear', groupName: 'Hear', name: 'The car radio', ok: !!c.carRadio, go: 'gear:comms' },
     ess('chr', 'hear', 'Hear', 'A radio that runs with no mains', c.radio, 'a radio that runs on cells', 'gear:comms'),
     ess('chs', 'hear', 'Hear', 'Your stations, tuned and written down', c.stations, 'tune your news stations, and write them on the card', 'plancard'),
-    ess('crc', 'reach', 'Reach', 'The plan card, printed', c.card, 'fill in the plan card, and print it', 'plancard', { cta: 'Fill in the plan card' }),
+    ess('crc', 'reach', 'Reach', 'The plan card, on paper', c.card, 'fill in the plan card, and put it on paper', 'plancard', { cta: 'Fill in the plan card' }),
     ess('crm', 'reach', 'Reach', 'Two places to meet', c.rally, 'a place to meet near home, and one outside your area', 'plancard'),
     ess('crf', 'reach', 'Reach', 'A far contact you would both call', c.far, 'someone outside your area you would both call', 'plancard'),
     ess('crj', 'reach', 'Reach', 'Who texts whom, and who fetches whom', c.whoDoes, 'say who texts whom, and who fetches whom', 'plancard'),
@@ -122,7 +122,7 @@ export function checks(c) {
 /** A note for a row's own sheet: what the row means, in a line or two. */
 export const NOTES = {
   hear: 'When phones and internet are down, a radio is the only news. Tune your local FM news stations now, and write them on the card: nobody remembers a frequency in the dark.',
-  reach: 'One card, on paper, for each of you: the numbers, two places to meet, one far contact. A text gets through when a call does not.',
+  reach: 'One card, on paper, printed or written by hand, for each of you: the numbers, two places to meet, one far contact. A text gets through when a call does not.',
   find: 'Maps saved on the phone work with no network. Save your city and your routes while you have a connection.',
   signal: 'A whistle carries further than a voice, and for longer.',
   drill: 'One evening shows what the card and the radio are missing.',

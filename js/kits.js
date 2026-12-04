@@ -98,11 +98,14 @@ export function missing(c, part, tier, leave) {
 }
 /** A part's kit read: [{ ...thing, state: 'log' | 'said' | 'skip' | '', need: asked for by a rung }]. */
 export const readKit = (c, part) => kitOf(part).map(k => ({ ...k, state: ((c && c.kit) || {})[k.id] || '', need: k.tier > 0 }));
+/** Whether the app can see a thing as logged gear or stock. */
+export const loggable = k => !!(k && (k.g || k.s));
 /** What the household's word is kept under: its "have it" and its "not for us". */
 export const saidKey = id => 'k:' + id, skipKey = id => 'x:' + id;
 /** The map the rules read, from what the app can see and what the household said. seen(thing): the app sees it logged. */
 export function kitState(seen, said) {
   const s = said || {}, out = {};
-  for (const k of KITS) out[k.id] = seen(k) ? 'log' : s[saidKey(k.id)] ? 'said' : k.skip && s[skipKey(k.id)] ? 'skip' : '';
+  // A thing the app can see as logged gear or stock is read from the log alone. A word stands only for what cannot be logged.
+  for (const k of KITS) out[k.id] = seen(k) ? 'log' : !loggable(k) && s[saidKey(k.id)] ? 'said' : k.skip && s[skipKey(k.id)] ? 'skip' : '';
   return out;
 }
