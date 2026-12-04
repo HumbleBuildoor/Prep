@@ -1503,3 +1503,17 @@ body.live #paybig { display: none; }
 .now-cards { display: flex; gap: 8px; flex-wrap: wrap; margin: 2px 0 6px; } .now-cards .btn { display: inline-flex; align-items: center; gap: 7px; } .now-cards svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .pv { display: grid; gap: 12px; margin: 0; } .pv dt { font-size: 10.5px; letter-spacing: .1em; color: var(--muted); } .pv dd { margin: 2px 0 0; font-size: 19px; font-weight: 600; overflow-wrap: anywhere; }
 .backlink.backbar { display: block; padding: 11px 14px; margin-bottom: 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--accent); font-size: 12.5px; letter-spacing: .08em; }
+
+/* 1.93.0: the first run's last screen is what it earned; a pillar offers the questions that make it the household's own. */
+.jpay { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--accent); border-radius: var(--r); background: var(--accent-soft); }
+.jp-h { font-size: 11px; letter-spacing: .12em; color: var(--accent); } .jp-rank > span > b { font: 600 34px/1 var(--display); letter-spacing: .06em; text-transform: uppercase; }
+.jp-figs { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+.jp-fig { display: grid; gap: 2px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.jp-fig .mono { display: flex; align-items: center; gap: 6px; font-size: 10.5px; letter-spacing: .1em; color: var(--muted); } .jp-fig .mono svg { width: 14px; height: 14px; }
+.jp-fig b { font: 500 34px/1.05 var(--mono); letter-spacing: -.03em; color: var(--warn); } .jp-fig.ok b { color: var(--ok); } .jp-fig small { font-size: 12.5px; color: var(--muted); }
+.jp-next { display: grid; gap: 3px; padding: 10px 12px; border-left: 3px solid var(--accent); background: var(--surface); border-radius: 0 10px 10px 0; }
+.jp-next .mono { font-size: 10.5px; letter-spacing: .1em; color: var(--muted); } .jp-next b { font-size: 18px; } .jp-next small { font: 500 13px var(--mono); color: var(--accent); }
+.jknow summary small { margin-left: 8px; font-weight: 400; color: var(--muted); font-size: 12.5px; }
+.jhead { padding-bottom: 0; } .jhead + .jq { padding-top: 4px; }
+.tp-ask { display: grid; gap: 8px; padding: 12px 14px; border: 1px dashed var(--line); border-radius: 12px; }
+.tp-ask > .mono { font-size: 10.5px; letter-spacing: .1em; color: var(--muted); } .tp-ask-b { display: flex; flex-wrap: wrap; gap: 8px; } .tp-ask .chip i { font-style: normal; margin-left: 6px; color: var(--accent); }

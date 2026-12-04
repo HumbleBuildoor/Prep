@@ -39,7 +39,7 @@ import * as KT from './kits.js';
 import * as T3 from './three.js';
 import * as CM from './comms.js';
 
-const APP_VERSION = '1.92.0';
+const APP_VERSION = '1.93.0';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -806,8 +806,22 @@ function postureBlock() {
 const COG_ICON = '<circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/>';
 /** What is left to answer in the interviews: the first run, a screen added to it since, and each level's chapter. */
 function interviewsLeft() {
-  const js = journeyState(), added = js.finished ? js.steps.filter(st => !screenKnown(st, journeyCtx())) : [], left = js.finished ? chaptersLeft() : [];
-  return { js, added, left, n: (js.finished ? 0 : 1) + added.length + left.length };
+  const js = journeyState(), added = js.finished ? js.steps.filter(st => !screenKnown(st, journeyCtx())) : [], left = js.finished ? chaptersLeft() : [], later = js.finished ? laterLeft() : [];
+  return { js, added, left, later, n: (js.finished ? 0 : 1) + added.length + left.length + later.length };
+}
+/** The screens asked after the first run, each with whether it has been answered: [{ st, known }]. */
+function laterAll() { const c = journeyCtx(); return JN.later(c).map(st => ({ st, known: screenKnown(st, c) })); }
+/** Those still to answer. They never hold a rank back: each makes a number the household's own. */
+const laterLeft = () => laterAll().filter(x => !x.known).map(x => x.st);
+/**
+ * On a pillar's page: the questions of that pillar still to answer, one tap each. Health needs is offered on Health and on
+ * Hygiene, since it sets a number on both.
+ */
+function askNote(pillar) {
+  const mine = laterLeft().filter(st => st.pillar === pillar || (st.id === 'needs' && pillar === 'health'));
+  if (!mine.length) return '';
+  return `<section class="tp-ask" aria-label="${plural(mine.length, 'short question')} for ${esc(TP_NAME[pillar])}: ${esc(mine.map(st => st.short).join(', '))}."><span class="mono">${mine.length === 1 ? 'One short question makes' : `${mine.length} short questions make`} this page yours</span>
+      <span class="tp-ask-b">${mine.map(st => `<button class="chip" type="button" data-act="journey" data-v="${st.id}">${esc(st.short)}<i aria-hidden="true">›</i></button>`).join('')}</span></section>`;
 }
 /**
  * State: everything the app knows about the household, at one look. Each tile is one thing it knows, says where that stands, and
@@ -867,6 +881,7 @@ function viewYou() {
   if (iv.added.length) ivs += row(`data-act="journey" aria-label="Interview: ${plural(iv.added.length, 'new step')}. ${esc(iv.added[0].title)}"`, 'Interview · new', iv.added[0].title);
   for (const c of iv.left) ivs += row(`data-act="chapter" data-v="${c.n}" aria-label="Interview: ${esc(c.title)}. ${c.left} of ${plural(c.total, 'step')} left."`, 'Interview', c.title, dots(c.total - c.left, c.total));
   for (const c of Object.values(JN.CHAPTERS)) if (!iv.left.some(x => x.n === c.n) && iv.js.finished) ivs += row(`data-act="chapter" data-v="${c.n}" aria-label="Interview: ${esc(c.title)}. Answered. Open it."`, 'Answered', c.title);
+  for (const x of iv.js.finished ? laterAll() : []) ivs += row(`data-act="journey" data-v="${x.st.id}" aria-label="${esc(x.st.short)}: ${x.known ? 'answered. Open it.' : 'one short question, not answered yet.'}"`, x.known ? 'Answered' : 'To answer', x.st.short);
   if (iv.js.finished) ivs += row('data-act="journey" data-v="done" aria-label="Your first-run answers. Open them."', 'Answered', 'Your first-run answers');
   h += fold('ivs', 'Interviews', iv.n ? `${iv.n} to finish` : 'answered', ivs + '</div>');
   return h;
@@ -1681,7 +1696,7 @@ function tpBody(pillar, M, o = {}) {
   const g = M.grail, grail = !g.of ? '' : `<button class="tp-grail t5${g.met ? ' on' : ''}${M.ess.met ? '' : ' far'}" type="button" data-act="tp-list" data-v="grail" aria-label="The Grail, the ultimate setup: ${g.have} of ${g.of} held. ${g.next ? `Next: ${esc(g.next.name)}.` : 'All held.'} Open the list.">
       ${svg(TP_ICON.grail)}<span class="tp-g-t"><span class="mono">Grail · the ultimate setup</span><b>${g.next ? esc(g.next.name) : 'Held'}</b></span><em class="mono">${g.have} of ${g.of}</em><i aria-hidden="true">›</i></button>`;
   const kit = `<button class="tp-kit" type="button" data-act="tp-list" data-v="kit">${svg(TP_ICON.kit)}<span>Full kit lists</span><i aria-hidden="true">›</i></button>`;
-  return `${stage}${cta}${ess}${xm}${grail}${kit}`;
+  return `${stage}${cta}${o.ask || ''}${ess}${xm}${grail}${kit}`;      // one number, one next step, then the questions that make the page the household's own
 }
 /** A list of a pillar's page as a sheet: one way of the extra mile, the Grail, or everything behind the pillar. A tap on a row goes there. */
 function openTpList(pillar, key) {
@@ -1738,7 +1753,7 @@ function daysNote(pillar) {
 function viewDays(pillar) {
   const d = (stopDays().find(r => r.id === pillar) || {}).days ?? null, title = TP_NAME[pillar];
   return `<div class="wpage hpage tpage" data-pillar="${pillar}"><div class="wp-head"><h1>${title}</h1><div class="lo-seg${pillar === 'food' ? ' three' : ''}" role="group" aria-label="Which view of ${title.toLowerCase()}"><button type="button" aria-pressed="true">Plan</button>${pillar === 'food' ? '<button type="button" data-act="meals" aria-pressed="false">Meals</button>' : ''}<button type="button" data-act="tp-items" data-v="${pillar}" aria-pressed="false">Items</button></div></div>
-    ${daysHero(pillar, d)}${daysNote(pillar)}${tpBody(pillar, threeNow(pillar), { icons: TP_ROW[pillar] })}</div>`;
+    ${daysHero(pillar, d)}${daysNote(pillar)}${tpBody(pillar, threeNow(pillar), { icons: TP_ROW[pillar], ask: askNote(pillar) })}</div>`;
 }
 
 // ---------- the Comms page ----------
@@ -2019,7 +2034,7 @@ function viewCare(pillar) {
     : `<div class="hp-rows">${groups.slice(0, 6).map(g => row(esc(g.name), `${fmtDays(g.low)} days at its lowest point`, `${fmtDays(g.days)} days today${g.open ? '. Say when you restock, to find the lowest point.' : `, less ${g.until} until your next restock.`}`)).join('')}</div>`;
   const KNOW = hyg ? HYGIENE_KNOW : HEALTH_KNOW, know = `<ul class="hp-know">${KNOW.map(([k, line]) => `<li><span class="mono">${k}</span><span>${esc(line)}</span></li>`).join('')}</ul>`;
   return `<div class="wpage hpage tpage" data-pillar="${pillar}"><div class="wp-head"><h1>${title}</h1><div class="lo-seg" role="group" aria-label="Which view of ${title.toLowerCase()}"><button type="button" aria-pressed="true">Plan</button><button type="button" data-act="hp-items" aria-pressed="false">Items</button></div></div>
-    ${hero}${tpBody(pillar, threeCare(pillar, c, R), { figs, icons: { ...HP_ICON, skill: '<circle cx="12" cy="9" r="5"/><path d="M9.200 13.200 7.500 21l4.500-2.500 4.500 2.500-1.700-7.800"/>' }, first: careFirst(c, pillar) })}${hyg ? fold('hp-day', 'What a day takes', `${per} bags`, day) : groups.length ? fold('hp-day', 'Your daily medicine', plural(groups.length, 'medicine'), day) : ''}${fold('hp-know', 'Know this', plural(KNOW.length, 'line'), know)}</div>`;
+    ${hero}${tpBody(pillar, threeCare(pillar, c, R), { ask: askNote(pillar), figs, icons: { ...HP_ICON, skill: '<circle cx="12" cy="9" r="5"/><path d="M9.200 13.200 7.500 21l4.500-2.500 4.500 2.500-1.700-7.800"/>' }, first: careFirst(c, pillar) })}${hyg ? fold('hp-day', 'What a day takes', `${per} bags`, day) : groups.length ? fold('hp-day', 'Your daily medicine', plural(groups.length, 'medicine'), day) : ''}${fold('hp-know', 'Know this', plural(KNOW.length, 'line'), know)}</div>`;
 }
 /** Five lines for Hygiene. Each stands on a source listed under Sources. */
 const HYGIENE_KNOW = [
@@ -4053,8 +4068,8 @@ function openSituation(startAt, about) {
       const count = (id, label, v) => `<label class="f">${label}<input id="${id}" type="number" inputmode="numeric" min="0" step="1" value="${esc(val(v))}"></label>`;
       dlg.innerHTML = `<div class="dlg">${head(titleOf(sec))}<p class="note">${esc(sec.intro)}${secs.length > 1 ? ` ${step} of ${secs.length}.` : ''}</p>
         ${carried.some(id => sec.qs.some(q => q.id === id)) ? '<p class="note sug">Filled in from what you answered before. Change anything that is different here.</p>' : ''}
-        ${own ? '' : `${sec.id === 'people' ? `<p class="note sug">${esc(whoText(s))}. Who lives here, and anyone who depends on medicine or powered equipment, are in the first run. <button class="link" type="button" data-x="jump" data-to="who">Change</button></p>` : ''}
-        ${sec.id !== 'people' && sec.qs.some(q => (JN.stepOf(q.id) && !JN.chapterOf(q.id)) || q.id === 'stove') ? `<p class="note sug">The ${sec.id === 'home' ? 'home itself, the taps in a power cut, cooking and the fridge' : 'rest of this'} are in the first run. <button class="link" type="button" data-x="jump" data-to="">Open it</button></p>` : ''}
+        ${own ? '' : `${sec.id === 'people' ? `<p class="note sug">${esc(whoText(s))}. Who lives here, and anyone who depends on medicine or powered equipment, are in the interview. <button class="link" type="button" data-x="jump" data-to="who">Change</button></p>` : ''}
+        ${sec.id !== 'people' && sec.qs.some(q => (JN.stepOf(q.id) && !JN.chapterOf(q.id)) || q.id === 'stove') ? `<p class="note sug">The ${sec.id === 'home' ? 'home itself, the taps in a power cut, cooking and the fridge' : 'rest of this'} are in the interview. <button class="link" type="button" data-x="jump" data-to="">Open it</button></p>` : ''}
         ${[...new Set(sec.qs.map(q => JN.chapterOf(q.id)).filter(Boolean))].map(n => `<p class="note sug">Part of this is asked in the chapter ${esc(JN.CHAPTERS[n].title)}. <button class="link" type="button" data-x="jumpc" data-to="${n}">Open it</button></p>`).join('')}
         ${sec.qs.some(q => HOLD_QS.includes(q.id)) ? '<p class="note sug">What you could fill, and whether a cut comes with warning, are in Water your home holds. <button class="link" type="button" data-x="hold">Open it</button></p>' : ''}`}
         ${sec.qs.filter(q => SIT.asked(q, ans) && !guided(q) && !held(q)).map(q => { const cur = [].concat(ans[q.id] ?? []);
@@ -4897,7 +4912,7 @@ function homeWater(extra) {
 }
 /** The checks behind each level the app can check so far. The 3-day levels are measured at the Bare minimum, a week at Basic, so a level means the same in every household. */
 function baseChecks() {
-  const s = S.settings, a = (s.situation || {}).answers || {}, items = live(), js = journeyState(), ft = NEED.fit(s);
+  const s = S.settings, a = (s.situation || {}).answers || {}, items = live(), js = journeyState(), ft = NEED.fit(s), lt = (x => ({ all: x, left: x.filter(y => !y.known).map(y => y.st) }))(laterAll());
   // The same yardstick in every home: Bare minimum, and never less per day than the app's own defaults. A household may plan for more than that, not less.
   const bare = yardSettings('bare');
   const pets = (C.num(s.dogs) || 0) + (C.num(s.cats) || 0);
@@ -5067,8 +5082,12 @@ function baseChecks() {
         step: a.carriers !== 'yes' ? (a.carriers ? 'Get a carrier or a lead for each pet.' : 'Say whether each pet has a carrier or a lead.') : !bags.length ? 'Add a grab bag as a place first.' : `Pet food in the bags covers ${d(a4)}. Add the rest to any bag, and log it there.` }] : []),
       ...carChecks, ...secondChecks,
     ],
-    10: [{ id: 'run', t: 'you', have: js.done, of: js.steps.length, unit: 'steps', add: `${plural(js.steps.length - js.done, 'step')} left`, hint: js.done ? '' : 'about 5 minutes', label: 'The first run is finished', ok: js.finished, share: js.steps.length ? js.done / js.steps.length : 0, act: 'journey',
-      step: js.done ? `Finish setting up your household: ${js.done} of ${js.steps.length} steps done.` : 'Set up your household. It takes about 5 minutes.' },
+    10: [{ id: 'run', t: 'you', have: js.done, of: js.steps.length, unit: 'steps', add: `${plural(js.steps.length - js.done, 'step')} left`, hint: js.done ? '' : 'about a minute', label: 'The first run is finished', ok: js.finished, share: js.steps.length ? js.done / js.steps.length : 0, act: 'journey',
+      step: js.done ? `Finish setting up your household: ${js.done} of ${js.steps.length} steps done.` : 'Set up your household. Three short screens: about a minute.' },
+      // A side mission: the questions moved out of the first run, each asked from its own pillar. It never holds the rank back.
+      ...(js.finished && lt.all.length ? [{ id: 'more', t: 'you', opt: true, have: lt.all.length - lt.left.length, of: lt.all.length, label: 'The rest about your home is answered', ok: !lt.left.length, share: (lt.all.length - lt.left.length) / lt.all.length,
+        act: lt.left.length ? `journey:${lt.left[0].id}` : 'journey:done', add: lt.left.length ? lt.left[0].short : '', hint: lt.left.length > 1 ? `and ${lt.left.length - 1} more` : '',
+        step: lt.left.length ? `${plural(lt.left.length, 'short question')} still to answer: ${lt.left.map(x => x.short.toLowerCase()).join(', ')}. Each makes a number yours.` : '' }] : []),
       // A side mission: the figures worked out for this household, in place of the standard ones. It never holds the rank back.
       { id: 'fit', t: 'you', opt: true, have: ft.said, of: ft.ask, label: 'The figures are fitted to you', ok: ft.full, share: ft.ask ? ft.said / ft.ask : 0, act: 'fit',
         step: 'Say your climate, and each adult’s sex, age and weight. It takes a minute.' }],
@@ -6576,7 +6595,8 @@ function openLevels() {
 function openJourney(at, opts) {
   const s = S.settings, chap = opts && opts.chapter && JN.CHAPTERS[opts.chapter] ? JN.CHAPTERS[opts.chapter] : null;       // a level's chapter, or the first run
   const mkey = (opts && opts.mission) || '';             // the mission this was opened from, if any
-  const solo = !!(opts && opts.solo);                   // one screen on its own, from a page: no step count, no way on, and Done
+  const lateAt = !(opts && opts.chapter) && !!at && JN.ROUTE.some(x => x.id === at && x.later);      // a screen asked after the first run
+  const solo = !!(opts && opts.solo) || lateAt;       // one screen on its own, from a page: no step count, no way on, and Done
   const otherQ = new Set();                              // questions whose own-words box has been opened
   let idFor = '';                                        // the piece of gear whose label is being photographed
   // Edits to a piece of gear are saved one after another, each from the piece as the last one left it. A save is not instant, and two
@@ -6611,7 +6631,7 @@ function openJourney(at, opts) {
   const fresh = !chap && journeyCtx().fresh;
   const jr = () => (s.journey = Object.assign({}, s.journey, { seen: Object.assign({}, (s.journey || {}).seen) }));
   const qOf = q => SIT.SECTIONS.flatMap(x => x.qs).find(x => x.id === q);
-  const route = () => (chap ? JN.chapterRoute(chap.n, { pets: (C.num(s.dogs) || 0) + (C.num(s.cats) || 0) > 0 }) : JN.route({ ...journeyCtx(), fresh }));
+  const route = () => (chap ? JN.chapterRoute(chap.n, { pets: (C.num(s.dogs) || 0) + (C.num(s.cats) || 0) > 0 }) : JN.route({ ...journeyCtx(), fresh, all: lateAt }));
   const allKnown = () => route().filter(x => x.kind !== 'result').every(x => screenKnown(x, journeyCtx()));
   const run = () => S.scenarios.map(scn => C.evaluate(scn, live(), s, today(), typeLabel));
   let id = chap ? (at && route().some(x => x.id === at) ? at : (route().find(x => x.kind !== 'result' && !screenKnown(x, journeyCtx())) || { id: 'done' }).id)
@@ -6621,6 +6641,8 @@ function openJourney(at, opts) {
   let ret = false;                                                        // came here from the summary: go back to it
   if (!chap && !s.journey) { jr().started = nowISO(); dirty = true; }
   const save = async () => { if (dirty) { dirty = false; await guard(saveSettings); } };
+  /** Cooking asked on its own: a stove with a flame is listed and nobody has said where it is used, so that question comes next. */
+  const flameNext = () => { const c = journeyCtx(), f = JN.ROUTE.find(x => x.id === 'flame'); return !!c.flame && !JN.answered(f, c.answers); };
   const pets = () => (C.num(s.dogs) || 0) + (C.num(s.cats) || 0);
 
   // What this screen's answers did, need by need, against how things stood when the screen opened.
@@ -6645,14 +6667,14 @@ function openJourney(at, opts) {
   };
 
   // ----- the parts of a screen -----
-  const factPart = (p, k) => {
+  const factPart = (p, k, lean) => {      // lean: two questions share the screen, so each keeps to its answers
     const q = qOf(p.q), cur = [].concat(sit.answers[q.id] ?? []);
     return `<section class="jq">${k ? `<h3>${esc(p.title)}</h3>` : `<h2>${esc(p.title)}</h2>`}
       ${p.why ? `<p class="jwhy">${esc(p.why)}</p>` : ''}${p.pick ? `<p class="note">${esc(p.pick)}</p>` : ''}
       <div class="jopts${q.multi ? ' multi' : ''}">${q.opts.filter(o => p.labels[o[0]]).map(o => { const on = cur.includes(o[0]); return `<button class="jopt" type="button" data-q="${q.id}" data-v="${o[0]}" aria-pressed="${on}"><i></i><span>${esc(p.labels[o[0]])}</span></button>
         ${on && p.means[o[0]] ? `<p class="jmeans">${esc(p.means[o[0]])}</p>` : ''}`; }).join('')}</div>
       ${sit.other[q.id] || otherQ.has(q.id) ? `<input class="jownq" type="text" data-ownq="${q.id}" maxlength="200" placeholder="Type your own answer" aria-label="Your own answer" value="${esc(sit.other[q.id] || '')}">`
-        : `<button class="link jown" type="button" data-own="${q.id}">None of these? Answer in your own words</button>`}
+        : lean ? '' : `<button class="link jown" type="button" data-own="${q.id}">None of these? Answer in your own words</button>`}
       ${p.how ? `<p class="note">${esc(p.how)}</p>` : ''}</section>`;
   };
   /** The drinking water presets, and what the water screen is about to add: its counters, and one row of any size. */
@@ -6695,7 +6717,7 @@ function openJourney(at, opts) {
       const bl = st.id === 'c40-bags' ? bagLocs() : [];
       const sx = st.id === 'flame' ? { ...st, means: JN.flameMeans(!stv.length || stv.some(x => C.COUNTED_STOVES.includes(x.kind)), stv.some(x => !C.COUNTED_STOVES.includes(x.kind))) }
         : st.id === 'c40-bags' ? { ...st, how: bl.length ? `Your bags are ${bl.join(' and ')}. Each is measured on its own, so log what is in each one there. Add a bag under Places, on State.` : 'No place is set as a bag yet. Add one under Places, on State.' } : st;
-      return (st.art && (!st.artWhen || st.artWhen(sit.answers)) ? `<div class="jartbox">${JN.ART[st.art]}</div>` : '') + JN.parts(sx, answersPlus(sit)).map(factPart).join('') + effect(true);
+      return (st.art && (!st.artWhen || st.artWhen(sit.answers)) ? `<div class="jartbox">${JN.ART[st.art]}</div>` : '') + (st.head ? `<section class="jq jhead"><h2>${esc(st.head)}</h2></section>` : '') + JN.parts(sx, answersPlus(sit)).map((p, k) => factPart(p, st.head ? k + 1 : k, !!st.head)).join('') + effect(!st.head);
     },
 
     stock: st => {
@@ -6828,29 +6850,28 @@ function openJourney(at, opts) {
             return `<li class="${full ? 'ok' : 'no'}"><b>${full ? '✓' : '○'}</b><span>${esc(thingName(t))}: packed for 3 days${full ? '' : `<small>${n} of ${cs.length} done. Its tile on Home shows what to add.</small>`}</span></li>`; }).join('')}</ul></section>`}`;
       }
       const a = sit.answers, unsure = todoModel().finds.filter(x => x.f.unknown).length;
-      const items = live(), stoves = items.filter(it => it.area === 'fuel' && it.type === 'stove'), lights = items.filter(it => it.area === 'power' && it.type === 'light'), banks = items.filter(it => it.area === 'power' && it.type !== 'light');
-      const t = C.totals(items), lab = (sid, q) => { const p = JN.ROUTE.find(x => x.id === sid), part = p.q === q ? p : p.follow; return [].concat(a[q] ?? []).map(v => (part.labels || {})[v] || (p.kitchen || {})[v] || '').concat(sit.other[q] || '').filter(Boolean).join(', '); };
-      // Each line names the screen that holds it, so a tap on the line opens that screen.
-      const rows = [['Household', whoText(s), 'who'], ['Medicine and equipment', lab('care', 'dependence'), 'care'], ['Health needs', (d => (Number.isFinite(d.days) ? `${fmtDays(d.days)} days with no pharmacy and no tap${d.est ? ', an estimate' : ''}` : 'Nothing runs out'))(healthDays().n), 'needs'], ['Home', [lab('home', 'homeType'), lab('home', 'floor')].filter(Boolean).join(', '), 'home'], ['Taps in a power cut', [lab('taps', 'tapInCut'), lab('taps', 'tapRun')].filter(Boolean).join(', '), 'taps'],
-        ['Drinking water', `${n1(t.water)} L`, 'water'], ['Kitchen', lab('cook', 'cooking'), 'cook'], ['Stoves', stoves.map(x => x.name).join(', ') || (a.stove === 'yes' ? 'A portable stove, not listed by name yet' : ''), 'cook'],
-        ...(route().some(x => x.id === 'flame') ? [['Where a flame is used', lab('flame', 'stoveWhere'), 'flame']] : []),
-        ['Fridge and freezer', [lab('fridge', 'fridgeDays'), lab('fridge', 'freezerFull')].filter(Boolean).join(', '), 'fridge'],
-        ['Light', lights.map(x => x.name).join(', '), 'light'], ['Phone power', banks.map(x => x.name).join(', '), 'light']];
+      const t = C.totals(live()), lab = (sid, q) => { const p = JN.ROUTE.find(x => x.id === sid), part = p.q === q ? p : p.follow; return [].concat(a[q] ?? []).map(v => (part.labels || {})[v] || '').concat(sit.other[q] || '').filter(Boolean).join(', '); };
+      // What the first run asked, line by line: a tap on a line opens its screen.
+      const rows = [['Household', whoText(s), 'who'], ['Home', [lab('home', 'homeType'), lab('home', 'floor')].filter(Boolean).join(', '), 'home'], ['Taps in a power cut', [lab('taps', 'tapInCut'), lab('taps', 'tapRun')].filter(Boolean).join(', '), 'home'], ['Drinking water', `${n1(t.water)} L`, 'water']];
       const left = (() => { const c = journeyCtx(); return route().filter(x => x.kind !== 'start' && x.kind !== 'result' && !screenKnown(x, c)); })();
-      if (left.length) return `<section class="jq"><h2>${(s.journey || {}).finished ? 'Something new to answer' : 'Almost there'}</h2><p class="jwhy">${(s.journey || {}).finished ? `${plural(left.length, 'step')} ${left.length === 1 ? 'has' : 'have'} been added to the first run since you finished it. Your level stays as it is.`
-        : `${plural(left.length, 'step')} still ${left.length === 1 ? 'needs' : 'need'} an answer before the app can give your rank.`}</p>
-        <div class="jopts">${left.map(x => `<button class="jopt" type="button" data-goto="${x.id}"><i></i><span>${esc(x.title)}</span></button>`).join('')}</div></section>`;
-      return `<section class="jq"><h2>${esc(st.title)}</h2><p class="jwhy">This is what the app now knows about your home. Tap a line to change it.</p>
-        <div class="jsum">${rows.map(r => `<button type="button" data-goto="${r[2]}" aria-label="${esc(r[0])}: change"><span class="k">${esc(r[0])}</span><span class="v">${r[1] ? esc(r[1]) : '<span class="note">nothing listed</span>'}</span><i aria-hidden="true">›</i></button>`).join('')}</div></section>
-        ${(() => { const v = LVL.assess({ ...levelChecks(), 10: [{ id: 'run', t: 'you', ok: true }] }), todo = (v.checks || []).filter(c => !c.ok);
-          const rk = LVL.rankOf(v.passed), nx = v.next ? LVL.rankOf(v.next.n) : null, pct = v.next && v.built ? Math.max(0, Math.min(99, Math.floor(v.share * 100 + 1e-9))) : 0;
-          return `<section class="jq"><h3>Your rank</h3><div class="lvlsum">${CHEVRONS(rk.n)}<span><b>${esc(rk.name)}</b><span class="mono">Rank ${rk.tag}${nx ? ` · ${pct}% to ${esc(nx.name)}` : ''}</span></span></div><span class="bar"><i style="width:${nx ? pct : 100}%"></i></span>
-            ${todo.length && nx ? `<p class="note">For ${esc(nx.name)}:</p><ul class="checks">${todo.slice(0, 3).map(c => `<li class="no"><b>○</b><span>${esc(c.label)}<small>${esc(c.step)}</small></span></li>`).join('')}</ul>` : ''}
-            ${unsure ? `<p class="note">${plural(unsure, 'answer')} of “Not sure yet” ${unsure === 1 ? 'is' : 'are'} under To do, as ${unsure === 1 ? 'a job' : 'jobs'} to find out.</p>` : ''}
-            ${(() => { const cl = chaptersLeft()[0]; return cl ? `<div class="jnext"><span class="mono">The interview goes on</span><p class="note">${plural(cl.left, 'more step')} on leaving home. The jobs above can wait.</p>
-              <button class="btn" type="button" data-x="chapter" data-v="${cl.n}">Keep going: ${esc(cl.title)}</button></div>` : ''; })()}</section><section class="jq">`; })()}
-        ${items.some(i => i.area === 'food') ? '' : '<p class="jmeans">No food is logged yet. Add it under Supplies with a photo of each pack: the app reads the label for you.</p>'}
-        ${items.length && !S.lastBackupAt ? '<p class="jmeans warn">There is no backup yet. Everything is stored only on this device until you make one in Settings.</p>' : ''}</section>`; },
+      const hw = homeWater(), wfig = `<div class="jp-fig${hw && hw.days >= 3 ? ' ok' : ''}"><span class="mono">${areaIcon('water')}Water</span><b>${t.water > 0 && hw ? readDays(hw.days) : '0'}</b><small>${t.water > 0 ? `${hw && readDays(hw.days) === '1' ? 'day' : 'days'} if everything stopped today` : 'days: none logged yet'}</small></div>`;
+      const know = `<details class="fold jknow"><summary>What the app knows<small>tap a line to change it</small></summary><div class="jsum">${rows.map(r => `<button type="button" data-goto="${r[2]}" aria-label="${esc(r[0])}: change"><span class="k">${esc(r[0])}</span><span class="v">${r[1] ? esc(r[1]) : '<span class="note">not answered</span>'}</span><i aria-hidden="true">›</i></button>`).join('')}</div></details>`;
+      // Something of the first run is still open: no dead end. The water is shown, and the one answer that is missing is one tap away.
+      if (left.length) return `<section class="jq jpay" aria-label="${plural(left.length, 'answer')} away from your first rank."><span class="mono jp-h">${(s.journey || {}).finished ? 'Something new to answer' : 'One step from your first rank'}</span>
+          <p class="jwhy">${(s.journey || {}).finished ? `${plural(left.length, 'step')} ${left.length === 1 ? 'has' : 'have'} been added to the first run since you finished it. Your level stays as it is.` : `${left.length === 1 ? 'This answer gives' : 'These answers give'} the app what it needs to work out your rank.`}</p>
+          <div class="jopts">${left.map(x => `<button class="jopt" type="button" data-goto="${x.id}"><i></i><span>${esc(x.head || x.title)}</span></button>`).join('')}</div>
+          <div class="jp-figs">${wfig}</div></section>${know}`;
+      const v = LVL.assess({ ...levelChecks(), 10: [{ id: 'run', t: 'you', ok: true }] }), todo = (v.checks || []).filter(c => !c.ok && !c.opt);
+      const rk = LVL.rankOf(v.passed), nx = v.next ? LVL.rankOf(v.next.n) : null, pct = v.next && v.built ? Math.max(0, Math.min(99, Math.floor(v.share * 100 + 1e-9))) : 0;
+      const nc = todo[0], nb = nc && v.next ? (LVL.BRIEF[v.next.n + ':' + (nc.brief || nc.topic || nc.id)] || {}).title || nc.label : '';
+      return `<section class="jq jpay" aria-label="Your rank: ${esc(rk.name)}, rank ${rk.tag}${nx ? `, ${pct}% of the way to ${esc(nx.name)}` : ''}. Water: ${t.water > 0 && hw ? `${readDays(hw.days)} days if everything stopped today` : 'none logged yet'}.${nb ? ` Next step: ${esc(nb)}.` : ''}">
+          <span class="mono jp-h">Your rank</span>
+          <div class="lvlsum jp-rank">${CHEVRONS(rk.n)}<span><b>${esc(rk.name)}</b><span class="mono">Rank ${rk.tag}${nx ? ` · ${pct}% to ${esc(nx.name)}` : ''}</span></span></div><span class="bar"><i style="width:${nx ? pct : 100}%"></i></span>
+          <div class="jp-figs">${wfig}</div>
+          ${nc ? `<div class="jp-next"><span class="mono">Your one next step</span><b>${esc(nb)}</b>${nc.add ? `<small>${esc(nc.add)}${nc.hint ? ` · ${esc(nc.hint)}` : ''}</small>` : nc.step ? `<small>${esc(nc.step)}</small>` : ''}</div>` : ''}</section>
+        ${know}
+        ${unsure ? `<p class="note">${plural(unsure, 'answer')} of “Not sure yet” ${unsure === 1 ? 'is' : 'are'} under To do, as ${unsure === 1 ? 'a job' : 'jobs'} to find out.</p>` : ''}
+        ${live().length && !S.lastBackupAt ? '<p class="note">No backup yet: everything is on this device only. Settings has it.</p>' : ''}`; },
   };
 
   const paint = keep => {
@@ -6858,8 +6879,8 @@ function openJourney(at, opts) {
     if (!list.some(x => x.id === id)) id = (list.find(x => x.kind !== 'start') || list[0]).id;      // a screen that no longer applies
     const st = list.find(x => x.id === id), steps = list.filter(x => x.kind !== 'start' && x.kind !== 'result'), n = steps.indexOf(st), first = list.indexOf(st) === 0;
     const done = st.kind === 'fact' ? JN.answered(st, answersPlus(sit)) : true, adding = st.kind === 'stock' && stockNow().addL > 0;
-    const baseLabel = st.kind === 'result' ? ((chap ? allKnown() : journeyState().done === journeyState().steps.length) ? 'Done' : 'Finish later') : solo ? 'Done' : ret ? 'Back to the summary' : single ? 'Done' : done ? 'Next' : 'Skip for now';
-    dlg.innerHTML = `<div class="dlg journey" data-screen="${st.id}"><div class="dlg-head"><span class="jstep">${solo ? esc((GEAR.CAPS.find(c => 'g-' + c.id === st.id) || { label: st.id === 'water' ? 'Water' : st.id === 'needs' ? 'Health needs' : st.short || st.title || '' }).label) : mkey && single && !chap ? `Mission · ${esc(missionFor(missionsAll().find(x => x.key === mkey) || { c: { t: 'home' }, n: 0 }))}` : `${chap ? `${esc(chap.title)} · ` : ''}${n >= 0 ? `Step ${n + 1} of ${steps.length}` : st.kind === 'result' ? 'Done' : 'Welcome'}`}</span><button class="btn small" type="button" data-x="close">${st.kind === 'start' ? 'Skip for now' : 'Close'}</button></div>
+    const baseLabel = st.kind === 'result' ? ((chap ? allKnown() : journeyState().done === journeyState().steps.length) ? (chap ? 'Done' : 'Go to Home') : 'Finish later') : solo ? (st.id === 'cook' && flameNext() ? 'Next' : 'Done') : ret ? 'Back to the summary' : single ? 'Done' : done ? 'Next' : 'Skip for now';
+    dlg.innerHTML = `<div class="dlg journey" data-screen="${st.id}"><div class="dlg-head"><span class="jstep">${solo ? esc((GEAR.CAPS.find(c => 'g-' + c.id === st.id) || { label: st.id === 'water' ? 'Water' : st.short || st.head || st.title || '' }).label) : mkey && single && !chap ? `Mission · ${esc(missionFor(missionsAll().find(x => x.key === mkey) || { c: { t: 'home' }, n: 0 }))}` : `${chap ? `${esc(chap.title)} · ` : ''}${n >= 0 ? `Step ${n + 1} of ${steps.length}` : st.kind === 'result' ? 'Done' : 'Welcome'}`}</span><button class="btn small" type="button" data-x="close">${st.kind === 'start' ? 'Skip for now' : 'Close'}</button></div>
       ${n >= 0 && !solo && !(mkey && single && !chap) ? `<div class="bar"><i style="width:${((n + (done ? 1 : 0.5)) / steps.length * 100).toFixed(0)}%"></i></div>` : ''}
       ${(screens[st.kind] || screens.fact)(st)}
       ${st.kind === 'start' ? '' : `<div class="dlg-foot">${first || solo || ((ret || single) && st.kind !== 'result') ? '' : '<button class="btn small" type="button" data-x="back">Back</button>'}${single && !ret && !adding && mkey && canSkip(mkey) ? '<button class="btn small" type="button" data-x="skipm">Skip<br>for now</button>' : ''}<button class="btn primary grow" type="button" data-x="${st.kind === 'result' ? 'finish' : 'next'}" data-base="${esc(baseLabel)}">${adding ? `Save (${n1(stockNow().total)} L total)` : esc(baseLabel)}</button></div>`}</div>`;
@@ -7037,8 +7058,10 @@ function openJourney(at, opts) {
         }
         await save(); busy = false;
         if (x === 'finish' && chap) { dlg.close(); return; }
-        if (x === 'finish') { dlg.close(); if (S.view !== 'ready') location.hash = '#ready'; if ((s.journey || {}).finished) toast('Saved. Your rank is on Home.'); return; }
+        if (x === 'finish') { dlg.close(); try { if (payOn()) { PAY.base = paySnap(); PAY.dirty = false; } } catch (e) { /* the next save takes the reading */ }
+          if (S.view !== 'ready') location.hash = '#ready'; if ((s.journey || {}).finished) toast('Saved. Your rank is on Home.'); return; }
         if (x === 'next' && ret) { ret = false; return go('done'); }
+        if (x === 'next' && solo && id === 'cook' && flameNext()) return go('flame');
         if (x === 'next' && (single || solo)) return dlg.close();
         go(x === 'back' ? step(-1) : onward());
       }
@@ -7760,7 +7783,7 @@ document.addEventListener('click', async e => {
       break;
     }
     case 'todo-back': await todoOff(b.dataset.k, ''); break;
-    case 'journey': openJourney(b.dataset.v || undefined, b.dataset.v ? { solo: true } : undefined); break;      // one screen, from State: on its own
+    case 'journey': openJourney(b.dataset.v || undefined, b.dataset.v && b.dataset.v !== 'done' ? { solo: true } : undefined); break;      // one screen, from State or a pillar: on its own
     case 'compass': await toggleCompass(); break;
     case 'levels': { const sys = e.target.closest('[data-sys]'); if (e.target.closest('[data-north]')) await toggleCompass(); else if (sys) openSystem(sys.dataset.sys); else if (journeyState().finished) openLevels(); else openJourney(); break; }
     case 'monitor': openMonitor(b.dataset.v === 'edit'); break;

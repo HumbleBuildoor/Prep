@@ -771,8 +771,12 @@ import * as JN from '../js/journey.js';
 test('first run: every fact screen asks a real question, words and explains every answer, and has its drawing', () => {
   const qs = new Map(SIT.SECTIONS.flatMap(s => s.qs).map(q => [q.id, q]));
   const facts = JN.ROUTE.filter(st => st.kind === 'fact');
-  assert.deepEqual(JN.ROUTE.map(st => st.id), ['start', 'who', 'care', 'needs', 'home', 'taps', 'water', 'cook', 'flame', 'fridge', 'light', 'done']);
-  // The screen after care is not a question with fixed answers: it counts what the household needs to stay well (js/health.js).
+  // 1.93.0: the first run is three screens. The rest are kept whole and asked later, each from its own pillar.
+  assert.deepEqual(JN.ROUTE.map(st => st.id), ['start', 'who', 'home', 'taps', 'water', 'care', 'needs', 'cook', 'flame', 'fridge', 'light', 'done']);
+  assert.deepEqual(JN.ROUTE.filter(st => st.later).map(st => [st.id, st.pillar || st.part]), [['taps', 'home'], ['care', 'health'], ['needs', 'hygiene'], ['cook', 'food'], ['flame', 'food'], ['fridge', 'food'], ['light', 'power']]);
+  for (const st of JN.later({ flame: true })) assert.ok(st.short && st.pillar, st.id);
+  assert.deepEqual(JN.later({}).map(st => st.id), ['care', 'needs', 'cook', 'fridge', 'light']);      // the taps are part of the home screen, and the flame waits for a stove
+  // The needs screen is not a question with fixed answers: it counts what the household needs to stay well (js/health.js).
   assert.equal(JN.ROUTE.find(st => st.id === 'needs').kind, 'needs');
   // a level's chapter is held to the same standard as the first run
   const chapter = JN.CHAPTERS[40].screens;
@@ -805,8 +809,18 @@ test('first run: every fact screen asks a real question, words and explains ever
   assert.equal(JN.answered(taps, { tapInCut: 'yes' }), true); assert.equal(JN.answered(taps, { tapInCut: 'while' }), false); assert.equal(JN.answered(taps, { tapInCut: 'while', tapRun: 'day' }), true);
   assert.ok(JN.parts(taps, { homeType: 'landed' })[0].why.includes('street supply'));         // a house is told about pumps, not roof tanks
   // which screens apply: the welcome only on a new install, the flame screen only with a stove
-  assert.deepEqual(JN.route({}).map(st => st.id), ['who', 'care', 'needs', 'home', 'taps', 'water', 'cook', 'fridge', 'light', 'done']);
-  assert.equal(JN.route({ fresh: true })[0].id, 'start'); assert.ok(JN.route({ flame: true }).some(st => st.id === 'flame'));
+  assert.deepEqual(JN.route({}).map(st => st.id), ['who', 'home', 'water', 'done']);
+  assert.deepEqual(JN.route({ all: true }).map(st => st.id), ['who', 'home', 'taps', 'water', 'care', 'needs', 'cook', 'fridge', 'light', 'done']);
+  assert.equal(JN.route({ fresh: true })[0].id, 'start'); assert.ok(JN.route({ flame: true, all: true }).some(st => st.id === 'flame')); assert.ok(!JN.route({ flame: true }).some(st => st.id === 'flame'));
+  // the home screen asks the home and its taps together: two questions, each with its follow-up, and it is answered only when both are
+  const home = JN.ROUTE.find(st => st.id === 'home');
+  assert.equal(home.head, 'Your home and taps');
+  assert.deepEqual(JN.parts(home, {}).map(p => p.q), ['homeType', 'tapInCut']);
+  assert.deepEqual(JN.parts(home, { homeType: 'highrise', tapInCut: 'while' }).map(p => p.q), ['homeType', 'floor', 'tapInCut', 'tapRun']);
+  assert.equal(JN.answered(home, { homeType: 'landed' }), false); assert.equal(JN.answered(home, { homeType: 'landed', tapInCut: 'yes' }), true);
+  assert.equal(JN.answered(home, { homeType: 'highrise', tapInCut: 'yes' }), false); assert.equal(JN.answered(home, { homeType: 'highrise', floor: 'mid', tapInCut: 'while', tapRun: 'day' }), true);
+  assert.ok(JN.parts(home, { homeType: 'landed' }).find(p => p.q === 'tapInCut').why.includes('street supply'));
+  assert.equal(JN.stepOf('homeType'), 'home'); assert.equal(JN.stepOf('floor'), 'home');
 });
 
 import * as LVL from '../js/levels.js';

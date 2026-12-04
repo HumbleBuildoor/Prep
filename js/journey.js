@@ -176,50 +176,8 @@ export const STOVES = [
   ['spirit', 'Spirit or solid-fuel stove', ''],
 ];
 
-export const ROUTE = [
-  { id: 'start', kind: 'start', show: c => c.fresh,
-    title: 'Welcome to Prep',
-    why: 'Prep works out how long your household can manage when water, power or the shops stop, and tells you the next step to last longer. It starts with a few questions about your home. About five minutes.' },
-
-  { id: 'who', kind: 'who',
-    title: 'Who lives here?',
-    why: 'Everything the app works out is per person, per day, so this comes first. Children under 10 are counted by age, because they need less water and food than an adult.' },
-
-  { id: 'care', kind: 'fact', q: 'dependence', art: 'care',
-    title: 'Does anyone at home depend on medicine or on powered equipment?', pick: 'Tick all that apply.',
-    why: 'This comes before supplies: either one becomes an emergency of its own.',
-    labels: { no: 'No one', meds: 'Yes, medicine taken every day', power: 'Yes, equipment that runs on power' },
-    means: {
-      no: 'Then there is nothing extra to plan for here.',
-      meds: 'Keep a spare supply at home and in a bag, and watch its dates. The next step counts how long yours lasts.',
-      power: 'Backup power for that equipment comes before everything else. In a power cut, the app puts it first on your list.',
-    } },
-
-  // What the household needs to stay well. Every answer is optional and changes a number (js/health.js): how long the daily
-  // medicine lasts, and how long the toilet lasts with no tap. Nothing here asks what a medicine is for.
-  { id: 'needs', kind: 'needs',
-    title: 'What does your household need to stay well?',
-    why: 'Each answer here changes a number: how long your medicine lasts, and how long your toilet lasts with no tap. Every one is optional. None of it is ever sent to an online AI.' },
-
-  { id: 'home', kind: 'fact', q: 'homeType',
-    title: 'What kind of home is it?',
-    why: 'A flat in a tall building and a house on the ground lose water and power in different ways. The next questions follow from this.',
-    labels: { highrise: 'A condo or flat', landed: 'A landed house', other: 'Something else' },
-    means: {
-      highrise: 'Tall buildings lift water with pumps and people with lifts, so a power cut can reach both.',
-      landed: 'No lifts to lose, and usually more room for water and for a stove outdoors.',
-      other: 'The app treats it like a flat until you tell it more.',
-    },
-    follow: { q: 'floor', when: a => a.homeType === 'highrise', title: 'Which floor are you on?',
-      labels: { ground: 'Ground floor', low: 'Floors 1 to 5', mid: 'Floors 6 to 15', high: 'Floor 16 or above' },
-      means: {
-        ground: 'No stairs to climb when the lifts are out.',
-        low: 'A few flights of stairs when the lifts are out. Water can be carried up in small loads.',
-        mid: 'With the lifts out, every trip is by stairs. Plan to keep your water at home, not to carry it up.',
-        high: 'With the lifts out, every trip is by stairs. Plan to keep your water at home, not to carry it up.',
-      } } },
-
-  { id: 'taps', kind: 'fact', q: 'tapInCut', art: 'taps', artWhen: a => a.homeType !== 'landed',
+// Whether the taps run with the power off: asked on the home screen in the first run, and on a screen of its own after it.
+const TAPS = { q: 'tapInCut',
     title: 'When the power goes off, does water still come out of your taps?',
     why: 'In many buildings an electric pump lifts water to a tank on the roof. No power, no pump: the taps run dry once that tank is empty.',
     whyBy: a => (a.homeType === 'landed' ? 'Some houses take water straight from the street supply and some use an electric pump. With a pump, a power cut can stop the taps.' : ''),
@@ -239,13 +197,61 @@ export const ROUTE = [
         day: 'The app counts one day of running taps in a power cut, then your stored water.',
         longer: 'The app counts two days of running taps, to stay on the safe side, then your stored water.',
         dk: 'The app assumes they stop at once until you know. Finding out is now on your To do list.',
+      } } };
+
+export const ROUTE = [
+  { id: 'start', kind: 'start', show: c => c.fresh,
+    title: 'Welcome to Prep',
+    why: 'Prep works out how long your household can manage when water, power or the shops stop, and tells you the next step to last longer. It starts with three short screens about your home. About a minute.' },
+
+  { id: 'who', kind: 'who',
+    title: 'Who lives here?',
+    why: 'Everything the app works out is per person, per day, so this comes first. Children under 10 are counted by age, because they need less water and food than an adult.' },
+
+  // The home and its taps on one screen: what kind of home, which floor, and whether water still comes when the power is off.
+  { id: 'home', kind: 'fact', q: 'homeType', head: 'Your home and taps', more: [TAPS],
+    title: 'What kind of home is it?',
+    why: 'A flat in a tall building and a house on the ground lose water and power in different ways. The next questions follow from this.',
+    labels: { highrise: 'A condo or flat', landed: 'A landed house', other: 'Something else' },
+    means: {
+      highrise: 'Tall buildings lift water with pumps and people with lifts, so a power cut can reach both.',
+      landed: 'No lifts to lose, and usually more room for water and for a stove outdoors.',
+      other: 'The app treats it like a flat until you tell it more.',
+    },
+    follow: { q: 'floor', when: a => a.homeType === 'highrise', title: 'Which floor are you on?',
+      labels: { ground: 'Ground floor', low: 'Floors 1 to 5', mid: 'Floors 6 to 15', high: 'Floor 16 or above' },
+      means: {
+        ground: 'No stairs to climb when the lifts are out.',
+        low: 'A few flights of stairs when the lifts are out. Water can be carried up in small loads.',
+        mid: 'With the lifts out, every trip is by stairs. Plan to keep your water at home, not to carry it up.',
+        high: 'With the lifts out, every trip is by stairs. Plan to keep your water at home, not to carry it up.',
       } } },
+
+  // The same question on a screen of its own: for one answer changed later, and for a job to find out. Never part of the first run.
+  { id: 'taps', kind: 'fact', art: 'taps', artWhen: a => a.homeType !== 'landed', later: true, part: 'home', short: 'Taps in a power cut', ...TAPS },
 
   { id: 'water', kind: 'stock',
     title: 'How much drinking water do you have right now?',
     why: 'Sealed drinking water is what every plan rests on first. What is logged stays: add what you have that is not logged yet.' },
 
-  { id: 'cook', kind: 'gear', gear: 'cook', art: 'hobs', q: 'cooking',
+  // ---- asked later, each from the pillar it belongs to (later: true). Nothing here holds the first rank back. ----
+  { id: 'care', kind: 'fact', q: 'dependence', art: 'care', later: true, pillar: 'health', short: 'Medicine or powered equipment',
+    title: 'Does anyone at home depend on medicine or on powered equipment?', pick: 'Tick all that apply.',
+    why: 'This comes before supplies: either one becomes an emergency of its own.',
+    labels: { no: 'No one', meds: 'Yes, medicine taken every day', power: 'Yes, equipment that runs on power' },
+    means: {
+      no: 'Then there is nothing extra to plan for here.',
+      meds: 'Keep a spare supply at home and in a bag, and watch its dates. The next step counts how long yours lasts.',
+      power: 'Backup power for that equipment comes before everything else. In a power cut, the app puts it first on your list.',
+    } },
+
+  // What the household needs to stay well. Every answer is optional and changes a number (js/health.js): how long the daily
+  // medicine lasts, and how long the toilet lasts with no tap. Nothing here asks what a medicine is for.
+  { id: 'needs', kind: 'needs', later: true, pillar: 'hygiene', short: 'Health needs',
+    title: 'What does your household need to stay well?',
+    why: 'Each answer here changes a number: how long your medicine lasts, and how long your toilet lasts with no tap. Every one is optional. None of it is ever sent to an online AI.' },
+
+  { id: 'cook', kind: 'gear', gear: 'cook', art: 'hobs', q: 'cooking', later: true, pillar: 'food', short: 'What you cook on',
     title: 'What can you cook on?', pick: 'Tick everything you have.',
     why: 'List every way you have to cook or boil water. The app works out which of them still work when the power is off.',
     kitchen: { mains: 'A gas hob on piped gas', cylinder: 'A gas hob on a gas cylinder', electric: 'An electric or induction hob' },
@@ -266,7 +272,7 @@ export const ROUTE = [
         dk: 'Until you know, the app assumes it cannot be lit. Finding out is now on your To do list.',
       } } },
 
-  { id: 'flame', kind: 'fact', q: 'stoveWhere', art: 'stove', show: c => c.flame,
+  { id: 'flame', kind: 'fact', q: 'stoveWhere', art: 'stove', show: c => c.flame, later: true, pillar: 'food', short: 'Where a stove is used',
     title: 'Where would you use a stove with a flame?',
     why: 'Burning gas makes carbon monoxide, a gas you cannot see or smell. In open air it blows away. In a closed room it builds up.',
     labels: { balcony: 'On an open balcony', window: 'Indoors, beside a wide-open window', nowhere: 'Nowhere like that' },
@@ -276,7 +282,7 @@ export const ROUTE = [
       nowhere: 'Then the app does not count the stove, because a closed room is not safe for it.',
     } },   // the app shows flameMeans() in place of these, so the words fit the stoves that are listed
 
-  { id: 'fridge', kind: 'fact', q: 'fridgeDays', art: 'fridge',
+  { id: 'fridge', kind: 'fact', q: 'fridgeDays', art: 'fridge', later: true, pillar: 'food', short: 'Fridge and freezer',
     title: 'How much food is usually in your fridge and freezer?',
     why: 'When the power goes off, this is the food you eat first, and it is on a clock.',
     labels: { none: 'Almost none', some: '1 to 2 days of meals', more: '3 to 5 days of meals', week: 'A week or more' },
@@ -291,7 +297,7 @@ export const ROUTE = [
       labels: { full: 'Full', half: 'Half full or less' },
       means: { full: 'Counted as safe for about 48 hours with the door kept shut.', half: 'Counted as safe for about 24 hours with the door kept shut.' } } },
 
-  { id: 'light', kind: 'gear', gear: 'light',
+  { id: 'light', kind: 'gear', gear: 'light', later: true, pillar: 'power', short: 'Light and phone charging',
     title: 'What do you have for light and for charging phones?', pick: 'Add everything you have.',
     why: 'In a power cut, light and a working phone are what people miss first. List what you have, and say whether it is charged and has been tried.',
     untried: 'Charge it and try it once, so you know it works on the day.' },
@@ -324,6 +330,10 @@ export function parts(step, answers) {
   const a = answers || {};
   const out = [{ q: step.q, title: step.title, why: (step.whyBy && step.whyBy(a)) || step.why, how: step.how, pick: step.pick, labels: step.labels, means: step.means }];
   if (step.follow && step.follow.when(a)) out.push(step.follow);
+  for (const m of step.more || []) {      // a second question on the same screen, with its own follow-up
+    out.push({ q: m.q, title: m.title, why: (m.whyBy && m.whyBy(a)) || m.why, how: m.how, pick: m.pick, labels: m.labels, means: m.means });
+    if (m.follow && m.follow.when(a)) out.push(m.follow);
+  }
   return out;
 }
 
@@ -333,8 +343,10 @@ export function answered(step, answers) {
   return parts(step, answers).every(p => has(p.q));
 }
 
-/** The screens that apply to this household, in order. c: { fresh, flame }. */
-export const route = c => ROUTE.filter(st => !st.show || st.show(c || {}));
+/** The first run's screens that apply to this household, in order. c: { fresh, flame, all (the screens asked later too) }. */
+export const route = c => ROUTE.filter(st => (!st.show || st.show(c || {})) && ((c || {}).all || !st.later));
+/** The screens asked after the first run, each from its own pillar: [{ id, short, pillar, ... }]. c: { flame }. */
+export const later = c => ROUTE.filter(st => st.later && !st.part && (!st.show || st.show(c || {})));
 
 // ---------- chapters ----------
 // A level past the first run opens a short chapter of its own: the questions that level turns on, asked the same way as the
@@ -427,7 +439,7 @@ export const CHAPTERS = {
 CHAPTERS[45] = { n: 45, title: 'Gear on hand', done: 'That is your gear', doneWhy: 'This is what the app knows you own. Tap a line to change it.',
   screens: CAPS.map(c => ({ id: 'g-' + c.id, kind: 'kit', cap: c.id, short: c.label, title: c.title, why: c.why })) };
 
-const asks = (x, q) => x.q === q || (x.follow && x.follow.q === q);
+const asks = (x, q) => x.q === q || (x.follow && x.follow.q === q);      // a question asked a second time on a combined screen (more) is found on its own screen
 /** The id of the screen that asks a given question, counting follow-ups and chapters. '' when none does. */
 export const stepOf = q => { const st = ROUTE.concat(Object.values(CHAPTERS).flatMap(c => c.screens)).find(x => asks(x, q)); return st ? st.id : ''; };
 /** The level whose chapter asks a given question, or 0 when it is asked in the first run or nowhere. */
