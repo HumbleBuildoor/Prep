@@ -1458,3 +1458,22 @@ button.tp-note { cursor: pointer; } .tp-note:focus-visible { outline: 2px solid 
 .pidle b { font: 500 14px var(--mono); } .pdev.idle { border-style: dashed; }
 .pnudge { display: flex; align-items: center; gap: 8px; margin: 0; } .pnudge svg { flex: none; width: 18px; height: 18px; color: var(--accent); }
 .wf-off { margin-top: 8px; } .hk-t small.hk-spot { color: var(--muted); border-left: 2px solid var(--warn); padding-left: 8px; margin-top: 4px; }
+
+/* 1.90.0: Comms. The jobs covered, the plan card, the drill. */
+.wpage[data-pillar="comms"] { --hc: #8fc7e8; }
+.cm-jobs { display: grid; gap: 8px; padding-right: 8px; }
+.cm-job { display: grid; grid-template-columns: 22px 1fr auto; align-items: center; gap: 8px; min-height: 38px; padding: 6px 10px; border: 1px dashed var(--line); border-radius: 10px; color: var(--muted); }
+.cm-job svg { width: 20px; height: 20px; } .cm-job b { font: 600 14px var(--display); letter-spacing: .08em; text-transform: uppercase; } .cm-job i { font-style: normal; font: 600 15px var(--mono); }
+.cm-job.on { border-style: solid; border-color: var(--hc); color: var(--ink); } .cm-job.on svg, .cm-job.on i { color: var(--hc); }
+.cm-hero .wp-to b { color: var(--ink); }
+.plancard { display: grid; gap: 12px; } .plancard > * { min-width: 0; } .pc-meter { display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--accent-soft); }
+.pc-meter b { font: 500 16px var(--mono); } .pc-meter small { color: var(--muted); font-size: 13px; }
+.pc-sec { display: grid; gap: 10px; margin: 0; padding: 10px 12px 12px; border: 1px solid var(--line); border-left: 3px solid var(--line); border-radius: 12px; min-width: 0; }
+.pc-sec legend { display: flex; align-items: center; gap: 6px; padding: 0 6px; } .pc-sec legend .mono { font-size: 10.5px; letter-spacing: .1em; color: var(--muted); } .pc-sec legend svg { width: 14px; height: 14px; color: var(--ok); visibility: hidden; }
+.pc-sec.ok { border-left-color: var(--ok); } .pc-sec.ok legend svg { visibility: visible; } .pc-sec .note { margin: 0; } .pc-more { justify-self: start; font-size: 13px; }
+.cdr-how { margin: 0; padding-left: 20px; display: grid; gap: 8px; font-size: 15px; line-height: 1.4; }
+.tpl-note { margin: 0 0 4px; } .tpl-lic { margin-top: 8px; }
+@media print {
+  #printbox .pp { break-inside: avoid; padding-bottom: 8mm; margin-bottom: 8mm; border-bottom: 1px dashed #000; } #printbox .pp:last-child { border-bottom: 0; }
+  #printbox .pp h1 { font-size: 16pt; font-weight: 700; margin: 0 0 3mm; } #printbox .pp-rule { font-weight: 600; margin: 3mm 0 1mm; } #printbox .pp p { margin: 1mm 0; font-size: 10pt; }
+}

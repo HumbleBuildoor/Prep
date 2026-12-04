@@ -37,8 +37,9 @@ import * as PK from './picks.js';
 import * as H from './health.js';
 import * as KT from './kits.js';
 import * as T3 from './three.js';
+import * as CM from './comms.js';
 
-const APP_VERSION = '1.89.0';
+const APP_VERSION = '1.90.0';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -1498,7 +1499,7 @@ function viewWater() {
 // Every pillar's page has one shape (js/three.js): Essential, the line; the extra mile, three ways to go further in any order; the
 // Grail, the ultimate setup. Makeshift sits under the line. One renderer draws them all: a pillar hands in its number as a hero,
 // its checks, a figure and an icon for each row, and its own folds. What is behind a row is one tap away: a part's ladder, a list.
-const TP_NAME = { water: 'Water', food: 'Food', power: 'Power', health: 'Health', hygiene: 'Hygiene' };
+const TP_NAME = { water: 'Water', food: 'Food', power: 'Power', health: 'Health', hygiene: 'Hygiene', comms: 'Comms' };
 const TP_ICON = { longer: '<circle cx="12" cy="12" r="8.500"/><path d="M12 7.500V12l3 2"/>', backup: '<path d="M4 12h5l3.500-5H20M9 12l3.500 5H20M17.500 4.500 20 7l-2.500 2.500M17.500 14.500 20 17l-2.500 2.500"/>',
   gear: '<path d="M14.700 6.300a4 4 0 0 0-5 5L4 17v3h3l5.700-5.700a4 4 0 0 0 5-5l-2.400 2.400-2.300-.7-.7-2.300z"/>', grail: '<path d="M12 3l8 9-8 9-8-9z"/>', ess: '<path d="m5 12.500 4.500 4.500L19 7.500"/>',
   lock: '<rect x="6" y="11" width="12" height="9" rx="2"/><path d="M9 11V8a3 3 0 0 1 6 0v3"/>', kit: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>',
@@ -1542,6 +1543,7 @@ function threeNow(pillar, pre = {}) {
     return T3.shape([T3.dayCheck(w.days, T3.LINE, { id: 'wd14', band: 'longer', name: 'Two weeks already stored', go: 'add-water', miss: needL >= 1 ? `${n0(Math.ceil(needL))} L more stored` : '' }), ...checks]);
   }
   if (pillar === 'health' || pillar === 'hygiene') { const c = healthCtx(); return threeCare(pillar, c, H.read(c, s.healthSaid || {}, pillar)); }
+  if (pillar === 'comms') { const M = T3.shape(CM.checks(pre.c || commsCtx())); for (const r of M.ess.rows) r.go = 'tpg:' + r.id; return M; }      // a row opens its own short list
   const home = live().filter(i => qty(i) > 0 && C.atHome(i, s)), jobs = waysNow().jobs || [], job = id => jobs.find(j => j.id === id) || { n: 0, ways: [], next: null }, gc = gradeCtx();
   const days = (stopDays().find(r => r.id === pillar) || {}).days ?? null, tierOf = id => home.reduce((x, i) => { const at = GR.ladderFor(i); return at && at.where === 'home' && at.id === id ? Math.max(x, (GR.gradeOf(i, gc) || {}).tier || 0) : x; }, 0);
   if (pillar === 'food') {
@@ -1574,6 +1576,10 @@ function tpGo(go) {
   else if (act === 'hpart') openHealthPart(arg);
   else if (act === 'lvl') { const key = String(go).slice(4), c = checkOf(key); if (c) goAct(c.act, key); }      // a check of the rank ladder, by its key
   else if (act === 'poweruse') openPowerUse();
+  else if (act === 'tpg') openTpList(S.view, 'g:' + arg);
+  else if (act === 'plancard') openPlanCard();
+  else if (act === 'cdrill') openCommsDrill();
+  else if (act === 'csay') commsSay(arg);
   else if (act === 'addpower') openItem(null, null, 'power');
   else if (act === 'board') { Object.assign(S.f, { area: arg, loc: '', q: '', st: '' }); location.hash = '#supplies'; }
   else if (act === 'gearpage') location.hash = '#gear';
@@ -1585,6 +1591,8 @@ function tpKit(pillar) {
   const row = (name, small, go, icon) => ({ name, small, go, icon });
   if (pillar === 'water') return [...WL.PARTS.map(p => row(p.name, p.what, 'wpart:' + p.id, WP_ICON[p.id])), row('Every water item', 'The list, in Supplies', 'board:water', AREA_ICON.water)];
   if (pillar === 'health' || pillar === 'hygiene') return [...H.PARTS.filter(p => p.pillar === pillar).map(p => row(p.name, p.what, 'hpart:' + p.id, HP_ICON[p.id])), row('Every health and hygiene item', 'The list, in Supplies', 'board:health', AREA_ICON.medical)];
+  if (pillar === 'comms') return [row('The plan card', 'Numbers, two places to meet, a far contact', 'plancard', CM_ICON.card), row('Phones off', 'The drill, and when it was last run', 'cdrill', TP_ICON.moon), row('Comms gear', 'Radio, whistles, maps', 'gear:comms', GEAR.CAP_ICON.comms),
+    row('Classes and licences', 'A radio licence is logged here', 'proof:skills', ICON.skill)];
   if (pillar === 'food') return [row('Ways to eat', 'What still works in a power cut', 'ways:eat', TP_ICON.backup), row('Cooking gear', 'Stove, pot, lighters, openers', 'gear:cook', GEAR.CAP_ICON.cook), row('Every food item', 'The list, in Supplies', 'board:food', AREA_ICON.food)];
   return [row('What you keep on', 'Your devices, in watts and hours', 'poweruse', AREA_ICON.power), row('Ways to light the home', 'What still works in a power cut', 'ways:light', GEAR.CAP_ICON.light), row('Ways to charge a phone', 'What still works in a power cut', 'ways:charge', TP_ICON.backup),
     row('Lights and power gear', 'Torches, lanterns, cells, panels', 'gear:power', AREA_ICON.kit), row('Every power item', 'The list, in Supplies', 'board:power', AREA_ICON.power)];
@@ -1645,13 +1653,16 @@ function tpBody(pillar, M, o = {}) {
 function openTpList(pillar, key) {
   if (!TP_NAME[pillar]) return;
   openDlg(() => {
-    const M = threeNow(pillar), way = M.ways.find(w => w.id === key), items = key === 'grail' ? M.grail.items : way ? way.items : [], have = items.filter(c => c.ok).length;
-    const head = key === 'kit' ? 'Full kit lists' : key === 'grail' ? 'Grail' : way ? way.name : '', what = key === 'kit' ? `Everything behind ${TP_NAME[pillar]}` : key === 'grail' ? 'The ultimate setup' : way ? way.what : '';
+    const M = threeNow(pillar), way = M.ways.find(w => w.id === key), grp = String(key).startsWith('g:') ? String(key).slice(2) : '', gRow = grp ? M.ess.rows.find(r => r.id === grp) : null;
+    const items = key === 'grail' ? M.grail.items : way ? way.items : gRow ? M.ess.units.filter(c => c.group === grp) : [], have = items.filter(c => c.ok).length;
+    const head = key === 'kit' ? 'Full kit lists' : key === 'grail' ? 'Grail' : way ? way.name : gRow ? gRow.name : '', what = key === 'kit' ? `Everything behind ${TP_NAME[pillar]}` : key === 'grail' ? 'The ultimate setup' : way ? way.what : gRow ? 'Essential · the line' : '';
+    const gNote = gRow && pillar === 'comms' ? CM.NOTES[grp] || '' : '', lic = pillar === 'comms' && items.some(c => c.id === 'cbw' || c.id === 'cxm') ? CM.LICENCE_NOTE : '';
     const rows = key === 'kit' ? tpKit(pillar).map(k => `<button class="tp-row" type="button" data-go="${esc(k.go)}">${svg(k.icon || AREA_ICON.kit, ' class="tp-ico"')}<span class="tp-r-t"><b>${esc(k.name)}</b><small>${esc(k.small)}</small></span><span></span><i aria-hidden="true">›</i></button>`)
-      : items.map(c => `<button class="tp-row t${T3.tcls(c.band)} ${c.ok ? 'ok' : 'none'}" type="button" data-go="${esc(c.go || '')}" aria-label="${esc(c.name)}: ${c.ok ? 'held' : `not yet. Next: ${esc(c.miss)}`}.">${svg(c.ok ? TP_ICON.ess : TP_ICON[key] || TP_ICON.grail, ' class="tp-ico"')}<span class="tp-r-t"><b>${esc(c.name)}</b><small>${c.ok ? 'Held' : `Next: ${esc(c.miss)}`}</small></span><span class="tp-r-f">${c.fig ? `<em class="mono">${esc(c.fig)}</em>` : ''}</span><i aria-hidden="true">›</i></button>`);
-    dlg.innerHTML = `<div class="dlg slt tpl t${key === 'grail' ? 5 : key === 'kit' ? 0 : 3}"><div class="dlg-head"><span class="thg-h"><span class="th-ico">${svg(TP_ICON[key] || TP_ICON.kit)}</span><h2>${esc(head)}</h2></span><button class="btn small" type="button" data-x="close">Close</button></div>
-      <p class="note slt-for">${esc(what)}${key === 'kit' ? '' : ` · <b class="slt-tier">${have} of ${items.length}</b>`}</p><div class="tp-rows">${rows.join('')}</div>
-      ${key === 'kit' ? '' : `<p class="note slt-src">${key === 'grail' ? 'The Grail is the far end. Nothing here is needed to hold the line.' : 'Pick any, in any order. A step is a test you can check, never a brand or a price.'}</p>`}</div>`;
+      : items.map(c => `<button class="tp-row t${T3.tcls(c.band)} ${c.ok ? 'ok' : 'none'}" type="button" data-go="${esc(c.go || '')}" aria-label="${esc(c.name)}: ${c.ok ? 'held' : `not yet. Next: ${esc(c.miss)}`}.">${svg(c.ok ? TP_ICON.ess : (gRow ? '<circle cx="12" cy="12" r="7.500"/>' : TP_ICON[key] || TP_ICON.grail), ' class="tp-ico"')}<span class="tp-r-t"><b>${esc(c.name)}</b><small>${c.ok ? 'Held' : `Next: ${esc(c.miss)}`}</small></span><span class="tp-r-f">${c.fig ? `<em class="mono">${esc(c.fig)}</em>` : ''}</span><i aria-hidden="true">›</i></button>`);
+    dlg.innerHTML = `<div class="dlg slt tpl t${key === 'grail' ? 5 : key === 'kit' ? 0 : gRow ? 2 : 3}"><div class="dlg-head"><span class="thg-h"><span class="th-ico">${svg(gRow ? (TP_ROW[pillar] || {})[grp] || TP_ICON.ess : TP_ICON[key] || TP_ICON.kit)}</span><h2>${esc(head)}</h2></span><button class="btn small" type="button" data-x="close">Close</button></div>
+      <p class="note slt-for">${esc(what)}${key === 'kit' ? '' : ` · <b class="slt-tier">${have} of ${items.length}</b>`}</p>${gNote ? `<p class="note tpl-note">${esc(gNote)}</p>` : ''}<div class="tp-rows">${rows.join('')}</div>
+      ${lic ? `<div class="banner warn tpl-lic"><span>${esc(lic)}</span></div>` : ''}
+      ${key === 'kit' || gRow ? '' : `<p class="note slt-src">${key === 'grail' ? 'The Grail is the far end. Nothing here is needed to hold the line.' : 'Pick any, in any order. A step is a test you can check, never a brand or a price.'}</p>`}</div>`;
     dlg.onclick = e => { const b = e.target.closest('[data-x], [data-go]'); if (!b) return; if (b.dataset.x === 'close') return dlg.close(); if (b.dataset.go) { dlg.close(); tpGo(b.dataset.go); } };
   });
 }
@@ -1694,6 +1705,144 @@ function viewDays(pillar) {
   const d = (stopDays().find(r => r.id === pillar) || {}).days ?? null, title = TP_NAME[pillar];
   return `<div class="wpage hpage tpage" data-pillar="${pillar}"><div class="wp-head"><h1>${title}</h1><div class="lo-seg" role="group" aria-label="Which view of ${title.toLowerCase()}"><button type="button" aria-pressed="true">Plan</button><button type="button" data-act="tp-items" data-v="${pillar}" aria-pressed="false">Items</button></div></div>
     ${daysHero(pillar, d)}${daysNote(pillar)}${tpBody(pillar, threeNow(pillar), { icons: TP_ROW[pillar] })}</div>`;
+}
+
+// ---------- the Comms page ----------
+// One number first: the jobs covered of three, with the networks down (js/comms.js). Hear the news, reach each other, find the
+// way. Under it the three parts, on the shared renderer. The plan card is the household's own words, kept like a medical card: on
+// this phone, or with the settings when it is shared, and never sent to an online AI. The page's checks read the six answers the
+// interview already holds, which the card sets when it is saved, so every device of the household sees the same line.
+const CM_ICON = { hear: GEAR.CAP_ICON.comms, reach: '<path d="M6 3h12v18H6z"/><path d="M9 8h6M9 12h6M9 16h4"/>', find: '<path d="M3.500 6.500 9 4l6 2.500L20.500 4v13.500L15 20l-6-2.500-5.500 2.500z"/><path d="M9 4v13.500M15 6.500V20"/>',
+  signal: '<circle cx="9" cy="14" r="5"/><path d="M13 10h8v4h-7"/><path d="M9 14v.5"/>', drill: TP_ICON.moon, card: '<path d="M6 3h12v18H6z"/><path d="M9 8h6M9 12h6M9 16h4"/>' };
+TP_ROW.comms = CM_ICON;
+const PLAN_KEY = 'prep.plan';
+const CS = () => { const c = S.settings.comms; return c && typeof c === 'object' ? c : {}; };
+/** The household's plan card: the shared one when there is one, else the one kept on this phone, else an empty one. */
+function planCard() {
+  const sh = S.settings.plan;
+  if (sh && typeof sh === 'object') return { ...CM.cleanCard(sh), shared: true };
+  try { const x = JSON.parse(localStorage.getItem(PLAN_KEY) || 'null'); if (x && typeof x === 'object') return { ...CM.cleanCard(x), shared: false }; } catch (e) { /* storage blocked: an empty card */ }
+  return CM.blankCard();
+}
+/** What the Comms checks are read from: the interview's answers, the gear logged, the classes, and what the household said on the page. */
+function commsCtx() {
+  const s = S.settings, a = (s.situation || {}).answers || {}, cs = CS(), t = today(), q = i => C.num(i.qty) || 0, two = [].concat(a.twoWay || []);
+  const mine = live().filter(i => q(i) > 0 && !C.elsewhere(i, s)), kit = k => mine.filter(i => i.area === 'kit' && i.type === 'comms' && i.kind === k), n = list => list.reduce((x, i) => x + q(i), 0);
+  return { radio: a.radio === 'yes' || kit('radio').length > 0, carRadio: a.radio === 'car', stations: !!cs.stations, card: a.paperContacts === 'yes', rally: a.rally === 'yes', far: a.outContact === 'yes', whoDoes: a.whoDoes === 'yes',
+    maps: a.offlineMaps === 'yes', paperMap: kit('map').length > 0, whistles: n(kit('whistle')), heads: Math.max(1, Math.round(C.peopleOf(s).heads)), drill: CM.fresh(cs.drill, t),
+    banks: n(mine.filter(i => i.area === 'power' && i.type === 'powerbank')), phones: Math.max(1, Math.round(C.num(s.phones) ?? adultsN())), cells: mine.some(i => i.area === 'kit' && i.type === 'power' && i.kind === 'batteries'),
+    cardFresh: CM.fresh(cs.cardAt, t), walkie: two.includes('walkie') || kit('walkie').length > 0, mesh: two.includes('mesh'), sparePhone: kit('phone').length > 0, sat: kit('satmsg').length > 0 || kit('satnet').length > 0,
+    licence: proofNow().skills.some(k => k.kind === 'radio' && k.fresh), said: cs.said || {} };
+}
+/** Something only the household can say, from a row of the Comms page: asked once, kept with the settings, and taken back the same way. */
+async function commsSay(id) {
+  const s = S.settings, sit = s.situation = s.situation || {}, a = sit.answers = { ...(sit.answers || {}) }, cs = { ...CS(), said: { ...(CS().said || {}) } };
+  const two = [].concat(a.twoWay || []).filter(x => x !== 'none'), put = v => { a.twoWay = v.length ? v : ['none']; };
+  const Q = { maps: ['Offline maps of your city and your routes, saved on each phone?', 'Saved', () => a.offlineMaps === 'yes', on => { a.offlineMaps = on ? 'yes' : 'no'; }],
+    walkie: [`Two-way radios at home, charged and tried? ${CM.LICENCE_NOTE}`, 'We have them', () => two.includes('walkie'), on => put(on ? [...two, 'walkie'] : two.filter(x => x !== 'walkie'))],
+    mesh: [`Mesh radios for each of you, set up and tried? ${CM.LICENCE_NOTE}`, 'We have them', () => two.includes('mesh'), on => put(on ? [...two, 'mesh'] : two.filter(x => x !== 'mesh'))],
+    crank: ['A radio that charges by crank or sun, and receives shortwave?', 'We have one', () => !!cs.said.crank, on => { if (on) cs.said.crank = true; else delete cs.said.crank; }],
+    satplan: ['Is its plan paid, and has it sent a test message?', 'Yes', () => !!cs.said.satplan, on => { if (on) cs.said.satplan = true; else delete cs.said.satplan; }] }[id];
+  if (!Q) return;
+  const was = Q[2]();
+  if (!(await ask(was ? 'You said yes to this. Take it back?' : Q[0], was ? 'Take it back' : Q[1]))) return;
+  Q[3](!was); s.comms = cs;
+  if (await guard(saveSettings)) refresh();
+}
+/** The plan card on paper: only the card prints, in black on white, with the one rule every card carries. */
+function printPlan(card) {
+  let box = document.getElementById('printbox');
+  if (!box) { box = document.createElement('div'); box.id = 'printbox'; document.body.appendChild(box); }
+  const lines = CM.cardLines(card), one = `<section class="pp"><h1>Our plan</h1><table>${lines.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v).replace(/\n/g, '<br>')}</td></tr>`).join('')}</table><p class="pp-rule">${esc(CM.CARD_RULE)}</p><p>Updated ${esc(fdate(today()))}</p></section>`;
+  box.innerHTML = one + one;      // two to a sheet: cut along the middle, and print again for more
+  document.body.classList.add('print-card');
+  const off = () => { document.body.classList.remove('print-card'); box.innerHTML = ''; window.removeEventListener('afterprint', off); };
+  window.addEventListener('afterprint', off);
+  try { window.print(); } catch (e) { off(); toast('This device cannot print from here.'); }
+}
+/** The plan card: the numbers, two places to meet, a far contact, who does what, the stations. Saved, it sets what the Comms page reads. */
+function openPlanCard() {
+  let c = planCard();
+  const rowsOf = (list, max) => { const r = list.slice(0, max); if (r.length < max) r.push({}); return r; };
+  const read = () => {
+    const g = id => ($('#' + id, dlg) || {}).value || '', pairs = (cls, a, b) => [...dlg.querySelectorAll('.' + cls)].map(el => ({ [a]: el.querySelector('[data-a]').value, [b]: el.querySelector('[data-b]').value }));
+    c = { ...CM.cleanCard({ people: pairs('pc-person', 'name', 'number'), emergency: g('pc-emergency'), near: g('pc-near'), far: g('pc-far'), contactName: g('pc-cname'), contactNumber: g('pc-cnum'), jobs: g('pc-jobs'), other: g('pc-other'),
+      stations: pairs('pc-station', 'name', 'freq'), printed: !!($('#pc-printed', dlg) || {}).checked, shared: !!($('#pc-share', dlg) || {}).checked }) };
+  };
+  const meter = () => { const f = CM.cardFlags(c), lack = CM.cardLack(c);
+    return `<div class="pc-meter" role="img" aria-label="${f.filled} of ${f.of} parts filled in.${lack ? ` Next: ${esc(lack)}.` : ''}"><span class="wp-pips">${Array.from({ length: f.of }, (_, k) => `<i class="${k < f.filled ? 'on' : ''}"></i>`).join('')}</span><b>${f.filled} of ${f.of}</b><small>${lack ? `Next: ${esc(lack)}` : 'Filled in. Print it.'}</small></div>`; };
+  /** What is typed is read without drawing the sheet again, so the field in hand keeps its place: only the meter and the ticks move. */
+  const sync = () => { read(); const f = CM.cardFlags(c), m = dlg.querySelector('.pc-meter'); if (m) m.outerHTML = meter(); for (const el of dlg.querySelectorAll('.pc-sec')) el.classList.toggle('ok', !!f[el.dataset.sec]); };
+  const paint = () => {
+    const f = CM.cardFlags(c), top = dlg.scrollTop, sec = (k, on, title, body) => `<fieldset class="pc-sec${on ? ' ok' : ''}" data-sec="${k}"><legend><span class="mono">${title}</span>${svg(TP_ICON.ess)}</legend>${body}</fieldset>`;
+    const more = (x, label) => `<button class="link pc-more" type="button" data-x="${x}">${label}</button>`;
+    const pair = (cls, r, la, lb, pa, pb, tb) => `<div class="grid2 ${cls}"><label class="f">${la}<input data-a maxlength="60" value="${esc(r[pa] || '')}" autocomplete="off"></label><label class="f">${lb}<input data-b maxlength="40" inputmode="${tb}" value="${esc(r[pb] || '')}" autocomplete="off"></label></div>`;
+    dlg.innerHTML = `<form class="dlg plancard" id="plan-form" novalidate><div class="dlg-head"><span class="thg-h"><span class="th-ico">${svg(CM_ICON.card)}</span><h2>Plan card</h2></span><button class="btn small" type="button" data-x="close">Close</button></div>
+      ${meter()}
+      ${sec('numbers', f.numbers, 'Numbers', `${rowsOf(c.people, CM.MAX_PEOPLE).map(r => pair('pc-person', r, 'Name', 'Number', 'name', 'number', 'tel')).join('')}${c.people.length < CM.MAX_PEOPLE ? more('more', '+ Another number') : ''}
+        <label class="f">The emergency number where you live<input id="pc-emergency" maxlength="40" inputmode="tel" value="${esc(c.emergency)}" autocomplete="off"></label>`)}
+      ${sec('places', f.places, 'Two places to meet', `<label class="f">Near home<input id="pc-near" maxlength="120" value="${esc(c.near)}" autocomplete="off"></label><label class="f">Outside your area<input id="pc-far" maxlength="120" value="${esc(c.far)}" autocomplete="off"></label>`)}
+      ${sec('contact', f.contact, 'A far contact you would both call', `<div class="grid2"><label class="f">Name<input id="pc-cname" maxlength="60" value="${esc(c.contactName)}" autocomplete="off"></label><label class="f">Number<input id="pc-cnum" maxlength="40" inputmode="tel" value="${esc(c.contactNumber)}" autocomplete="off"></label></div>`)}
+      ${sec('jobs', f.jobs, 'Who does what', `<label class="f">Who texts whom, and who fetches whom<textarea id="pc-jobs" rows="2" maxlength="400">${esc(c.jobs)}</textarea></label>
+        <label class="f"><span>The plan of a school or workplace <small>(optional)</small></span><textarea id="pc-other" rows="2" maxlength="400">${esc(c.other)}</textarea></label>`)}
+      ${sec('stations', f.stations, 'Radio stations', `<p class="note">Tune your local FM news stations now, and write them down.</p>${rowsOf(c.stations, CM.MAX_STATIONS).map(r => pair('pc-station', r, 'Station', 'Frequency', 'name', 'freq', 'decimal')).join('')}${c.stations.length < CM.MAX_STATIONS ? more('more', '+ Another station') : ''}`)}
+      <label class="c"><input id="pc-printed" type="checkbox"${c.printed ? ' checked' : ''}><span>Printed: a copy for each of us, and one by the door</span></label>
+      <label class="c"><input id="pc-share" type="checkbox"${c.shared ? ' checked' : ''}><span>Share it with my household’s devices</span></label>
+      <p class="note">${S.sync.code ? 'Shared, it travels through your encrypted sync and is in backup files.' : 'Shared, it is kept with your settings and is in backup files.'} Not shared, it stays on this phone only. It is never sent to an online AI.</p>
+      <div class="dlg-foot"><button class="btn small" type="button" data-x="print">Print</button><button class="btn primary grow" type="submit">Save</button></div></form>`;
+    dlg.scrollTop = top;
+  };
+  /** Keeps the card where its owner chose, and sets what the page reads: a part that is filled in is a yes; an empty one changes nothing. */
+  const keep = async () => {
+    const s = S.settings, t = today(), card = { ...c, updated: t }, f = CM.cardFlags(card), sit = s.situation = s.situation || {}, a = sit.answers = { ...(sit.answers || {}) };
+    delete card.shared;
+    try { if (c.shared) localStorage.removeItem(PLAN_KEY); else localStorage.setItem(PLAN_KEY, JSON.stringify(card)); }
+    catch (e) { if (!c.shared) { toast('This phone would not keep the card. Its storage is blocked or full.'); return false; } }
+    if (c.shared) s.plan = card; else delete s.plan;
+    if (f.places) a.rally = 'yes';
+    if (f.contact) a.outContact = 'yes';
+    if (f.jobs) a.whoDoes = 'yes';
+    a.paperContacts = f.numbers && c.printed ? 'yes' : c.printed ? a.paperContacts || 'no' : 'no';
+    s.comms = { ...CS(), stations: f.stations, cardAt: t };
+    return guard(saveSettings);
+  };
+  openDlg(() => {
+    paint();
+    dlg.onchange = sync; dlg.oninput = sync;
+    dlg.onsubmit = async e => { e.preventDefault(); read(); if (await keep()) { dlg.close(); refresh(); toast(c.shared ? 'Plan card saved, and shared with your household.' : 'Plan card saved on this phone.'); } };
+    dlg.onclick = e => { const b = e.target.closest('[data-x]'); if (!b) return; if (b.dataset.x === 'close') return dlg.close(); if (b.dataset.x === 'more') { read(); return paint(); } if (b.dataset.x === 'print') { read(); if (!CM.cardLines(c).length) return toast('Fill in the card first.'); printPlan(c); } };
+  });
+}
+/** The drill with the phones off: what to do, and the day it was last run. It counts for a year. */
+function openCommsDrill() {
+  openDlg(() => {
+    const paint = () => {
+      const at = CS().drill, ok = CM.fresh(at, today()), D = CM.DRILL;
+      dlg.innerHTML = `<div class="dlg prf cdr"><div class="dlg-head"><span class="thg-h"><span class="th-ico">${svg(TP_ICON.moon)}</span><h2>${esc(D.name)}</h2></span><button class="btn small" type="button" data-x="close">Close</button></div>
+        <p class="note slt-for">${esc(D.title)} · ${esc(D.takes)} · <b class="slt-tier">${ok ? `Run on ${esc(fdate(at))}` : at ? `Last run ${esc(fdate(at))}: due again` : 'Not run yet'}</b></p>
+        <ol class="cdr-how">${D.how.map(h => `<li>${esc(h)}</li>`).join('')}</ol><p class="note">${esc(D.safe)}</p>
+        <div class="dlg-foot">${at ? '<button class="btn small" type="button" data-x="undo">Not run</button>' : ''}<button class="btn primary grow" type="button" data-x="done">We ran it today</button></div></div>`;
+    };
+    paint();
+    dlg.onclick = async e => {
+      const x = (e.target.closest('[data-x]') || { dataset: {} }).dataset.x;
+      if (x === 'close') return dlg.close();
+      if (x !== 'done' && x !== 'undo') return;
+      const cs = { ...CS() }; if (x === 'done') cs.drill = today(); else delete cs.drill;
+      S.settings.comms = cs;
+      if (await guard(saveSettings)) { refresh(); if (x === 'done') { dlg.close(); toast('Phones-off drill logged. It counts for a year.'); } else paint(); }
+    };
+  });
+}
+/** Comms: the jobs covered with the networks down, then the three parts. */
+function viewComms() {
+  const c = commsCtx(), j = CM.jobs(c), M = threeNow('comms', { c }), nextJob = CM.JOBS.find(x => !j[x.id]), f = CM.cardFlags(planCard());
+  const tile = x => `<span class="cm-job${j[x.id] ? ' on' : ''}">${svg(CM_ICON[x.id])}<b>${x.name}</b><i aria-hidden="true">${j[x.id] ? '✓' : '–'}</i></span>`;
+  const hero = `<section class="wp-hero cm-hero" aria-label="${j.n} of 3 jobs covered with the networks down: ${CM.JOBS.map(x => `${x.name.toLowerCase()} ${j[x.id] ? 'yes' : 'no'}`).join(', ')}.">
+      <div class="cm-jobs" aria-hidden="true">${CM.JOBS.map(tile).join('')}</div>
+      <div class="wp-fig"><span class="mono">Networks down</span><div class="wp-n"><b>${j.n}</b><span>of 3 jobs</span></div><p class="wp-to">${nextJob ? `Next: <b>${nextJob.name}</b> · ${esc(nextJob.what.toLowerCase())}` : 'Hear, reach and find: covered'}</p></div></section>`;
+  const card = `<button class="tp-note cm-card${f.filled === f.of && f.printed ? ' ok' : ''}" type="button" data-act="tp-go" data-v="plancard" aria-label="The plan card: ${f.filled} of ${f.of} parts filled in${f.printed ? ', printed' : ', not printed yet'}. Open it."><span class="tp-n-i">${svg(CM_ICON.card)}</span><span class="tp-n-t"><b>The plan card</b><small>${f.filled} of ${f.of} filled in · ${f.printed ? 'printed' : 'not printed yet'}</small></span><i aria-hidden="true">›</i></button>`;
+  return `<div class="wpage hpage tpage" data-pillar="comms"><div class="wp-head"><h1>Comms</h1></div>${hero}${card}${tpBody('comms', M, { icons: CM_ICON })}</div>`;
 }
 
 // ---------- the Health page ----------
@@ -2664,7 +2813,7 @@ function viewMore() {
 }
 
 // State is a tab in both modes: in Prep it is what the app knows about the household, in Live it is what is working now.
-const VIEWS = { ready: viewReady, scenarios: viewScenarios, supplies: viewSupplies, gear: viewGear, operator: viewOperator, water: viewWater, food: () => viewDays('food'), power: () => viewDays('power'), health: () => viewCare('health'), hygiene: () => viewCare('hygiene'), todo: viewTodo, log: viewLog, more: viewMore, now: viewNow, state: () => (isLive() ? viewState() : viewYou()) };
+const VIEWS = { ready: viewReady, scenarios: viewScenarios, supplies: viewSupplies, gear: viewGear, operator: viewOperator, water: viewWater, food: () => viewDays('food'), power: () => viewDays('power'), comms: viewComms, health: () => viewCare('health'), hygiene: () => viewCare('hygiene'), todo: viewTodo, log: viewLog, more: viewMore, now: viewNow, state: () => (isLive() ? viewState() : viewYou()) };
 const NAV_ICON = {
   ready: '<path d="M12 3 5 6v6c0 4.4 3 7.6 7 9 4-1.4 7-4.6 7-9V6z"/><path d="m9 12 2 2 4-4"/>',
   supplies: '<path d="M3.5 8 12 3.5 20.5 8v8L12 20.5 3.5 16z"/><path d="M3.5 8 12 12.5 20.5 8M12 12.5v8"/>',
@@ -5547,7 +5696,7 @@ function openMission(key) {
 // page of its own and leaving opens the places. The others are named so that the map is whole: they are not built yet.
 const PILLARS = [
   { id: 'water', name: 'Water', act: 'go', v: '#water', days: true }, { id: 'food', name: 'Food', act: 'go', v: '#food', days: true }, { id: 'power', name: 'Power', act: 'go', v: '#power', days: true },
-  { id: 'health', name: 'Health', act: 'go', v: '#health', care: 'health' }, { id: 'hygiene', name: 'Hygiene', act: 'go', v: '#hygiene', care: 'hygiene' }, { id: 'shelter', name: 'Shelter', wait: 'soon' }, { id: 'comms', name: 'Comms', wait: 'soon' },
+  { id: 'health', name: 'Health', act: 'go', v: '#health', care: 'health' }, { id: 'hygiene', name: 'Hygiene', act: 'go', v: '#hygiene', care: 'hygiene' }, { id: 'shelter', name: 'Shelter', wait: 'soon' }, { id: 'comms', name: 'Comms', act: 'go', v: '#comms', jobs: true },
   { id: 'leaving', name: 'Leaving', act: 'places' }, { id: 'operator', name: 'Operator', act: 'go', v: '#operator' }, { id: 'security', name: 'Security', wait: 'later' },
   { id: 'overwatch', name: 'Overwatch', act: 'overwatch' },
 ];
@@ -5560,8 +5709,9 @@ function openPillars() {
   // Health and Hygiene: the days where something runs out, the grade where nothing does.
   const hdAll = healthDays(), careFig = id => { const n = careNumber(id, hdAll); if (Number.isFinite(n.days)) return { fig: `${hpDays(n.days)} d`, said: `${hpDays(n.days)} ${id === 'hygiene' ? 'days the toilet lasts with no tap' : 'days your daily medicine lasts with no pharmacy'}${n.est ? ', an estimate' : ''}` };
     const b = T3.brief(threeNow(id)); return { fig: b, said: b.toLowerCase() }; };
-  const fig = p => { if (p.wait) return p.wait; if (p.care) return careFig(p.care).fig; if (p.days) { const d = (stops.find(r => r.id === p.id) || {}).days; return d === null || d === undefined ? 'not logged' : `${readDays(d)} d`; } return p.id === 'operator' ? set || 'No set yet' : p.id === 'overwatch' ? (owTop.kind === 'ok' ? 'all quiet' : plural(owN, 'move')) : plural(places, 'place'); };
-  const said = p => (p.wait ? 'not built yet' : p.care ? careFig(p.care).said : p.days ? (fig(p) === 'not logged' ? 'nothing logged' : `${fig(p).replace(' d', '')} days at home`) : p.id === 'operator' ? `${set || 'no set yet'}, ${kit.coverage.filled} of ${kit.coverage.of} slots filled` : p.id === 'overwatch' ? (owTop.kind === 'ok' ? 'all quiet' : `${plural(owN, 'move')} to look at`) : `${plural(places, 'place')} listed`);
+  const cj = CM.jobs(commsCtx());
+  const fig = p => { if (p.wait) return p.wait; if (p.jobs) return `${cj.n} of 3 jobs`; if (p.care) return careFig(p.care).fig; if (p.days) { const d = (stops.find(r => r.id === p.id) || {}).days; return d === null || d === undefined ? 'not logged' : `${readDays(d)} d`; } return p.id === 'operator' ? set || 'No set yet' : p.id === 'overwatch' ? (owTop.kind === 'ok' ? 'all quiet' : plural(owN, 'move')) : plural(places, 'place'); };
+  const said = p => (p.wait ? 'not built yet' : p.jobs ? `${cj.n} of 3 jobs covered with the networks down` : p.care ? careFig(p.care).said : p.days ? (fig(p) === 'not logged' ? 'nothing logged' : `${fig(p).replace(' d', '')} days at home`) : p.id === 'operator' ? `${set || 'no set yet'}, ${kit.coverage.filled} of ${kit.coverage.of} slots filled` : p.id === 'overwatch' ? (owTop.kind === 'ok' ? 'all quiet' : `${plural(owN, 'move')} to look at`) : `${plural(places, 'place')} listed`);
   const owAll = owMoves(), owTop = owAll[0], owN = owAll.length;
   const wait = PILLARS.filter(p => p.wait);
   pil.innerHTML = `<div class="pil-grid" role="menu" aria-label="Pillars">${PILLARS.filter(p => !p.wait).map(p => `<button class="pil-t" type="button" role="menuitem" ${p.wait ? 'aria-disabled="true" tabindex="-1"' : `data-act="${p.act}"${p.v ? ` data-v="${p.v}"` : ''}`} data-p="${p.id}" aria-label="${p.name}: ${esc(said(p))}">${svg(pillarIcon(p.id))}<b>${p.name}</b><small class="mono">${esc(fig(p))}</small></button>`).join('')}</div>
