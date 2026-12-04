@@ -17,41 +17,45 @@ test('ticking and unticking', () => {
 
 test('the goals of a loadout: three things every day, the Essential set, fully slotted, the Rated set', () => {
   assert.deepEqual(L.EVERYDAY, ['light', 'power', 'cash']); assert.equal(L.EVERYDAY.every(id => L.CORE.includes(id)), true);
-  assert.deepEqual(L.kit([], {}).goals.map(brief), [['core', 0, 3, false], ['basic', 0, 8, false], ['slotted', 0, 23, false], ['rated', 0, 8, false]]);
+  assert.deepEqual(L.kit([], {}).goals.map(brief), [['core', 0, 3, false], ['basic', 0, 6, false], ['slotted', 0, 23, false], ['rated', 0, 6, false]]);
   // a light and a power bank logged before tiers, and cash ticked: the three things of every day
   const day = L.kit(['cash'], gearOf({ light: '', power: '' }));
-  assert.deepEqual(day.goals.map(brief), [['core', 3, 3, true], ['basic', 3, 8, false], ['slotted', 3, 23, false], ['rated', 0, 8, false]]);
-  assert.deepEqual(day.goals[1].next, ['mask', 'whistle', 'water', 'papers', 'meds']);
+  assert.deepEqual(day.goals.map(brief), [['core', 3, 3, true], ['basic', 3, 6, false], ['slotted', 3, 23, false], ['rated', 0, 6, false]]);
+  assert.deepEqual(day.goals[1].next, ['papers', 'water', 'tq']);
   // a tick made before pieces could be picked counts as it did
   assert.equal(L.kit(['light', 'power', 'cash'], {}).goals[0].ok, true);
   assert.equal(L.kit(['cash'], gearOf({ light: '' })).goals[0].ok, false); assert.deepEqual(L.kit(['cash'], gearOf({ light: '' })).goals[0].next, ['power']);
   // the phone's own torch, or a cable with no power bank, is improvised: it does not fill the slot
   assert.deepEqual(L.kit(['cash'], gearOf({ light: 'phone', power: 'cable' })).goals[0].next, ['light', 'power']);
-  // the Essential set is the eight core things, and it is the set of the grade
-  const basic = L.kit(L.TICKS, gearOf({ light: '', power: '', water: '', mask: '', whistle: '' }));
-  assert.deepEqual(basic.goals.map(brief), [['core', 3, 3, true], ['basic', 8, 8, true], ['slotted', 10, 23, false], ['rated', 0, 8, false]]);
-  assert.equal(basic.grade.set, L.BASIC); assert.equal(basic.goals[2].next.length, 13); assert.equal(basic.goals[2].next.includes('neck'), true);
-  // the Rated set: a short ladder at its own top counts
-  const rated = L.kit(L.TICKS, gearOf({ light: 'fl1', power: 'wh', cash: 'split', water: 'filter', mask: 'straps', whistle: 'rescue', papers: 'sealed', meds: 'dry' }));
-  assert.deepEqual(rated.goals.map(brief), [['core', 3, 3, true], ['basic', 8, 8, true], ['slotted', 10, 23, false], ['rated', 8, 8, true]]);
-  const near = L.kit(L.TICKS, gearOf({ light: 'fl1', power: 'wh', cash: 'split', water: 'filter', mask: 'straps', whistle: 'pealess', papers: 'sealed', meds: 'dry' }));
-  assert.deepEqual([near.goals[3].have, near.goals[3].next], [7, ['whistle']]);
+  // the Essential set is the six core things, and it is the set of the grade: a light, power, cash, papers, water, a small first-aid kit
+  const basic = L.kit(L.TICKS, gearOf({ light: '', power: '', water: '', mask: '', whistle: '', tq: 'aid' }));
+  assert.deepEqual(basic.goals.map(brief), [['core', 3, 3, true], ['basic', 6, 6, true], ['slotted', 11, 23, false], ['rated', 0, 6, false]]);
+  assert.equal(basic.grade.set, L.BASIC); assert.equal(basic.goals[2].next.length, 12); assert.equal(basic.goals[2].next.includes('neck'), true);
+  // a mask and a whistle are no longer core: without them the Essential set is still whole
+  assert.equal(L.kit(L.TICKS, gearOf({ light: '', power: '', water: '', tq: 'aid' })).grade.set, L.BASIC);
+  // the Rated set: a short ladder at its own top counts; a tourniquet is Rated in the first-aid slot, and asks for the skill
+  const R3 = { light: 'fl1', power: 'wh', cash: 'split', water: 'filter', papers: 'sealed', tq: 'tq' }, rated = L.kit(L.TICKS, gearOf(R3), { class: true });
+  assert.deepEqual(rated.goals.map(brief), [['core', 3, 3, true], ['basic', 6, 6, true], ['slotted', 9, 23, false], ['rated', 6, 6, true]]);
+  assert.deepEqual([L.kit(L.TICKS, gearOf(R3)).goals[3].next, L.kit(L.TICKS, gearOf(R3)).goals[1].next], [['tq'], ['tq']]);      // with no practice logged the tourniquet fills nothing
+  const near = L.kit(L.TICKS, gearOf({ ...R3, water: '' }), { class: true });
+  assert.deepEqual([near.goals[3].have, near.goals[3].next], [5, ['water']]);
   // fully slotted: every slot at Essential or better, with no class and no licence; a tourniquet waits for practice or a class
   const all = Object.fromEntries(L.LADDERS.filter(x => !L.isTick(x.id)).map(x => [x.id, x.rungs.find(r => r.tier === L.BASIC).id]));
-  assert.deepEqual(L.kit(L.TICKS, gearOf(all)).goals.map(brief), [['core', 3, 3, true], ['basic', 8, 8, true], ['slotted', 23, 23, true], ['rated', 0, 8, false]]);
+  assert.deepEqual(L.kit(L.TICKS, gearOf(all)).goals.map(brief), [['core', 3, 3, true], ['basic', 6, 6, true], ['slotted', 23, 23, true], ['rated', 0, 6, false]]);
   assert.deepEqual([L.kit(L.TICKS, gearOf({ ...all, tq: 'tq' })).goals[2].next, L.kit(L.TICKS, gearOf({ ...all, tq: 'tq' })).goals[2].ok], [['tq'], false]);
   assert.equal(L.kit(L.TICKS, gearOf({ ...all, tq: 'tq' }), { class: true }).goals[2].ok, true);
-  // what was Ready before the ladders is the Essential set now: the same eight things, ticked or carried, so nothing is lost
-  assert.equal(L.kit(OLD.slice(0, 8), {}).goals[1].ok, true);
-  assert.deepEqual(L.kit(OLD, {}, { class: true }).goals.map(brief), [['core', 3, 3, true], ['basic', 8, 8, true], ['slotted', 19, 23, false], ['rated', 0, 8, false]]);   // the slots added since are still to fill
+  // 1.96.0 changed the core. An older loadout of the first eight things keeps every slot it filled, and is one short: the first-aid kit
+  const old8 = L.kit(OLD.slice(0, 8), {});
+  assert.deepEqual([old8.goals[1].have, old8.goals[1].of, old8.goals[1].next, old8.coverage.filled], [5, 6, ['tq'], 8]);
+  assert.deepEqual(L.kit(OLD, {}, { class: true }).goals.map(brief), [['core', 3, 3, true], ['basic', 6, 6, true], ['slotted', 19, 23, false], ['rated', 0, 6, false]]);   // the slots added since are still to fill
   assert.deepEqual(L.kit(OLD, {}, { class: true }).goals[2].next, ['neck', 'bag', 'food', 'nav']);
   assert.deepEqual([L.setName(0), L.setName(1), L.setName(2), L.setName(3), L.setName(5), L.setName(6)], ['', '', 'Essential set', 'Rated set', 'Grail set', '']);
 });
 
 test('a household stands where its least equipped adult stands', () => {
-  const a = L.kit(['cash', 'papers', 'meds'], gearOf({ light: 'fl1', power: '', water: '', mask: '', whistle: '', hat: '' })), b = L.kit(['cash'], gearOf({ light: '' })), none = L.kit([], {});
+  const a = L.kit(['cash', 'papers', 'meds'], gearOf({ light: 'fl1', power: '', water: '', mask: '', whistle: '', hat: '', tq: 'aid' })), b = L.kit(['cash'], gearOf({ light: '' })), none = L.kit([], {});
   let h = L.squad([a, b]);
-  assert.deepEqual(h.goals.map(g => [g.id, g.have, g.of, g.ok, g.who]), [['core', 2, 3, false, 1], ['basic', 2, 8, false, 1], ['slotted', 2, 23, false, 1], ['rated', 0, 8, false, 1]]);
+  assert.deepEqual(h.goals.map(g => [g.id, g.have, g.of, g.ok, g.who]), [['core', 2, 3, false, 1], ['basic', 2, 6, false, 1], ['slotted', 2, 23, false, 1], ['rated', 0, 6, false, 1]]);
   assert.deepEqual(h.goals[0].next, ['power']); assert.equal(h.set, 0); assert.equal(h.least, 1);
   h = L.squad([a, a]);
   assert.deepEqual([h.goals[0].ok, h.goals[1].ok, h.goals[2].ok, h.set, h.least], [true, true, false, 2, 0]);
@@ -102,7 +106,8 @@ test('every thing has a ladder, and every ladder is well formed', () => {
   assert.deepEqual(L.LAYERS.map(l => L.LADDERS.filter(x => x.layer === l.id).length), [9, 7, 7]);
   const worn = L.LADDERS.filter(x => x.layer === 'worn');
   assert.equal(new Set(worn.map(x => x.zone)).size, 9); assert.equal(worn.every(x => x.zone), true);
-  assert.deepEqual([...L.CORE].sort(), OLD.slice(0, 8).sort());                               // the core is what Core and Ready asked for before the ladders
+  assert.deepEqual(L.CORE, ['light', 'power', 'cash', 'papers', 'water', 'tq']); assert.deepEqual(L.coreOf({ meds: true }), [...L.CORE, 'meds']); assert.equal(L.coreOf(), L.CORE);      // the everyday carry; medicine joins it where someone takes it
+  assert.deepEqual(L.LADDERS.filter(x => x.core).map(x => x.id).sort(), [...L.CORE].sort()); assert.equal(L.CORE.every(id => OLD.includes(id)), true);
   assert.equal(L.TIERS[L.BASIC], 'Essential'); assert.equal(L.TIERS.length, 6);
   assert.deepEqual(worn.map(x => x.tag), ['Head', 'Eyes', 'Face', 'Neck', 'Torso', 'Hands', 'Wrist', 'Feet', 'Back']);         // what is worn is named by where it sits
   assert.deepEqual(L.LADDERS.filter(x => x.layer !== 'worn').map(x => x.tag), ['Light', 'Power', 'Cash', 'Whistle', 'Tool', 'Fire', 'Pen', 'Water', 'Papers', 'Meds', 'Aid kit', 'Radio', 'Food', 'Map']);
@@ -163,19 +168,27 @@ test('a tourniquet waits for practice or a class; an amateur radio counts with n
 });
 
 test('a set is every core thing at that tier, or at the top of its own ladder', () => {
-  const ticks = ['cash', 'papers', 'meds'];
-  assert.deepEqual(L.kit([], {}).grade, { set: 0, goal: 2, have: 0, of: 8, next: L.CORE });
-  assert.deepEqual(L.kit(ticks, gearOf({ light: '', power: '', water: '', mask: '', whistle: '' })).grade, { set: 2, goal: 3, have: 0, of: 8, next: L.CORE });
-  assert.deepEqual(L.kit(ticks, gearOf({ light: '', power: '', water: '', mask: '' })).grade, { set: 0, goal: 2, have: 7, of: 8, next: ['whistle'] });
-  // Rated everywhere: the whistle, papers and medicine are then at the top of their own ladders, and count for every set above
-  const rated = L.kit(ticks, gearOf({ light: 'fl1', power: 'wh', cash: 'split', water: 'filter', mask: 'straps', whistle: 'rescue', papers: 'sealed', meds: 'dry' }));
-  assert.deepEqual(rated.grade, { set: 3, goal: 4, have: 3, of: 8, next: ['mask', 'light', 'power', 'cash', 'water'] });
-  const pro = L.kit(ticks, gearOf({ light: 'headlamp', power: 'fast', cash: 'dry', water: 'treat', mask: 'hood', whistle: 'rescue', papers: 'sealed', meds: 'dry' }));
-  assert.deepEqual(pro.grade, { set: 4, goal: 5, have: 4, of: 8, next: ['mask', 'light', 'power', 'water'] });      // the four ladders that reach Grail
-  const grail = L.kit(ticks, gearOf({ light: 'held', power: 'sealed', cash: 'dry', water: 'purifier', mask: 'reusable', whistle: 'rescue', papers: 'sealed', meds: 'dry' }));
-  assert.deepEqual(grail.grade, { set: 5, goal: 0, have: 8, of: 8, next: [] });
-  assert.equal(L.kit(ticks, gearOf({ light: 'phone', power: '', water: '', mask: '', whistle: '' })).grade.set, 0);     // improvised is below the line
-  assert.equal(L.kit(ticks, gearOf({ light: '', power: '', water: '', mask: '', whistle: '', watch: 'sat', hat: 'stay' })).grade.set, 2);   // extras neither hold a set back nor make one
+  const ticks = ['cash', 'papers'], E = { light: '', power: '', water: '', tq: 'aid' };
+  assert.deepEqual(L.kit([], {}).grade, { set: 0, goal: 2, have: 0, of: 6, next: L.CORE });
+  assert.deepEqual(L.kit(ticks, gearOf(E)).grade, { set: 2, goal: 3, have: 0, of: 6, next: L.CORE });
+  assert.deepEqual(L.kit(ticks, gearOf({ light: '', power: '', water: '' })).grade, { set: 0, goal: 2, have: 5, of: 6, next: ['tq'] });
+  // Rated everywhere: the papers are then at the top of their own ladder, and count for every set above
+  const rated = L.kit(ticks, gearOf({ light: 'fl1', power: 'wh', cash: 'split', water: 'filter', papers: 'sealed', tq: 'tq' }), { class: true });
+  assert.deepEqual(rated.grade, { set: 3, goal: 4, have: 1, of: 6, next: ['light', 'power', 'cash', 'water', 'tq'] });
+  const pro = L.kit(ticks, gearOf({ light: 'headlamp', power: 'fast', cash: 'dry', water: 'treat', papers: 'sealed', tq: 'kit' }), { class: true });
+  assert.deepEqual(pro.grade, { set: 4, goal: 5, have: 2, of: 6, next: ['light', 'power', 'water', 'tq'] });      // the four ladders that reach Grail
+  const grail = L.kit(ticks, gearOf({ light: 'held', power: 'sealed', cash: 'dry', water: 'purifier', papers: 'sealed', tq: 'hemo' }), { class: true });
+  assert.deepEqual(grail.grade, { set: 5, goal: 0, have: 6, of: 6, next: [] });
+  assert.equal(L.kit(ticks, gearOf({ ...E, light: 'phone' })).grade.set, 0);     // improvised is below the line
+  assert.equal(L.kit(ticks, gearOf({ ...E, watch: 'sat', hat: 'stay' })).grade.set, 2);   // extras neither hold a set back nor make one
+  // where someone takes medicine every day, it is core: seven things, and the set waits for it
+  const m0 = L.kit(ticks, gearOf(E), {}, { meds: true }), m1 = L.kit([...ticks, 'meds'], gearOf(E), {}, { meds: true });
+  assert.deepEqual([m0.core.length, m0.grade.set, m0.grade.next, m0.edc], [7, 0, ['meds'], { have: 6, of: 7, done: false, next: ['meds'] }]);
+  assert.deepEqual([m1.grade.set, m1.edc.done, m1.goals[1].of, m1.goals[3].of], [2, true, 7, 7]);
+  // elsewhere medicine ticked is a slot of the full loadout, filled, and never asked for
+  const m2 = L.kit([...ticks, 'meds'], gearOf(E));
+  assert.deepEqual([m2.core, m2.edc, m2.more.of, m2.more.have, m2.more.ids.includes('meds')], [L.CORE, { have: 6, of: 6, done: true, next: [] }, 17, 1, true]);
+  assert.deepEqual([L.kit([], {}).edc, L.kit([], {}).more.of, L.kit([], {}, {}, { meds: true }).more.of], [{ have: 0, of: 6, done: false, next: L.CORE }, 17, 16]);
 });
 
 test('coverage counts the slots that hold something, layer by layer', () => {
@@ -192,8 +205,9 @@ test('coverage counts the slots that hold something, layer by layer', () => {
 });
 
 test('a set can be shown before it is owned, and every slot names its next rung', () => {
-  assert.deepEqual(L.setLook(3).map(x => x.rung.id), ['straps', 'fl1', 'wh', 'split', 'rescue', 'filter', 'sealed', 'dry']);
-  assert.deepEqual(L.setLook(5).map(x => x.rung.tier), [5, 5, 5, 4, 3, 5, 3, 3]);     // a ladder that ends early gives its top rung
+  assert.deepEqual(L.setLook(3).map(x => x.rung.id), ['fl1', 'wh', 'split', 'sealed', 'filter', 'tq']);
+  assert.deepEqual(L.setLook(5).map(x => x.rung.tier), [5, 5, 4, 3, 5, 5]);     // a ladder that ends early gives its top rung
+  assert.equal(L.setLook(3, L.coreOf({ meds: true })).length, 7);
   assert.equal(L.setLook(2).every(x => x.rung.tier === 2), true);
   assert.equal(L.nextRung('light', 0).id, 'torch'); assert.equal(L.nextRung('light', 1).id, 'torch');   // never "improvise" as advice
   assert.equal(L.nextRung('light', 2).id, 'fl1'); assert.equal(L.nextRung('whistle', 3), null); assert.equal(L.nextRung('nothing', 0), null);
@@ -322,8 +336,8 @@ test('a food bar and a map with a compass: two slots of the day bag, each on the
   assert.deepEqual(['food', 'nav'].map(id => none.slots.find(z => z.id === id).tier), [0, 0]);
   assert.deepEqual(['food', 'nav'].map(id => bar.slots.find(z => z.id === id).tier), [3, 2]);
   assert.equal(bar.coverage.filled, 2);
-  // neither is one of the eight core things: a set does not wait for them
-  assert.equal(L.CORE.includes('food') || L.CORE.includes('nav'), false); assert.equal(L.CORE.length, 8);
+  // neither is a core thing: a set does not wait for them
+  assert.equal(L.CORE.includes('food') || L.CORE.includes('nav'), false); assert.equal(L.CORE.length, 6);
   // a bar past its date is the first thing to fix
   const held = { food: [{ tick: true, rung: 'bar', bestBefore: '2026-11-01', createdAt: '2026-06-01' }] };
   assert.deepEqual(L.field(L.kit(['food'], held), held, '2026-12-04').fix.map(p => [p.id, p.state]), [['food', 'expired']]);

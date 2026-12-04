@@ -70,7 +70,7 @@ const KIT = {
   jerry: ['holds'], bucket: ['holds'], bottle: ['holds'], pot: ['vol', 'wide_cm'], kettle: ['vol'], flask: ['vol'], candles: ['burn_h'],
   batteries: ['ctype', 'recharge'], cellcharger: ['charges', 'plug'], solar: ['watts', 'plug_out'], carcharger: ['watts', 'plug_out'], charger: ['watts', 'plug_out'], cables: ['end_a', 'end_b', 'watts'], jumper: ['plug'],
   radio: ['cell', 'cell_n', 'play_h', 'use_h'], walkie: ['cell', 'cell_n'], satmsg: ['cell', 'cell_n'], satnet: ['draw_w', 'plug'], phone: ['plug'], library: ['draw_w'],
-  thermometer: ['cell', 'cell_n'], firstaid: ['people'], tarp: ['people'], net: ['people'], fan: ['cell', 'cell_n', 'fan_h', 'use_h'],
+  thermometer: ['cell', 'cell_n'], firstaid: ['people'], tarp: ['people'], net: ['people'], fan: ['cell', 'cell_n', 'fan_h', 'use_h', 'draw_w'],
   multitool: ['blade_cm'], extinguisher: ['kg'], alarm: ['cell', 'cell_n'], watch: ['cell', 'cell_n'], washtap: ['vol'], backpack: ['vol', 'load'], drybag: ['vol'], trolley: ['load'],
 };
 const LIGHT = ['cell', 'cell_n', 'lumens', 'low_h', 'use_h'];

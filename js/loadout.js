@@ -1,6 +1,7 @@
 // The loadout: what each adult carries and wears. Every thing has a slot and a ladder of tiers, and a slot is filled by a piece
-// made for the job: Essential or better. The eight core things, each filled, are the Essential set: the essentials, enough to pull
-// through a day away from home. Above that, the sets and the slots filled show how far a loadout can go. Nothing here holds a
+// made for the job: Essential or better. The core things, each filled, are the Essential set: the everyday carry, enough to pull
+// through a day away from home. They are six: a light, phone power, cash, papers, water and a small first-aid kit; and medicine,
+// in a household where someone takes it every day. The page shows them first, and the rest of the loadout under them. Above that, the sets and the slots filled show how far a loadout can go. Nothing here holds a
 // rank back.
 // Pure functions, so they can be tested in Node. A thing is filled by a real piece of gear, which is an item marked as carried by
 // that adult (the app finds those), or by a tick. The ticks are settings.loadout: one list of thing ids for each adult, in order.
@@ -62,7 +63,7 @@ export const LADDERS = [
     rg(3, 'z87', 'Safety glasses marked Z87+', 'Passed a quarter-inch steel ball at 150 feet per second'),
     rg(4, 'sealed', 'Rated, and sealed', 'Foam seal or goggle against dust and smoke, anti-fog, clear and dark lenses'),
     rg(5, 'ballistic', 'Military ballistic eyewear, with your prescription if you wear one', 'MIL-PRF-32432 stated, or on the US Army’s approved list (APEL): a fragment test about four times as fast as Z87+')]),
-  ld('mask', 'Mask', 'worn', 'face', true, ['US EPA, protect yourself from wildfire smoke and ash', 'https://www.epa.gov/wildfires/protect-yourself-wildfire-smoke-and-ash'], [
+  ld('mask', 'Mask', 'worn', 'face', false, ['US EPA, protect yourself from wildfire smoke and ash', 'https://www.epa.gov/wildfires/protect-yourself-wildfire-smoke-and-ash'], [
     rg(1, 'loose', 'Loose mask with ear loops', 'Does not seal to the face'),
     rg(2, 'n95', 'Respirator marked N95, KN95 or FFP2, sealed in its pack', 'Promises 94 to 95% of test particles. Without NIOSH approval, about 6 in 10 fell short when NIOSH tested them'),
     rg(3, 'straps', 'NIOSH N95 or P100 with two head straps', 'NIOSH approval printed on it; seal checked on your own face'),
@@ -118,7 +119,7 @@ export const LADDERS = [
     rg(2, 'notes', 'Cash on you, in small notes', 'Covers a few days of basics; the amount is yours to set'),
     rg(3, 'split', 'Split and hidden', 'Two places; one is a money belt, neck pouch or hidden pocket'),
     rg(4, 'dry', 'Rated, and kept dry', 'Notes in a waterproof sleeve; a third reserve in the bag')]),
-  ld('whistle', 'Whistle', 'pockets', '', true, S_FDMA, [
+  ld('whistle', 'Whistle', 'pockets', '', false, S_FDMA, [
     rg(1, 'voice', 'Your voice', 'Fails in minutes', { none: true }),
     rg(2, 'pealess', 'Any pealess whistle on the keys', 'Works wet; you have blown it once'),
     rg(3, 'rescue', 'Whistle tested to the lifejacket standard', 'ISO 12402-8, or accepted for SOLAS or coastguard lifejackets: a maker’s own decibels are not measured the same way; on a lanyard that breaks away')]),
@@ -147,10 +148,10 @@ export const LADDERS = [
   ld('papers', 'Papers', 'bag', '', true, ['Tokyo Metropolitan Government, Disaster Preparedness Tokyo (2023)', 'https://www.bousai.metro.tokyo.lg.jp/_res/projects/default_project/_page_/001/029/136/tb2023_e_11.pdf'], [
     rg(2, 'copies', 'Copies of key papers and a contact card', 'On you, not only on the phone'),
     rg(3, 'sealed', 'Sealed and backed up', 'Zip bag or waterproof pouch; an encrypted digital copy; a family photo')]),
-  ld('meds', 'Medicine', 'bag', '', true, null, [
+  ld('meds', 'Medicine', 'bag', '', false, null, [
     rg(2, 'day', 'A day of your own medicine is on you', 'The app never asks what it is'),
     rg(3, 'dry', 'Kept dry and labelled', 'Waterproof case; a written list that you keep')], { tag: 'Meds' }),
-  ld('tq', 'First-aid kit', 'bag', '', false, ['Committee on Tactical Combat Casualty Care, limb tourniquet review (2019)', 'https://jsomonline.org/wp-content/uploads/2024/02/2019427Montgomery.pdf'], [
+  ld('tq', 'First-aid kit', 'bag', '', true, ['Committee on Tactical Combat Casualty Care, limb tourniquet review (2019)', 'https://jsomonline.org/wp-content/uploads/2024/02/2019427Montgomery.pdf'], [
     rg(1, 'belt', 'Belt or cloth', 'Often fails to stop the flow', { none: true }),
     rg(2, 'aid', 'Pocket first-aid kit', 'Plasters, wipes, gauze, tape'),
     rg(3, 'tq', 'Tourniquet from the CoTCCC list, bought from the maker or an authorised seller', 'CAT Gen 7, SOFTT-W, SAM XT, TMT, RMT-T, TX2 or TX3', { needs: 'class', flag: 'real' }),
@@ -221,8 +222,13 @@ export function flight(pieces) {
   return { n: all.length, known: wh.length, over: wh.filter(x => x.w > FLY_WH).length, near: wh.filter(x => x.est && x.w > FLY_WH * 0.9 && x.w <= FLY_WH).length, many: all.length > FLY_MOST };
 }
 
-/** The eight core things. A set is made of these: every one of them at a tier, or at the top of its own ladder. */
-export const CORE = LADDERS.filter(x => x.core).map(x => x.id);
+/**
+ * The core things, in the order the page shows them: the everyday carry. A set is made of these: every one of them at a tier, or
+ * at the top of its own ladder. Medicine joins them in a household where someone takes it every day (coreOf).
+ */
+export const CORE = ['light', 'power', 'cash', 'papers', 'water', 'tq'];
+/** The core for a household. o: { meds } (someone takes medicine every day). */
+export const coreOf = o => (o && o.meds ? [...CORE, 'meds'] : CORE);
 /** A thing's ladder, or null. */
 export const ladder = id => LADDERS.find(x => x.id === id) || null;
 // A rung that was taken out of a ladder, and the rung a piece graded on it holds now. The light's old top rung asked for a
@@ -238,7 +244,7 @@ export const rungOf = (id, rid) => { const L = ladder(id), now = (WAS[id] || {})
 /** The rung a thing needs to count for a set: the rung at that tier, or the top of its own ladder when the ladder ends below it. */
 export const rungFor = (id, T) => { const L = ladder(id); return (L && L.rungs.find(r => r.tier === Math.min(T, L.max))) || null; };
 /** What a set looks like: for each core thing, the rung that set asks for. */
-export const setLook = T => CORE.map(id => ({ id, rung: rungFor(id, T) }));
+export const setLook = (T, core) => (core || CORE).map(id => ({ id, rung: rungFor(id, T) }));
 /** The next rung worth going for from a tier: Essential from nothing or from makeshift, then one up; null at the top of the ladder. */
 export const nextRung = (id, tier) => { const L = ladder(id); return (L && L.rungs.find(r => r.tier > Math.max(Number(tier) || 0, BASIC - 1))) || null; };
 
@@ -274,11 +280,11 @@ const reaches = (s, T) => !!s && s.tier >= BASIC && s.tier >= Math.min(T, s.max)
 /**
  * The grade of a loadout, from its slots: { set, goal, have, of, next }.
  *   set    the highest tier every core thing reaches: 2 Essential (essentials covered) to 5 Grail, 0 before that
- *   goal   the next set to work toward, 0 once the Grail set is whole      have, of   core things that reach the goal, of eight
+ *   goal   the next set to work toward, 0 once the Grail set is whole      have, of   core things that reach the goal, of them all
  *   next   the core things still short of the goal
  */
-export function grade(slots) {
-  const by = Object.fromEntries((slots || []).filter(Boolean).map(s => [s.id, s])), core = CORE.map(id => by[id] || { id, tier: 0, max: ladder(id).max });
+export function grade(slots, ids) {
+  const by = Object.fromEntries((slots || []).filter(Boolean).map(s => [s.id, s])), core = (ids || CORE).map(id => by[id] || { id, tier: 0, max: ladder(id).max });
   let set = 0;
   for (let T = BASIC; T < TIERS.length; T++) { if (core.every(s => reaches(s, T))) set = T; else break; }
   const goal = set >= TIERS.length - 1 ? 0 : Math.max(BASIC, set + 1), short = goal ? core.filter(s => !reaches(s, goal)) : [];
@@ -302,19 +308,24 @@ export const setName = T => (T >= BASIC && T < TIERS.length ? `${TIERS[T]} set` 
  *   rated     the Rated set: every core thing at Rated, or at the top of its own ladder
  * have, of: the things that are there, of those asked for. next: the things still short. No goal holds a rank back.
  */
-export function goals(slots) {
+export function goals(slots, ids) {
+  const CORE_ = ids || CORE;
   const by = Object.fromEntries((slots || []).filter(Boolean).map(s => [s.id, s]));
   const goal = (id, ids, T) => { const next = ids.filter(x => !reaches(by[x], T)); return { id, have: ids.length - next.length, of: ids.length, ok: !next.length, next }; };
-  return [goal('core', EVERYDAY, BASIC), goal('basic', CORE, BASIC), goal('slotted', LADDERS.map(x => x.id), BASIC), goal('rated', CORE, BASIC + 1)];
+  return [goal('core', EVERYDAY, BASIC), goal('basic', CORE_, BASIC), goal('slotted', LADDERS.map(x => x.id), BASIC), goal('rated', CORE_, BASIC + 1)];
 }
 
 /**
- * One adult's loadout by ladders: { slots, layers, grade, coverage, goals }. ticks: the adult's list of ticked things. gear: for
- * each thing, the real pieces carried. layers: the three layers, each with its slots in order.
+ * One adult's loadout by ladders: { slots, layers, grade, coverage, goals, core, edc, more }. ticks: the adult's list of ticked
+ * things. gear: for each thing, the real pieces carried. layers: the three layers, each with its slots in order. o: { meds } (someone
+ * in the household takes medicine every day, so medicine is core). core: the core things for this household. edc: the everyday
+ * carry as the page counts it, { have, of, done, next }. more: the rest of the loadout, { ids, have, of }.
  */
-export function kit(ticks, gear, proof) {
-  const mine = Array.isArray(ticks) ? ticks : [], g = gear || {}, slots = LADDERS.map(L => slot(L.id, g[L.id], mine.includes(L.id), proof));
-  return { slots, layers: LAYERS.map(l => ({ ...l, slots: slots.filter(s => ladder(s.id).layer === l.id) })), grade: grade(slots), coverage: coverage(slots), goals: goals(slots) };
+export function kit(ticks, gear, proof, o) {
+  const mine = Array.isArray(ticks) ? ticks : [], g = gear || {}, slots = LADDERS.map(L => slot(L.id, g[L.id], mine.includes(L.id), proof)), core = coreOf(o), G = goals(slots, core);
+  const rest = slots.filter(s => !core.includes(s.id));
+  return { slots, layers: LAYERS.map(l => ({ ...l, slots: slots.filter(s => ladder(s.id).layer === l.id) })), grade: grade(slots, core), coverage: coverage(slots), goals: G, core,
+    edc: { have: G[1].have, of: G[1].of, done: G[1].ok, next: G[1].next }, more: { ids: rest.map(s => s.id), have: rest.filter(s => s.tier >= BASIC).length, of: rest.length } };
 }
 
 /**

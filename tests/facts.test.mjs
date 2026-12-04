@@ -25,7 +25,7 @@ test('every fact answers one of the four questions, and every kind asks only for
 test('a device on a built-in battery is asked how it charges, not how many cells; one on the mains is asked neither', () => {
   assert.deepEqual(F.fieldsOf(kit('radio')).main, ['cell', 'cell_n']);
   assert.deepEqual(F.fieldsOf(kit('radio', { spec: { cell: 'builtin' } })), { main: ['cell', 'plug'], more: ['play_h', 'use_h', 'g'] });
-  assert.deepEqual(F.fieldsOf(kit('fan', { spec: { cell: 'mains' } })), { main: ['cell'], more: ['fan_h', 'use_h', 'g'] });
+  assert.deepEqual(F.fieldsOf(kit('fan', { spec: { cell: 'mains' } })), { main: ['cell'], more: ['fan_h', 'use_h', 'draw_w', 'g'] });
   assert.deepEqual(F.missing(kit('radio', { spec: { cell: 'aa' } })), ['cell_n', 'play_h', 'use_h']);
   assert.deepEqual(F.missing(kit('radio', { spec: { cell: 'aa', cell_n: 3, play_h: 40, use_h: 4 } })), []);
   assert.deepEqual(F.missing(kit('walkie', { spec: { cell: 'aa', cell_n: 3 } })), []);      // a handset is not asked for hours: it does not burn cells by the hour
