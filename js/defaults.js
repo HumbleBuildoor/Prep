@@ -136,7 +136,7 @@ export const DEFAULT_SETTINGS = {
   gasMaxG: null,               // the most gas, in grams, the app will ask a household to keep indoors; null means a month of its own cooking (see SOURCES)
   oilCap: 0.1, oilCategory: 'Oil & Fat', sweetCap: 0, sweetCategory: 'Honey & Sweeteners',
   eatFirstDays: 90, soonDays: 180, bagMaxG: 500, bagMaxL: 1.5, bagMinKcal100: 300, areas: ACTIVE.slice(), countExpired: true,
-  locations: ['Home', 'Bag 1', 'Bag 2', 'Car'],
+  locations: ['Home'],      // grab bags and a vehicle become places once the household says it has them (settlePlaces in app.js)
   foodCategories: ['Rice & Grains', 'Noodles & Porridge', 'Protein (canned)', 'Soups', 'Vegetables', 'Fruit & Snacks',
     'Crackers & Biscuits', 'Honey & Sweeteners', 'Beverages', 'Oil & Fat', 'Seasoning'],
   hygieneEssentials: ['toiletpaper', 'soap'],
@@ -416,3 +416,5 @@ export const SOURCES = [
 
 // The household's relay (a Cloudflare Worker). It only ever receives encrypted data. It can be changed when starting sync.
 export const RELAY_URL = '';
+// Where "Send feedback" goes: an email address, or an https link to a form (put {v} where the version line belongs). Empty: no button.
+export const FEEDBACK_URL = '';

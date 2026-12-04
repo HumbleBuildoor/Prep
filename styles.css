@@ -1522,6 +1522,10 @@ body.live #paybig { display: none; }
 #item-form .chiprow { flex-wrap: wrap; overflow: visible; }
 .lo-fig.lo-edc { padding: 0; } .lo-fig.lo-edc > .mono { position: absolute; left: 10px; top: -8px; z-index: 1; padding: 0 6px; background: var(--bg, #0b0c08); font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); } .lo-fig.lo-edc > .mono b { color: var(--ink); }
 .lo-cap { font: 600 8.5px var(--mono); letter-spacing: .16em; fill: #77765f; }
+.keepnote { width: 100%; border: 0; font: inherit; font-size: 13px; cursor: pointer; }
+.kp-step { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 12px; padding: 12px; margin-top: 10px; border: 1px solid var(--line); border-radius: var(--r, 12px); } .kp-step.done { opacity: .7; }
+.kp-n { display: grid; place-items: center; width: 30px; height: 30px; border: 1px solid var(--accent); border-radius: 50%; color: var(--accent); font: 600 14px var(--mono); } .kp-step.done .kp-n { border-color: var(--ok, var(--accent)); color: var(--ok, var(--accent)); } .kp-n svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; }
+.kp-step > div > b { display: block; font-size: 16px; } .kp-step small { display: block; margin-top: 2px; color: var(--muted); font-size: 13.5px; } .kp-how { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 4px; font-size: 14.5px; } .kp-step .actions { margin-top: 10px; }
 .i-start { display: grid; gap: 6px; margin: 2px 0 4px; } .i-start .mono { font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); } .i-typ { margin: -2px 0 2px; }
 .bk-lock { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 8px 10px; align-items: start; padding: 12px; margin: 4px 0 10px; border: 1px solid var(--accent); border-radius: var(--r, 12px); background: color-mix(in srgb, var(--accent) 6%, transparent); }
 .bk-lock > :not(.bk-ico) { grid-column: 2; } .bk-ico { grid-row: 1; padding-top: 22px; color: var(--accent); } .bk-ico svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; }

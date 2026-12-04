@@ -1,7 +1,7 @@
 // Prep: the app shell, views and dialogs. Data lives in IndexedDB on this device (see db.js).
 
 import * as C from './calc.js';
-import { AREAS, ACTIVE, HEALTH_AREAS, UI_AREAS, uiArea, areaOf, typeLabel, TEMPLATES, STARTERS, FOOD_NOTE, MODELS, DEFAULT_SETTINGS, DEFAULT_SCENARIOS, SOURCES, RELAY_URL } from './defaults.js';
+import { AREAS, ACTIVE, HEALTH_AREAS, UI_AREAS, uiArea, areaOf, typeLabel, TEMPLATES, STARTERS, FOOD_NOTE, MODELS, DEFAULT_SETTINGS, DEFAULT_SCENARIOS, SOURCES, RELAY_URL, FEEDBACK_URL } from './defaults.js';
 import * as DB from './db.js';
 import { readLabel, testKey, askJson, askSearch, extractJson, setBrain } from './reader.js';
 import * as GI from './intel.js';
@@ -42,10 +42,11 @@ import * as KS from './keystore.js';
 import * as SH from './shelter.js';
 import * as LD from './loads.js';
 import * as VA from './vault.js';
+import * as FB from './feedback.js';
 import * as LVG from './leaving.js';
 import * as PT from './pets.js';
 
-const APP_VERSION = '1.96.2';
+const APP_VERSION = '1.96.3';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -106,7 +107,7 @@ const live = () => S.items.filter(i => !i.deleted && SHOWN.includes(i.area));
 const orphans = () => S.items.filter(i => !i.deleted && !SHOWN.includes(i.area));
 const today = () => C.todayStr();
 /** Saved settings over the defaults. The areas judged are always the app's own: an older version's list may name areas that are now switched off. */
-const withDefaults = saved => ({ ...DEFAULT_SETTINGS, ...(saved || {}), areas: ACTIVE.slice() });
+const withDefaults = saved => ({ ...DEFAULT_SETTINGS, ...(saved || {}), ...(saved && Array.isArray(saved.locations) && saved.locations.some(l => l !== 'Home') && !saved.placesMade ? { placesMade: { bags: true, car: true } } : {})      /* a household that already lists places is never given more */, areas: ACTIVE.slice() });
 
 async function load() {
   await DB.openDB();
@@ -2022,6 +2023,66 @@ function viewComms() {
   return `<div class="wpage hpage tpage" data-pillar="comms"><div class="wp-head"><h1>Comms</h1></div>${hero}${card}${tpBody('comms', M, { icons: CM_ICON })}</div>`;
 }
 
+// ---------- keeping what is logged ----------
+// Everything lives in this browser's storage. A browser may clear the storage of a site it has not seen for a while; an app on the
+// Home Screen is kept, and a backup file is the household's own copy whatever happens. Until both are done, Home says so once.
+const KEEP_LATER = 'prep.keep.later', KEEP_DAYS = 7;
+const isInstalled = () => { try { return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true; } catch (e) { return false; } };
+const keepLater = () => { try { const d = localStorage.getItem(KEEP_LATER); return !!d && d > today(); } catch (e) { return false; } };
+/** What is still to do: { install, backup }. Nothing is asked before the first run is finished. */
+const keepNeeds = () => { const done = !!((S.settings.journey || {}).finished); return { install: done && !isInstalled(), backup: done && !S.lastBackupAt }; };
+const keepDue = () => { const k = keepNeeds(); return (k.install || k.backup) && !keepLater(); };
+function openKeep() {
+  const k = keepNeeds(), ua = navigator.userAgent || '', ios = /iPhone|iPad|iPod/.test(ua), tick = svg('<path d="m5 12.5 4.500 4.500L19 7.500"/>');
+  const how = ios ? '<ol class="kp-how"><li>Tap <b>Share</b>, the square with an arrow.</li><li>Tap <b>Add to Home Screen</b>.</li><li>Open Prep from its icon from then on.</li></ol>'
+    : S.installEvt ? '<div class="actions start"><button class="btn primary" type="button" data-x="install">Install Prep</button></div>'
+    : '<ol class="kp-how"><li>Open your browser’s menu.</li><li>Tap <b>Install app</b> or <b>Add to Home screen</b>.</li><li>Open Prep from its icon from then on.</li></ol>';
+  openDlg(() => {
+  dlg.innerHTML = `<div class="dlg kp"><div class="dlg-head"><h2>Keep your data</h2><button class="btn small" type="button" data-x="close">Close</button></div>
+      <p class="note">What you log lives only on this phone, in this browser. Two steps keep it.</p>
+      <section class="kp-step${k.install ? '' : ' done'}" aria-label="Step 1: put Prep on your Home Screen. ${k.install ? 'Not done yet' : 'Done'}."><span class="kp-n" aria-hidden="true">${k.install ? '1' : tick}</span><div><b>Put Prep on your Home Screen</b>
+        <small>${k.install ? 'A browser can clear a site it has not seen for a while. An app on the Home Screen is kept, and opens with no connection.' : 'Done: this is the installed app.'}</small>${k.install ? how : ''}</div></section>
+      <section class="kp-step${k.backup ? '' : ' done'}" aria-label="Step 2: save a backup file. ${k.backup ? 'Not done yet' : 'Done'}."><span class="kp-n" aria-hidden="true">${k.backup ? '2' : tick}</span><div><b>Save a backup file</b>
+        <small>${k.backup ? 'Your own copy if the phone is lost, and how you move to another one. Lock it with a passphrase.' : `Done: last saved ${esc(fdate(S.lastBackupAt.slice(0, 10)))}.`}</small>
+        ${k.backup ? '<div class="actions start"><button class="btn primary" type="button" data-x="backup">Open Backup</button></div>' : ''}</div></section>
+      <div class="dlg-foot">${k.install || k.backup ? '<button class="btn small" type="button" data-x="later">Remind me in a week</button>' : ''}<button class="btn primary grow" type="button" data-x="close">Done</button></div></div>`;
+  dlg.onclick = e => { const b = e.target.closest('[data-x]'); if (!b) return; const x = b.dataset.x;
+    if (x === 'close') { dlg.close(); renderBanner(); }
+    else if (x === 'later') { try { localStorage.setItem(KEEP_LATER, new Date(Date.now() + KEEP_DAYS * 864e5).toISOString().slice(0, 10)); } catch (z) { /* asked again next time */ } dlg.close(); renderBanner(); }
+    else if (x === 'backup') { dlg.close(); OPEN.add('backup'); try { sessionStorage.setItem('prep.open', [...OPEN].join(',')); } catch (z) { /* ignore */ } if (location.hash === '#more') render(); else location.hash = '#more'; }
+    else if (x === 'install' && S.installEvt) { const ev = S.installEvt; S.installEvt = null; ev.prompt(); dlg.close(); renderBanner(); } };
+  });
+}
+
+// ---------- feedback ----------
+/** Opens the household's way to report something, with the version line and nothing about the household. */
+async function sendFeedback() {
+  let build = '';
+  try { const r = await fetch('./version.json', { cache: 'force-cache' }); if (r.ok) build = String((await r.json()).build || ''); } catch (e) { /* the line goes without its build */ }
+  const line = FB.about({ version: APP_VERSION, build, ua: navigator.userAgent, installed: isInstalled() }), L = FB.link(FEEDBACK_URL, line);
+  if (!L) return;
+  if (!L.filled) { try { await navigator.clipboard.writeText(line); toast('Version line copied. Paste it into the form.'); } catch (e) { toast(line); } }
+  if (L.kind === 'mail') location.href = L.href; else window.open(L.href, '_blank', 'noopener');
+}
+
+// ---------- places the household says it has ----------
+/**
+ * A new household starts with its home only. A grab bag becomes a place when it says it has one for each adult, or one to share;
+ * a vehicle when it says it has one. Each is made once: a place the household then removes is not brought back.
+ */
+function settlePlaces() {
+  const s = S.settings, sit = s.situation || {}, a = sit.answers || {}, made = { ...(s.placesMade || {}) };
+  if (S.error || SYNC.busy) return false;
+  const add = [];
+  if (!made.bags && (a.bagEach === 'yes' || a.bagEach === 'one')) { made.bags = true;
+    if (!locsOf('bag').length) { const n = a.bagEach === 'yes' ? Math.max(1, Math.min(2, adultsN())) : 1; for (let k = 1; k <= n; k++) if (!s.locations.includes('Bag ' + k)) add.push('Bag ' + k); } }
+  if (!made.car && (a.hasCar === 'yes' || a.hasCar === 'two')) { made.car = true; if (!locsOf('vehicle').length && !s.locations.includes('Car')) add.push('Car'); }
+  if (JSON.stringify(made) === JSON.stringify(s.placesMade || {})) return false;
+  s.placesMade = made;
+  if (add.length) s.locations = [...s.locations, ...add];
+  return true;
+}
+
 // ---------- Power: the loads, and what shedding them buys ----------
 // The same list as "What you keep on" (settings.devices), read as three tiers that can be shed (js/loads.js). A load switched off
 // here is a what-if for this visit: the runtime on the page moves, and nothing that is saved does. Watts, hours and the tier of a
@@ -3318,7 +3379,7 @@ function viewMore() {
       `<li><b>${esc(x.what)}</b><span>${esc(x.why)}</span>${x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.from)}</a>` : `<i>${esc(x.from)}</i>`}</li>`).join('')}</ul>`) +
 
     `<div class="card"><div class="aboutrow"><p class="note">Prep ${APP_VERSION} · works offline once installed</p>
-      <div class="actions">${S.installEvt ? '<button class="btn primary small" data-act="install">Install</button>' : ''}<button class="btn small" data-act="update">Check for update</button></div></div></div>`;
+      <div class="actions">${S.installEvt ? '<button class="btn primary small" data-act="install">Install</button>' : ''}${isInstalled() ? '' : '<button class="btn small" data-act="keep">Keep your data</button>'}<button class="btn small" data-act="update">Check for update</button>${FB.usable(FEEDBACK_URL) ? '<button class="btn small" data-act="feedback">Send feedback</button>' : ''}</div></div></div>`;
 }
 
 // State is a tab in both modes: in Prep it is what the app knows about the household, in Live it is what is working now.
@@ -3404,7 +3465,9 @@ function renderBanner() {
   if (S.updateReady) h += '<div class="banner info"><span>A new version is ready.</span><button class="btn small" data-act="apply-update">Update now</button></div>';
   else if (UP.force) h += `<div class="banner info"><span>Version ${esc(UP.server)} is out. This copy is ${APP_VERSION}.</span><button class="btn small" data-act="force-update">Get it</button></div>`;
   const days = S.lastBackupAt ? C.daysLeft(today(), S.lastBackupAt.slice(0, 10)) : null;
-  if (!isLive() && S.view === 'ready' && live().length >= 5 && (days === null || days > 30)) {      // on Home only: one place to be told
+  if (!isLive() && S.view === 'ready' && keepDue()) { const k = keepNeeds();      // on Home only, until the app is installed and a backup is saved
+    h += `<button class="backupnote keepnote" type="button" data-act="keep" aria-label="Keep your data: ${k.install && k.backup ? 'two steps' : 'one step'} left. Open them.">Keep your data · ${k.install && k.backup ? '2 steps' : k.install ? 'add to Home Screen' : 'save a backup'} ›</button>`;
+  } else if (!isLive() && S.view === 'ready' && live().length >= 5 && (days === null || days > 30)) {      // on Home only: one place to be told
     h += `<a class="backupnote" href="#more">${days === null ? 'No backup yet' : `Last backup ${days} days ago`} · back up</a>`;
   }
   const gone = orphans();
@@ -3426,7 +3489,7 @@ function route() {
   main.scrollTop = 0;
 }
 
-function refresh() { const a = settleJourney(), b = settleLadder(), c = settleLoads(); if (a || b || c) guard(saveSettings); render(); renderBanner(); payTick(); }
+function refresh() { const a = settleJourney(), b = settleLadder(), c = settleLoads(), d = settlePlaces(); if (a || b || c || d) guard(saveSettings); render(); renderBanner(); payTick(); }
 
 // ---------- the payoff ----------
 // Every useful thing a household does ends by showing what it bought (payoff.js). The app does not follow actions one by one: it
@@ -3829,7 +3892,7 @@ function openItem(id, preset, startArea, opts) {
     // Power and fuel share one list; the kind picked decides whether the item is counted in minutes of flame or in watt-hours.
     const types = v.area === 'food' ? s.foodCategories.map(c => ({ id: c, label: c }))
       : powerish ? ['fuel', 'power'].flatMap(k => areaOf(k).types.map(t => ({ id: k + ':' + t.id, label: t.id === 'other' ? (k === 'fuel' ? 'Other fuel' : 'Other power') : t.label }))) : a.types.filter(t => !t.old || t.id === v.type);
-    const tpl = isNew ? (TEMPLATES[v.area] || []) : [], starters = isNew && !expanded && !preset ? STARTERS.filter(t => t.set.area !== v.area || !tpl.length) : [];
+    const tpl = isNew ? (TEMPLATES[v.area] || []) : [], starters = isNew && !expanded && !preset && !startArea && !sweep ? STARTERS.filter(t => t.set.area !== v.area || !tpl.length) : [];
     const refill = v.area === 'water' && v.type === 'filled';
     const checks = `<div class="grid2">${N('i-checkm', refill ? 'Replace the water every (months)' : 'Check or recharge every (months)', v.checkEveryMonths, 'step="1"')}
       <label class="f">${refill ? 'Last filled' : 'Last checked'}<input id="i-lastc" type="date" value="${esc(v.lastChecked)}"></label></div>`;
@@ -6156,7 +6219,10 @@ function openExplain(id) {
         const steps = [];
         if (st) {
           steps.push(['Stored at home, to drink', `${q(stored)} L`]);
-          if (Math.abs(extra) >= 0.05) steps.push([extra > 0 ? 'Other water at home, made safe to drink' : 'Washing and cooking draw on it', `${extra > 0 ? '+' : '−'} ${q(Math.abs(extra))} L`]);
+          // What is held back is the reserve: a sealed day that is not counted. Only what is left after it is called anything else.
+          const held = Math.min(st.reserve || 0, Math.max(0, stored)), rest = extra + held;
+          if (held >= 0.05) steps.push(['Kept back as your reserve: a sealed day', `− ${q(held)} L`]);
+          if (Math.abs(rest) >= 0.05) steps.push([rest > 0 ? 'Other water at home, made safe to drink' : 'Washing and cooking draw on it', `${rest > 0 ? '+' : '−'} ${q(Math.abs(rest))} L`]);
           steps.push(['A day, for everyone at home', `${q(L.perDay)} L`]);
         }
         for (const l of x.lines.length > 1 ? x.lines : []) steps.push([`${l.label}: ${q(l.have)} ${unit(l.unit)} ÷ ${q(l.perDay)} a day`, `${fmtDays(l.days)} d`, l.sets]);
@@ -7212,7 +7278,7 @@ function openJourney(at, opts) {
         <div class="jrows">${tpl.map((t, i) => stepRow('add:' + i, t.set.name, pend[i] || 0)).join('')}
           <div class="jrow jcust"><label><span>Another size</span><span class="jc-l"><input id="j-cl" type="number" inputmode="decimal" min="0" step="any" placeholder="0" value="${esc(custL)}" aria-label="Litres in one container of another size"><i>L each</i></span></label>
             <div class="jstepper"><button class="btn" type="button" data-step="add:c" data-d="-1" aria-label="One fewer of the other size">−</button><b>${pend.c || 0}</b><button class="btn" type="button" data-step="add:c" data-d="1" aria-label="One more of the other size">+</button></div></div></div>
-        <p class="jmeans ${gap > 0 ? 'warn' : 'good'}">${gap > 0 ? `For ${span} you need <b>${n1(gap)} L more</b>: about ${big ? `${Math.ceil(gap / 10)} containers of 10 L` : `${Math.ceil(gap / 1.5)} bottles of 1.5 L`}.${goal ? ` That weighs ${n0(gap)} kg.` : ''}` : `That covers ${span}.`} Your household drinks about ${n1(dayL)} L a day${hwOn && dayL > p.D + 0.05 ? ' with the power off too' : ''}.</p>
+        <p class="jmeans ${gap > 0 ? 'warn' : 'good'}">${gap > 0 ? `For ${span} you need <b>${n1(gap)} L more</b>: about ${big ? `${Math.ceil(gap / 10)} containers of 10 L` : `${Math.ceil(gap / 1.5)} bottles of 1.5 L`}.${goal ? ` That weighs ${n0(gap)} kg.` : ''}` : `That covers ${span}.`} ${hwOn && dayL > p.D + 0.05 ? `Your household drinks about ${n1(p.D)} L on a normal day, and about ${n1(dayL)} L with the power off: with no fan or air-con, people drink more.` : `Your household drinks about ${n1(dayL)} L a day.`}</p>
         ${gap > 0 && !goal && !solo ? '<p class="note">Log what you have today. What is missing becomes a job in To do, and nothing else waits for it.</p>' : ''}
         <label class="f">The most drinking water your home can hold, in litres<input id="j-store" type="number" inputmode="decimal" min="0" step="1" value="${esc(storeLimit())}"></label>
         <p class="note">The app never asks you to store more than this. Past it, it looks for other ways: containers to fill, a way to make water safe, a safe house.</p>
@@ -7527,7 +7593,7 @@ function openJourney(at, opts) {
         await save(); busy = false;
         if (x === 'finish' && chap) { dlg.close(); return; }
         if (x === 'finish') { dlg.close(); try { if (payOn()) { PAY.base = paySnap(); PAY.dirty = false; } } catch (e) { /* the next save takes the reading */ }
-          if (S.view !== 'ready') location.hash = '#ready'; if ((s.journey || {}).finished) toast('Saved. Your rank is on Home.'); return; }
+          if (S.view !== 'ready') location.hash = '#ready'; if ((s.journey || {}).finished) toast('Saved. Your rank is on Home.'); renderBanner(); return; }
         if (x === 'next' && ret) { ret = false; return go('done'); }
         if (x === 'next' && solo && id === 'cook' && flameNext()) return go('flame');
         if (x === 'next' && (single || solo)) return dlg.close();
@@ -8280,6 +8346,8 @@ document.addEventListener('click', async e => {
     case 'ladder': openLevels(); break;
     case 'thing': openThing(b.dataset.v); break;
     case 'places': openPlaces(); break;
+    case 'keep': openKeep(); break;
+    case 'feedback': await guard(sendFeedback); break;
     case 'intake': openIntake(); break;
     case 'ways': openWays(b.dataset.v || ''); break;
     case 'loadout': goAct('loadout:' + (b.dataset.v || '')); break;
@@ -8726,7 +8794,7 @@ async function start() {
     console.error(e);
     S.error = 'This browser would not open the app\'s storage. Private or incognito windows often block it. Open the app in a normal window.';
   }
-  { const a = settleJourney(), b = settleLadder(), c = settleSaid(), d = settleLoads(); if (a || b || c || d) guard(saveSettings); }
+  { const a = settleJourney(), b = settleLadder(), c = settleSaid(), d = settleLoads(), e = settlePlaces(); if (a || b || c || d || e) guard(saveSettings); }
   if (!S.error) await guard(settleHolders);
   if (!S.error) await guard(settleGear);
   route(); renderBanner();
