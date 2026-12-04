@@ -332,6 +332,8 @@ const RULES = [
   [/\b(cables?|multi cable|usb c? ?(cable|lead)s?|charging leads?)\b/, 'k:power:cables'],
   [/\b(chargers?|power (adapter|adaptor|brick)|wall plug)\b/, 'k:power:charger'],
   [/\b(generator|inverter)\b/, 'k:power:'],
+  // Reverse osmosis comes in as a unit that needs the taps, which is not counted for a cut until its card says it runs with no mains.
+  [/\breverse osmosis\b|\bro (water |drinking )?(units?|systems?|filters?|purifiers?|membranes?|machines?)\b/, 'k:water:ro'],
   // A UV pen for water says so: a UV torch or a marking pen is neither.
   [/\b(uv|ultra ?violet)\b.*\b(purifiers?|steril\w*|water)\b|\b(purifiers?|steril\w*|water)\b.*\b(uv|ultra ?violet)\b/, 'k:water:uv', /\b(tablets?|drops|torch|flashlight|bottles? only)\b/],
   [/\b(purifiers?|purifying|micro ?filters?|water filters?|filter (bottles?|straws?|pumps?))\b/, 'k:water:filter', /\b(tablets?|drops)\b/],
@@ -448,7 +450,7 @@ export function figures(value, text) {
     else if (mah !== null && mah > 0) { out.cap = Math.round(mah * 3.7 / 1000); out.basis = `${n0(mah)} mAh × 3.7 V = ${out.cap} Wh stored (estimate; use the Wh printed on the label if there is one).`; }
     if (value === 's:powerbank') out.checkEveryMonths = 3;
     if (out.cap) out.fig = `${n0(out.cap)} Wh`;
-  } else if (['k:water:filter', 'k:water:tablets', 'k:water:purifier', 'k:water:uv'].includes(value)) {
+  } else if (['k:water:filter', 'k:water:tablets', 'k:water:purifier', 'k:water:uv', 'k:water:ro'].includes(value)) {
     const l = first(/(?:cartridges?|filters?|elements?|treats?|purif\w+|life|lifespan|lasts?|capacity|up to|good for|rated)\D{0,30}?(\d[\d,]{2,})\+?\s*(?:l|litres?|liters?)\b(?!\s*\/|\s*per\b|\s*a\b)/i);
     if (l !== null && l > 0) { out.cap = l; out.basis = 'Litres it treats, as given in your list. That is the maker’s figure.'; out.fig = `treats ${n0(l)} L`; }
   } else if (HOLDS.includes(value)) {

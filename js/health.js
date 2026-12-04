@@ -213,11 +213,11 @@ const inBags = (bags, withIt, what) => (bags > 0 ? (withIt >= bags ? '' : what) 
 //   past; null: no date logged), trained, trainedN (people with a first-aid class in date), places, kitPlaces (the places kept,
 //   and those with a kit) }
 const A2 = c => (c.aid.kits >= kitsFor(c.aid.heads) ? '' : c.aid.kits > 0 ? `a first-aid kit for every ${KIT_FOR} people` : 'a first-aid kit at home');
-const A3 = c => A2(c) || (c.aid.kitDated === false ? 'replace what is past its date in the kit' : c.aid.kitDated === null ? 'log the earliest date in your kit' : '') || (c.aid.trained ? '' : 'a first-aid class in date');
+const A3 = c => A2(c) || (c.aid.kitDated === false ? 'replace what is past its date in the kit' : c.aid.kitDated === null ? 'log the earliest date in your kit' : '');
 const A4 = c => A3(c) || K.missing(c, 'aid', 4);
 const A5 = c => A4(c) || (c.aid.trainedN >= Math.max(1, c.aid.adults) ? '' : 'every adult with a first-aid class in date') || (c.aid.kitPlaces >= c.aid.places ? '' : 'a first-aid kit in every place you keep');
 
-// bleed: { adults, cls (a bleeding-control class in date), trainedN (people with one), bags (grab bags listed as places),
+// bleed: { adults, cls (a bleeding-control class in date), skill (that, or a tourniquet practice in date), trainedN (people with a class), bags (grab bags listed as places),
 //   tqBags (those with a tourniquet in them) }. The tourniquet, the gauze and the bandage are things of the kit.
 const B2 = c => K.missing(c, 'bleed', 2);
 const B3 = c => B2(c) || K.missing(c, 'bleed', 3);
@@ -279,14 +279,14 @@ const Y5 = c => Y4(c) || K.missing(c, 'body', 5);
 //   with no count), place (it has somewhere away from living space for rubbish that is not collected) }
 const W2 = c => (c.waste.bags ? '' : 'rubbish bags') || K.missing(c, 'waste', 2);
 const W3 = c => W2(c) || (c.waste.own ? '' : 'say how long one rubbish bag lasts you') || lasts(c.waste.days, c.held, 'rubbish bags', c.waste.open) || (c.waste.place ? '' : 'a place away from living space for rubbish that is not collected');
-const W4 = c => W3(c) || lasts(c.waste.days, c.next, 'rubbish bags') || K.missing(c, 'waste', 4);
-const W5 = c => W4(c) || K.missing(c, 'waste', 5);
+const W4 = c => W3(c) || K.missing(c, 'waste', 4);
+const W5 = c => W4(c) || lasts(c.waste.days, c.next, 'rubbish bags') || K.missing(c, 'waste', 5);
 
 export const PARTS = [
   { id: 'aid', pillar: 'health', name: 'First aid', what: 'Treating an injury when help is far', rungs: [
     { id: 'a1', tier: 1, band: 'low', name: 'Clean cloth and tape', test: 'Something clean to cover a wound, and tape to hold it there', lack: c => (c.aid.kits > 0 ? '' : 'a first-aid kit at home'), either: true },
     { id: 'a2', tier: 2, band: 'ess', name: 'A first-aid kit at home', test: `A kit with dressings, bandages, tape, antiseptic and gloves, one for every ${KIT_FOR} people`, lack: A2 },
-    { id: 'a3', tier: 3, band: 'ess', name: 'In date, and one person trained', test: 'Nothing in the kit past its date, and one person with a first-aid class in date', lack: A3 },
+    { id: 'a3', tier: 3, band: 'ess', name: 'Nothing past its date', test: 'The earliest date in the kit is logged, and nothing in it is past its date', lack: A3 },
     { id: 'a4', tier: 4, band: 'ess', name: 'The kit, complete', test: 'Everything on the list below: what a bought kit often leaves out', lack: A4 },
     { id: 'a5', tier: 5, band: 'backup', name: 'Every adult trained, a kit in every place', test: 'Each adult with a first-aid class in date, and a kit in every place you keep', lack: A5 },
   ] },
@@ -343,15 +343,28 @@ export const PARTS = [
     { id: 'w1', tier: 1, band: 'low', name: 'Any bags, tied shut', test: 'Rubbish tied shut in any bag, and put outside the rooms you live in', lack: c => (c.waste.bags ? '' : 'rubbish bags'), either: true },
     { id: 'w2', tier: 2, band: 'ess', name: 'Strong bags and a bin with a lid', test: 'Heavy rubbish bags, and a bin with a lid to keep them in', lack: W2 },
     { id: 'w3', tier: 3, band: 'ess', name: 'Bags for your rank, and a place for them', test: 'Rubbish bags for as many days as the rank you hold, by your own count, and a place away from living space', lack: W3 },
-    { id: 'w4', tier: 4, band: 'gear', name: 'A clean-up kit', test: 'Waterproof boots, heavy gloves, eye protection, masks, bleach, and a mop and buckets, and rubbish bags for your next rank', lack: W4 },
-    { id: 'w5', tier: 5, band: 'gear', name: 'Lids on stored water', test: 'A lid or fine mesh on everything that holds water, so that no mosquito breeds in it', lack: W5 },
+    // Open water breeds the mosquito that carries dengue: where dengue occurs, or the household has not said, a lid is Essential.
+    { id: 'w4', tier: 4, band: c => (((c || {}).ill || {}).dengue === 'no' ? 'gear' : 'ess'), name: 'Lids on stored water', test: 'A lid or fine mesh on everything that holds water, so that no mosquito breeds in it', lack: W4 },
+    { id: 'w5', tier: 5, band: 'gear', name: 'A clean-up kit', test: 'Waterproof boots, heavy gloves, eye protection, masks, bleach, and a mop and buckets, and rubbish bags for your next rank', lack: W5 },
   ] },
 ];
 /** The two pillars the parts belong to. */
 export const PILLARS = ['health', 'hygiene'];
 export const part = id => PARTS.find(p => p.id === id) || null;
+/** A rung's band for a household: most are fixed; one moves with what the household has said (lids, where dengue occurs). */
+export const bandOf = (r, c) => (r ? (typeof r.band === 'function' ? r.band(c) : r.band) : '');
 /** The band of the rung that stands at a tier of a part's ladder: where a thing of its kit belongs. '' when there is none. */
-export const bandAt = (id, tier) => { const P = part(id), r = P && P.rungs.find(x => x.tier === tier); return r ? r.band : ''; };
+export const bandAt = (id, tier, c) => { const P = part(id); return bandOf(P && P.rungs.find(x => x.tier === tier), c); };
+/**
+ * Skill, as two Essential checks beside the kit (js/three.js): a first-aid kit helps in trained hands, and a tourniquet put on
+ * wrong often fails. They stand apart from the kit's own rungs, so a page can show a kit that is complete with the class still
+ * to take. c.aid.trained: an adult holds a first-aid class in date. c.bleed.skill: a bleeding-control class or a tourniquet
+ * practice is in date.
+ */
+export const skillChecks = c => [
+  { id: 'sk-aid', band: 'ess', group: 'skill', groupName: 'Trained hands', name: 'One adult with a first-aid class in date', ok: !!((c || {}).aid || {}).trained, miss: 'a first-aid class for one adult', cta: 'Log a first-aid class', go: 'proof:skills' },
+  { id: 'sk-tq', band: 'ess', group: 'skill', groupName: 'Trained hands', name: 'The tourniquet practised, or a bleeding-control class', ok: !!((c || {}).bleed || {}).skill, miss: 'practise with your tourniquet, and log it', cta: 'Log a tourniquet practice', go: 'proof:skills' },
+];
 
 /** Whether a rung is held: { ok, auto (null when the app checks nothing), said, miss (what is missing, in a few words), can (a tap would hold it) }. */
 export function rungState(r, c, said) {
@@ -368,7 +381,7 @@ export function readPart(id, c, said) {
   // A part that does not apply holds no tier and asks for nothing: it is left out of the grade.
   // The ladder is climbed in order from its second rung up: a rung above one that is not held is not held either, whatever the
   // app can see of it. The first rung is makeshift, another way in, so the line can be held without it.
-  const rungs = P.rungs.map(r => ({ ...r, ...rungState(r, c, said) }));
+  const rungs = P.rungs.map(r => ({ ...r, ...rungState(r, c, said), band: bandOf(r, c) }));
   let gap = null;
   for (const r of rungs) { if (r.tier < 2) continue; if (gap) { if (r.ok) Object.assign(r, { ok: false, miss: gap.miss }); r.can = false; } else if (!r.ok) gap = r; }
   const tier = applies ? rungs.reduce((t, r) => (r.ok ? Math.max(t, r.tier) : t), 0) : 0;

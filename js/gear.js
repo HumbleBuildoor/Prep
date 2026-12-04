@@ -53,6 +53,8 @@ export const CATALOG = {
     { key: 'tablets', label: 'Water tablets', icon: '<rect x="4" y="5" width="16" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><circle cx="15" cy="10" r="1.6"/><circle cx="9" cy="15" r="1.6"/><circle cx="15" cy="15" r="1.6"/>', set: { area: 'water', type: 'treatment', kind: 'tablets', name: 'Water purification tablets' } },
     { key: 'purifier', label: 'Purifier (viruses too)', icon: '<rect x="7" y="3" width="6" height="12" rx="2"/><path d="M7 7h6M8 15h4v2l-2 2-2-2z"/><path d="M15.5 8.500l2 2 3.500-4"/>', set: { area: 'water', type: 'treatment', kind: 'purifier', name: 'Water purifier' } },
     { key: 'uv', label: 'UV pen', icon: '<rect x="10" y="2.500" width="4" height="10" rx="1.500"/><path d="M12 12.500V17M8 15.500l-2.500 1.500M16 15.500l2.500 1.500M9.500 18.500l-1.500 2.500M14.500 18.500l1.500 2.500"/>', set: { area: 'water', type: 'treatment', kind: 'uv', name: 'UV pen' } },
+    { key: 'ro', label: 'Reverse osmosis', rare: true, icon: '<rect x="4" y="8" width="16" height="8" rx="4"/><path d="M9 8v8M15 8v8M2 12h2M20 12h2"/>', set: { area: 'water', type: 'treatment', kind: 'ro', name: 'Reverse osmosis unit' } },
+    // (rare: few homes hold one that runs with no mains, so the interview's sweep does not ask after it. It can be added from Gear.)
     // Closed, so it counts for drinking water: a can, a jug, or a storage bladder. A new piece is still named "Water container".
     (t => ({ ...t, set: { ...t.set, name: 'Water container' } }))(kit('water', 'jerry', 'Water container or bladder', '<path d="M6 8l3-4h6l3 4v12H6z"/><path d="M10 4V2.5h4V4M9 11l6 6M15 11l-6 6"/>')),
     kit('water', 'bucket', 'Bucket', '<path d="M5 9h14l-1.5 11h-11z"/><path d="M5 9a7 5 0 0 1 14 0"/>'),

@@ -41,9 +41,15 @@ export const DRILLS = [
 ];
 
 /** The classes the app knows by name. A radio licence is logged like one: a day it was given and a day it ends. Anything else is logged in the household's own words. */
-export const SKILLS = [{ id: 'firstaid', name: 'First aid' }, { id: 'cpr', name: 'CPR' }, { id: 'bleed', name: 'Bleeding control' }, { id: 'radio', name: 'Radio licence' }, { id: 'other', name: 'Another class' }];
+export const SKILLS = [{ id: 'firstaid', name: 'First aid' }, { id: 'cpr', name: 'CPR' }, { id: 'bleed', name: 'Bleeding control' }, { id: 'tq', name: 'Tourniquet practice' }, { id: 'radio', name: 'Radio licence' }, { id: 'other', name: 'Another class' }];
 /** The classes that count as someone trained in first aid. */
 export const AID = ['firstaid', 'cpr', 'bleed'];
+/**
+ * What counts as knowing how to put a tourniquet on: a bleeding-control class in date, or hands-on practice with the household's
+ * own tourniquet. Practice is logged like a class and has no certificate, so it counts for a year: the app's own step.
+ */
+export const TQ = ['bleed', 'tq'];
+export const TQ_YEARS = 1;
 /** Days after which a skill is worth practising again: hands-on first-aid skills fall off within about 90 days of a class (Anderson, Gaetz and Masse, 2011). */
 export const PRACTISE_DAYS = 90;
 
@@ -90,13 +96,14 @@ export function skillState(k, today) {
  *   next     the first drill of a held rank that is not in date, or null
  *   proven   every drill of the ranks held is in date (and there is at least one)
  *   skills   every class, soonest to end first    trained  someone holds a first-aid class in date    inDate  how many classes are in date
+ *   tq       someone has a bleeding-control class or a tourniquet practice in date
  */
 export function read(proof, passed, today) {
   const all = DRILLS.map(d => drillState(proof, d.id, today)), held = all.filter(x => x.drill.level <= (Number(passed) || 0)), offered = [];
   for (const x of held) { offered.push(x); if (!x.fresh) break; }
   const skills = list((proof || {}).skills).filter(k => k && isDate(k.taken)).map(k => skillState(k, today)).sort((a, b) => (a.left === null ? 1 : b.left === null ? -1 : a.left - b.left));
   return { all, held, offered, next: held.find(x => !x.fresh) || null, done: held.filter(x => x.fresh).length, of: held.length, proven: held.length > 0 && held.every(x => x.fresh),
-    skills, trained: skills.some(k => k.aid && k.fresh), inDate: skills.filter(k => k.fresh).length };
+    skills, trained: skills.some(k => k.aid && k.fresh), tq: skills.some(k => TQ.includes(k.kind) && k.fresh), inDate: skills.filter(k => k.fresh).length };
 }
 
 /** What falls due ahead: a drill to run again, a certificate that ends. Each { key, go, name, kind, date }. What is already out of date is a mission, not a date. */

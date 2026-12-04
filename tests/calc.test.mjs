@@ -499,7 +499,7 @@ test('making water safe: only what covers bacteria, viruses and parasites counts
   assert.deepEqual(of(t('purifier', null)), [0, 'litres']); assert.deepEqual(of(t('filter', null), t('tablets', 25)), [0, 'litres']);
   assert.deepEqual(of(t('purifier', 100, 0), { ...t('purifier', 100), deleted: true }, { ...t('purifier', 100), area: 'kit' }), [0, 'none']);
   assert.equal(WT.treatKind(t('uv', 1)), 'uv'); assert.equal(WT.treatKind(t('', 1)), ''); assert.equal(WT.treatKind(null), '');
-  assert.deepEqual(WT.TREAT_KINDS.map(k => k[0]), ['filter', 'tablets', 'purifier', 'uv']);
+  assert.deepEqual(WT.TREAT_KINDS.map(k => k[0]), ['filter', 'tablets', 'purifier', 'uv', 'ro']);
   // In a plan: with the tap unsafe and no boiling, a filter alone adds no drinking water, and a filter with tablets adds what both can do.
   const UNSAFE = { place: 'home', tap: false, tapState: 'unsafe', grid: true, shops: true }, sealed = wi('drinking', 40, 1.5);
   const alone = wplan(UNSAFE, [sealed, wi('treatment', 1, 1000, 'filter')], { boilOk: 'no' });
@@ -1123,18 +1123,18 @@ test('label reader: a model is asked for and kept for equipment, exactly as prin
 });
 
 test('devices: Wh a day from watts and hours, more on a mains socket, and kept on by posture', () => {
-  near(C.deviceWh({ w: 58, h: 8 }), 58 * 8 / 0.85, 1e-9);                        // a mains socket costs more than the device uses
+  near(C.deviceWh({ w: 58, h: 8 }), 58 * 8 / 0.9, 1e-9);                         // a mains socket costs more than the device uses
   near(C.deviceWh({ w: 5, h: 10, usb: true }), 50, 1e-9);
-  near(C.deviceWh({ w: 150, h: 24, duty: 0.45 }), 150 * 24 * 0.45 / 0.85, 1e-9);  // a motor that cycles
-  near(C.deviceWh({ wh: 1000, w: 9, h: 9, n: 2 }), 2000 / 0.85, 1e-9);           // a figure given outright wins, and counts for each one
+  near(C.deviceWh({ w: 150, h: 24, duty: 0.45 }), 150 * 24 * 0.45 / 0.9, 1e-9);   // a motor that cycles
+  near(C.deviceWh({ wh: 1000, w: 9, h: 9, n: 2 }), 2000 / 0.9, 1e-9);            // a figure given outright wins, and counts for each one
   assert.equal(C.deviceWh({}), 0); assert.equal(C.deviceWh(null), 0);
   const s = { ...S, posture: 'basic', devices: [{ w: 53, h: 8, keep: 'bare' }, { w: 58, h: 8, keep: 'basic' }, { w: 50, h: 4, keep: 'comfort' }] };
-  const cpap = 53 * 8 / 0.85, fan = 58 * 8 / 0.85, tv = 50 * 4 / 0.85;
-  near(C.devicesWh(s), cpap + fan, 1e-9); near(C.devicesWh(s, 'bare'), cpap, 1e-9); near(C.devicesWh(s, 'comfort'), cpap + fan + tv, 1e-9);
+  const cpap = 53 * 8 / 0.9, fan = 58 * 8 / 0.9, tv = 50 * 4 / 0.9, idle = C.IDLE_EST;      // and the socket burns its idle watts for the hours it is on
+  near(C.devicesWh(s), cpap + fan + idle * 16, 1e-9); near(C.devicesWh(s, 'bare'), cpap + idle * 8, 1e-9); near(C.devicesWh(s, 'comfort'), cpap + fan + tv + idle * 20, 1e-9);
   assert.equal(C.devicesWh({ ...S, devices: [] }), null); assert.equal(C.devicesWh(S), null);
-  near(C.powerFor(s, false), C.powerFloor(s) + cpap + fan, 1e-9);                // at home: the essentials and what is kept on
+  near(C.powerFor(s, false), C.powerFloor(s) + cpap + fan + idle * 16, 1e-9);     // at home: the essentials and what is kept on
   near(C.powerFor(s, true), C.powerFloor(s), 1e-9);                              // away: the essentials only
-  near(C.powerFor({ ...s, useWh: 5 }, false), C.powerFloor(s) + cpap + fan, 1e-9);   // listed devices take the place of a single figure
+  near(C.powerFor({ ...s, useWh: 5 }, false), C.powerFloor(s) + cpap + fan + idle * 16, 1e-9);   // listed devices take the place of a single figure
   assert.equal(C.powerFor({ ...S, useWh: 800 }, false), 800);                     // with no devices, the single figure still rules
 });
 
@@ -1148,11 +1148,11 @@ test('a motor that cycles draws as much of its rated watts as the household’s 
   near(C.dutyOf('aircon', tropic), 0.6, 0.02);                                   // the figure the same study used for homes
   assert.equal(C.dutyOf('aircon', cold), 0.1); assert.equal(C.dutyOf('aircon', desert), 0.95); assert.equal(C.dutyOf('aircon', {}), 0.6);
   assert.equal(C.dutyOf('fan', tropic), null); assert.equal(C.dutyOf(undefined, tropic), null);
-  near(C.deviceWh({ kind: 'fridge', w: 150, h: 24, duty: 0.9 }, tropic), 150 * 24 * 0.456 / 0.85, 1e-6);   // the climate, not a figure saved with the device
-  near(C.deviceWh({ kind: 'fridge', w: 150, h: 24 }, {}), 150 * 24 * 0.4 / 0.85, 1e-9);
-  near(C.deviceWh({ kind: 'fridge', wh: 1000, w: 150, h: 24 }, tropic), 1000 / 0.85, 1e-9);                 // the energy label wins
-  near(C.deviceWh({ kind: 'fan', w: 58, h: 8 }, tropic), 58 * 8 / 0.85, 1e-9);                              // any other device is as it was
-  near(C.devicesWh({ ...S, ...tropic, posture: 'comfort', devices: [{ kind: 'fridge', w: 150, h: 24, keep: 'comfort' }] }), 150 * 24 * 0.456 / 0.85, 1e-6);
+  near(C.deviceWh({ kind: 'fridge', w: 150, h: 24, duty: 0.9 }, tropic), 150 * 24 * 0.456 / 0.9, 1e-6);    // the climate, not a figure saved with the device
+  near(C.deviceWh({ kind: 'fridge', w: 150, h: 24 }, {}), 150 * 24 * 0.4 / 0.9, 1e-9);
+  near(C.deviceWh({ kind: 'fridge', wh: 1000, w: 150, h: 24 }, tropic), 1000 / 0.9, 1e-9);                  // the energy label wins
+  near(C.deviceWh({ kind: 'fan', w: 58, h: 8 }, tropic), 58 * 8 / 0.9, 1e-9);                               // any other device is as it was
+  near(C.devicesWh({ ...S, ...tropic, posture: 'comfort', devices: [{ kind: 'fridge', w: 150, h: 24, keep: 'comfort' }] }), 150 * 24 * 0.456 / 0.9 + C.IDLE_EST * 24, 1e-6);
 });
 
 test('the label reader assumes no country: it is told the usual order where the household is, and the pack comes first', () => {
@@ -1235,4 +1235,104 @@ test('To do dates: toilet bags, litter and soap need no date; sanitiser and medi
   const it = o => ({ qty: 1, area: 'hygiene', type: 'toiletbag', bestBefore: '', ...o });
   const d = TDm.dates([it({}), it({ type: 'absorb' }), it({ type: 'soap' }), it({ type: 'nappies' }), it({ type: 'sanitiser' }), it({ area: 'medical', type: 'fever' })], S, '2026-12-03');
   assert.equal(d.undated, 2);
+});
+
+// ---------- 1.89.0: the rules from the audits ----------
+test('a mains socket costs by the size of the load: a small device loses the most', () => {
+  // the two figures of the test the rule was fitted to: a 34 W light got 49 to 70% of the label, a 380 W load 90%
+  const share = w => w / (w / C.AC_EFF + C.IDLE_EST);
+  near(share(34), 0.6, 0.01); near(share(380), 0.86, 0.01); assert.ok(share(12) < 0.4);
+  const one = (d, more) => ({ ...S, posture: 'basic', devices: [{ keep: 'basic', ...d }], ...more });
+  // a router: 12 W all day. On the wall plug the socket burns more than the router does; on USB or DC it burns nothing
+  near(C.devicesWh(one({ kind: 'router', w: 12, h: 24 })), 12 * 24 / 0.9 + 19 * 24, 1e-9);
+  near(C.devicesWh(one({ kind: 'router', w: 12, h: 24, usb: true })), 288, 1e-9);
+  assert.equal(C.idleWh(one({ kind: 'router', w: 12, h: 24, usb: true })), 0);
+  // the household's own idle figure takes the place of the estimate; 0 is a figure
+  assert.equal(C.idleW({}), 19); assert.equal(C.idleW({ idleW: 8 }), 8); assert.equal(C.idleW({ idleW: 0 }), 0); assert.equal(C.idleW({ idleW: -3 }), 19); assert.equal(C.idleW({ idleW: '' }), 19);
+  near(C.devicesWh(one({ w: 12, h: 24 }, { idleW: 8 })), 12 * 24 / 0.9 + 8 * 24, 1e-9);
+  // the socket is on for each device in turn, and never more than a day; a device switched off at this posture does not hold it on
+  const many = { ...S, posture: 'basic', devices: [{ w: 12, h: 24, keep: 'basic' }, { w: 58, h: 8, keep: 'basic' }, { w: 50, h: 4, keep: 'comfort' }, { w: 5, h: 10, usb: true, keep: 'bare' }] };
+  assert.equal(C.socketHours(many), 24); assert.equal(C.socketHours(many, 'bare'), 0); assert.equal(C.socketHours({ ...many, devices: many.devices.slice(1) }), 8); assert.equal(C.socketHours(S), 0);
+  // a figure given outright with no hours is taken as on all day
+  assert.equal(C.socketHours(one({ wh: 1000 })), 24);
+});
+
+test('a station’s idle watts from one run-down, and the device that would save the most off the socket', () => {
+  assert.equal(C.idleFrom(1000, 34, 17.6), 19);                                  // 1,000 Wh ran a 34 W light for 17.6 h: 57 W drawn, 38 of them the light
+  assert.equal(C.idleFrom(1000, 380, 2.37), 0);                                  // a little under what the device alone needs: no idle to speak of
+  assert.equal(C.idleFrom(1000, 380, 5), null);                                  // longer than the station could have run it: the figures are wrong
+  assert.equal(C.idleFrom('', 34, 10), null); assert.equal(C.idleFrom(1000, 0, 10), null); assert.equal(C.idleFrom(1000, 34, 0), null);
+  const s = { ...S, posture: 'basic', devices: [{ id: 'r', kind: 'router', w: 12, h: 24, keep: 'basic' }, { id: 'f', kind: 'fan', w: 58, h: 8, keep: 'basic' }, { id: 'l', kind: 'laptop', w: 50, h: 4, keep: 'basic' }] };
+  const best = C.usbSaver(s, ['router', 'laptop', 'cpap']);
+  assert.equal(best.d.id, 'r');                                                  // the router holds the socket on all day
+  near(best.save, 288 / 0.9 - 288 + 19 * 12, 1e-9);                              // its own loss, and the 12 hours the socket no longer has to be on
+  assert.equal(C.usbSaver(s, ['fan']).d.id, 'f');                                // only among the kinds named
+  assert.equal(C.usbSaver({ ...s, devices: s.devices.map(d => ({ ...d, usb: true })) }, ['router', 'laptop']), null);
+  assert.equal(C.usbSaver(S, ['router']), null);
+});
+
+test('chlorine goes off: tablets at the date on the pack, bleach a year from the day it was logged', () => {
+  const tab = o => ({ area: 'water', type: 'treatment', kind: 'tablets', qty: 1, cap: 50, ...o }), D = '2026-12-04';
+  assert.deepEqual(WT.tabsBy(tab({ bestBefore: '2027-06-01' })), { by: '2027-06-01', from: 'pack' });
+  assert.deepEqual(WT.tabsBy(tab({})), { by: '', from: '' });                                         // tablets with no date: nothing is known, so nothing is assumed
+  assert.deepEqual(WT.tabsBy(tab({ name: 'Plain bleach', createdAt: '2026-01-10T08:00:00.000Z' })), { by: '2027-01-10', from: 'bleach' });
+  assert.deepEqual(WT.tabsBy(tab({ bleach: true, createdAt: '2025-11-30' })), { by: '2026-11-30', from: 'bleach' });
+  assert.deepEqual(WT.tabsBy(tab({ bleach: true, createdAt: '2025-11-30', bestBefore: '2027-03-01' })), { by: '2027-03-01', from: 'pack' });      // a date given wins
+  assert.deepEqual(WT.tabsBy({ area: 'water', type: 'treatment', kind: 'filter', bestBefore: '2020-01-01' }), { by: '', from: '' });
+  assert.equal(WT.isBleach(tab({ name: 'Sodium hypochlorite 5%' })), true); assert.equal(WT.isBleach(tab({ name: 'Water tablets' })), false);
+  assert.equal(WT.isBleach({ area: 'hygiene', type: 'bleach', name: 'Bleach' }), false);              // bleach kept for cleaning is not water treatment
+  assert.equal(WT.tabsOff(tab({ bestBefore: '2026-12-03' }), D), true); assert.equal(WT.tabsOff(tab({ bestBefore: D }), D), false);
+  assert.equal(WT.tabsOff(tab({}), D), false); assert.equal(WT.tabsOff(tab({ bestBefore: '2020-01-01' })), false);      // never without a day to read it against
+  assert.equal(WT.tabsOff(tab({ bleach: true, createdAt: '2025-11-30' }), D), true);
+  // what counts: chlorine past its date is left out, and says so
+  const filter = { area: 'water', type: 'treatment', kind: 'filter', qty: 1, cap: 1000 }, old = tab({ bestBefore: '2026-01-01' });
+  assert.deepEqual([WT.safeOf([old], D).gap, WT.safeOf([old], D).stale, WT.safeOf([old], D).has.tablets], ['stale', 1, false]);
+  assert.deepEqual([WT.safeOf([filter, old], D).litres, WT.safeOf([filter, old], D).gap], [0, 'virus']);      // the filter is alone again
+  assert.deepEqual([WT.safeOf([filter, old, tab({ bestBefore: '2028-01-01', cap: 30 })], D).litres, WT.safeOf([filter, old, tab({ bestBefore: '2028-01-01' })], D).stale], [30, 1]);
+  assert.equal(WT.safeOf([filter, old]).litres, 50);                             // with no day given, nothing is judged
+  // in a plan it never counts, even for a household that counts food past its date
+  const UNSAFE = { place: 'home', tap: false, tapState: 'unsafe', grid: true, shops: true, days: 14 }, wash = { area: 'water', type: 'washing', qty: 10, cap: 20 };
+  const plan = its => C.evaluate(UNSAFE, [wash, ...its], { ...S, countExpired: true, dogs: 0, cats: 0, situation: { answers: { boilOk: 'no' } } }, D).needs.find(n => n.id === 'water').info.stock.treat;
+  assert.equal(plan([filter, tab({ bestBefore: '2028-01-01' })]), 50); assert.equal(plan([filter, old]), 0);
+  assert.equal(C.totals([filter, old], D).treat, 0); assert.equal(C.totals([filter, old]).treat, 50);
+});
+
+test('reverse osmosis counts only when it runs with no mains and no tap pressure', () => {
+  const ro = o => ({ area: 'water', type: 'treatment', kind: 'ro', qty: 1, cap: 400, ...o });
+  assert.deepEqual([WT.safeOf([ro({})]).litres, WT.safeOf([ro({})]).gap, WT.safeOf([ro({})]).roTap, WT.safeOf([ro({})]).has.ro], [0, 'tap', true, false]);      // under the sink: it stops when the taps do
+  assert.deepEqual([WT.safeOf([ro({ offgrid: true })]).litres, WT.safeOf([ro({ offgrid: true })]).gap, WT.safeOf([ro({ offgrid: true })]).has.ro], [400, '', true]);
+  assert.equal(WT.safeOf([ro({ offgrid: true, cap: null })]).gap, 'litres');
+  assert.equal(WT.treatKind(ro({})), 'ro');
+});
+
+test('long-life food in a warm room is due sooner: the day to rotate it moves, and the days of food do not', () => {
+  const D = '2026-12-04', food = o => ({ area: 'food', name: 'Rice, sealed', qty: 4, kcal: 9000, createdAt: '2026-01-01T00:00:00.000Z', bestBefore: '2046-01-01', ...o });
+  const kl = { ...S, climate: { id: 'own', hotC: 33, rh: 80, meanC: 29 } };
+  assert.equal(C.longLife(food({}), D), true);
+  assert.equal(C.longLife(food({ bestBefore: '2029-06-01' }), D), false);        // a tin with three years to run is ordinary stock
+  assert.equal(C.longLife(food({ bestBefore: '' }), D), false); assert.equal(C.longLife({ ...food({}), area: 'medical' }, D), false);
+  assert.equal(C.longLife(food({ createdAt: '', bestBefore: '2032-01-01' }), D), true);      // no day of logging: counted from today
+  // the room: asked, never assumed. Cooled, or not said: the dates stand
+  assert.deepEqual([C.foodRoom(kl).said, C.foodRoom(kl).warm, C.foodRoom(kl).factor], ['', false, 1]);
+  assert.equal(C.foodRoom({ ...kl, foodCool: 'yes' }).warm, false);
+  const warm = C.foodRoom({ ...kl, foodCool: 'no' });
+  assert.equal(warm.warm, true); assert.equal(warm.tempC, 29); near(warm.factor, Math.pow(0.5, 5 / 6), 1e-12); near(warm.speed, 1.78, 0.01);
+  near(C.foodRoom({ ...kl, foodCool: 'no', climate: { hotC: 34, rh: 80, meanC: 30 } }).factor, 0.5, 1e-12);      // every 6°C over 24 halves it
+  assert.equal(C.foodRoom({ ...S, foodCool: 'no', climate: { hotC: 26, rh: 60, meanC: 20 } }).warm, false);      // not cooled, and cool enough
+  assert.deepEqual([C.foodRoom({ ...S, climate: null, foodCool: 'no' }).tempC, C.foodRoom({ ...S, climate: null, foodCool: 'no' }).warm], [null, false]);      // no climate: no estimate
+  // the day to rotate: the share of its shelf life that is left in that room, from the day it was logged
+  assert.equal(C.rotateBy(food({}), { ...kl, foodCool: 'no' }, D), '2037-03-24');
+  assert.equal(C.rotateBy(food({}), { ...kl, foodCool: 'yes' }, D), ''); assert.equal(C.rotateBy(food({}), kl, D), '');
+  assert.equal(C.rotateBy(food({ bestBefore: '2029-06-01' }), { ...kl, foodCool: 'no' }, D), '');
+  // the days of food are not cut: the food counts in full until its own date
+  const HOME = { place: 'home', tap: false, grid: false, shops: false, days: 14 }, days = s => C.evaluate(HOME, [food({})], s, D).needs.find(n => n.id === 'food').lines.find(l => l.key === 'kcal').days;
+  assert.equal(days({ ...kl, foodCool: 'no' }), days({ ...kl, foodCool: 'yes' })); assert.ok(days({ ...kl, foodCool: 'no' }) > 0);
+  // the to-do list carries the earlier day, and says why
+  const td = (s, it) => { const b = TD.dates([it], { ...s, eatFirstDays: 60, soonDays: 180 }, D); return [...b.over, ...b.d30, ...b.first, ...b.soon, ...b.later].map(e => [e.kind, e.date, !!e.heat]); };
+  assert.deepEqual(td({ ...kl, foodCool: 'no' }, food({})), [['Rotate by', '2037-03-24', true]]);
+  assert.deepEqual(td({ ...kl, foodCool: 'yes' }, food({})), [['Best before', '2046-01-01', false]]);
+  // bleach with no date falls due a year after it was logged; tablets with no date stay undated
+  assert.deepEqual(td(kl, { area: 'water', type: 'treatment', kind: 'tablets', bleach: true, qty: 1, cap: 100, createdAt: '2026-06-01' }), [['Replace by', '2027-06-01', false]]);
+  assert.equal(TD.dates([{ area: 'water', type: 'treatment', kind: 'tablets', qty: 1, cap: 100 }], { ...kl, eatFirstDays: 60, soonDays: 180 }, D).undated, 1);
+  assert.equal(TD.dates([{ area: 'water', type: 'treatment', kind: 'ro', offgrid: true, qty: 1, cap: 100 }], { ...kl, eatFirstDays: 60, soonDays: 180 }, D).undated, 0);      // a unit is gear: it has no date to go off
 });

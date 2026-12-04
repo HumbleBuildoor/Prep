@@ -1,7 +1,8 @@
 // The To do list: what to act on next, drawn from the scenarios' gaps, the dates on items and the questionnaire.
 // Pure functions, so they can be unit-tested in Node.
 
-import { num, daysLeft, checkDue } from './calc.js';
+import { num, daysLeft, checkDue, rotateBy } from './calc.js';
+import { tabsBy } from './water.js';
 
 // A check (recharge a power bank, test a torch) is flagged this many days before it is due, not months ahead like a best-before date.
 export const CHECK_DAYS = 3;
@@ -17,11 +18,14 @@ export function dates(items, s, today) {
   for (const it of items) {
     if (it.deleted || ((num(it.qty) || 0) <= 0 && it.area !== 'kit')) continue;
     const entries = [];
-    if (it.bestBefore) entries.push({ kind: it.area === 'medical' ? 'Expires' : 'Best before', date: it.bestBefore, check: false });
+    // Long-life food in a warm room is due sooner than its date (calc.js rotateBy). Bleach with no date counts for a year (water.js).
+    const rot = it.bestBefore ? rotateBy(it, s, today) : '', tb = it.bestBefore ? null : tabsBy(it);
+    if (it.bestBefore) entries.push(rot ? { kind: 'Rotate by', date: rot, check: false, heat: true } : { kind: it.area === 'medical' ? 'Expires' : 'Best before', date: it.bestBefore, check: false });
+    else if (tb && tb.by) entries.push({ kind: 'Replace by', date: tb.by, check: false });
     const cd = checkDue(it);
     if (cd) entries.push({ kind: it.area === 'water' ? 'Refill' : 'Check', date: cd, check: true });
     // Gear has no date to go off: a stove, a light, a filter, a purifier or a UV pen is only asked for one when a check has been set on it. Tablets do expire.
-    const dateless = it.area === 'kit' || (it.area === 'fuel' && it.type === 'stove') || (it.area === 'power' && it.type === 'light') || (it.area === 'water' && it.type === 'treatment' && ['filter', 'purifier', 'uv'].includes(it.kind))
+    const dateless = it.area === 'kit' || (it.area === 'fuel' && it.type === 'stove') || (it.area === 'power' && it.type === 'light') || (it.area === 'water' && it.type === 'treatment' && ['filter', 'purifier', 'uv', 'ro'].includes(it.kind))
       || (it.area === 'hygiene' && !['sanitiser', 'wipes', 'bleach'].includes(it.type));      // bags, litter, soap and paper do not go off
     if (!entries.length && !dateless) b.undated++;
     for (const e of entries) {

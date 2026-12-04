@@ -4,7 +4,7 @@
 // A thing: { id, part (the part of the pillar it belongs to), tier (the rung of that part's ladder that asks for it; 0 = an
 //   option, never asked for), name, miss (how its lack reads in a few words), why, n (how many, where that is worth saying),
 //   g: [capability, kind] (a piece of gear the app can see) or s: [area, type] (a supply it can see); with neither, only the
-//   household can say it has it, who (who must not use it, or should ask first), skip (the household may say "not for us",
+//   household can say it has it, who (who must not use it, or should ask first), spot (how to tell a real one from a copy), skip (the household may say "not for us",
 //   which holds the rung as well as having it: nobody is asked to keep a medicine they cannot take) }.
 // What the app is told about a household's kit: a map of id to 'log' (it is logged), 'said' (the household says it has it),
 // 'skip' (it says the thing is not for it) or '' (neither).
@@ -28,7 +28,7 @@ export const KITS = [
   { id: 'shield', part: 'aid', tier: 0, name: 'A face shield for rescue breaths', miss: 'a face shield', why: 'A barrier between you and the person you are breathing for.' },
 
   // ---- bleeding ----
-  { id: 'tq', part: 'bleed', tier: 2, name: 'Tourniquet with a windlass', miss: 'a tourniquet at home', why: 'For bleeding from an arm or a leg that hard pressure does not stop. A made one is probably better than one improvised.', n: 'One where each adult is: each grab bag, the home kit, each vehicle. Keep another for practice.', g: ['aid', 'tourniquet'] },
+  { id: 'tq', part: 'bleed', tier: 2, name: 'Tourniquet with a windlass', miss: 'a tourniquet at home', spot: 'Real or fake: copies are common, and their rod bends or snaps. Buy one on the CoTCCC list, from its maker or a seller the maker names. A real one has a stiff rod with the maker’s mark moulded in.', why: 'For bleeding from an arm or a leg that hard pressure does not stop. A made one is probably better than one improvised.', n: 'One where each adult is: each grab bag, the home kit, each vehicle. Keep another for practice.', g: ['aid', 'tourniquet'] },
   { id: 'gauze', part: 'bleed', tier: 3, name: 'Packing gauze', miss: 'packing gauze', why: 'For a wound where a tourniquet cannot go. Gauze that helps blood clot is better; plain gauze works.', n: 'Two in a kit.', g: ['aid', 'gauze'] },
   { id: 'pressure', part: 'bleed', tier: 3, name: 'Pressure bandage', miss: 'a pressure bandage', why: 'Keeps the pressure on while your hands do the next thing.', n: 'One or two in a kit.', g: ['aid', 'pressure'] },
   { id: 'shears', part: 'bleed', tier: 4, name: 'Trauma shears', miss: 'trauma shears', why: 'Reach the wound through clothes.', g: ['aid', 'shears'] },
@@ -77,13 +77,13 @@ export const KITS = [
 
   // ---- hygiene: waste, and cleaning up after water ----
   { id: 'bin', part: 'waste', tier: 2, name: 'A bin with a lid', miss: 'a bin with a lid', why: 'Rubbish that is not collected stays shut in.' },
-  { id: 'boots', part: 'waste', tier: 4, name: 'Waterproof boots', miss: 'waterproof boots', why: 'Floodwater, and what it leaves behind, is dirty.' },
-  { id: 'wgloves', part: 'waste', tier: 4, name: 'Heavy gloves', miss: 'heavy gloves', why: 'Cleaning up after water is where hands get cut.', g: ['tools', 'workgloves'] },
-  { id: 'goggles', part: 'waste', tier: 4, name: 'Eye protection', miss: 'eye protection', why: 'Splashes of dirty water and of bleach.', g: ['tools', 'eyewear'] },
-  { id: 'cmask', part: 'waste', tier: 4, name: 'Masks', miss: 'masks', why: 'Mould and dust when a wet home is cleared.', g: ['aid', 'masks'] },
-  { id: 'cleaner', part: 'waste', tier: 4, name: 'Bleach or disinfectant', miss: 'bleach or disinfectant', why: 'Disinfects what floodwater touched. Never mix it with another cleaner.', s: ['hygiene', 'bleach'] },
-  { id: 'mop', part: 'waste', tier: 4, name: 'Mop, squeegee and buckets', miss: 'a mop and buckets', why: 'A home dried within a day or two does not grow mould.' },
-  { id: 'lids', part: 'waste', tier: 5, name: 'A lid or fine mesh on all stored water', miss: 'a lid on everything that holds water', why: 'Mosquitoes breed in open water. Empty, scrub or cover it once a week.' },
+  { id: 'boots', part: 'waste', tier: 5, name: 'Waterproof boots', miss: 'waterproof boots', why: 'Floodwater, and what it leaves behind, is dirty.' },
+  { id: 'wgloves', part: 'waste', tier: 5, name: 'Heavy gloves', miss: 'heavy gloves', why: 'Cleaning up after water is where hands get cut.', g: ['tools', 'workgloves'] },
+  { id: 'goggles', part: 'waste', tier: 5, name: 'Eye protection', miss: 'eye protection', why: 'Splashes of dirty water and of bleach.', g: ['tools', 'eyewear'] },
+  { id: 'cmask', part: 'waste', tier: 5, name: 'Masks', miss: 'masks', why: 'Mould and dust when a wet home is cleared.', g: ['aid', 'masks'] },
+  { id: 'cleaner', part: 'waste', tier: 5, name: 'Bleach or disinfectant', miss: 'bleach or disinfectant', why: 'Disinfects what floodwater touched. Never mix it with another cleaner.', s: ['hygiene', 'bleach'] },
+  { id: 'mop', part: 'waste', tier: 5, name: 'Mop, squeegee and buckets', miss: 'a mop and buckets', why: 'A home dried within a day or two does not grow mould.' },
+  { id: 'lids', part: 'waste', tier: 4, name: 'A lid or fine mesh on all stored water', miss: 'a lid on everything that holds water', why: 'Mosquitoes breed in open water. Empty, scrub or cover it once a week.' },
 ];
 
 export const kitItem = id => KITS.find(k => k.id === id) || null;

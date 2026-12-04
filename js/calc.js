@@ -141,8 +141,29 @@ export function powerFor(s, away) {
 
 /** How far a household can cut back, least to most comfortable. A device is kept on from its own level upward. */
 export const KEEP = ['bare', 'basic', 'comfort'];
-/** The share of a power station's energy that reaches a device on its mains socket: the rest is lost making mains power. */
-export const AC_EFF = 0.85;
+// A power station's mains socket costs twice. Turning stored power into mains power loses a share of it, and the socket burns
+// a few watts for every hour it is on, whatever is plugged in. The second cost is what sinks a small device: in one test of
+// stations in 2026 a 34 W light got 49 to 70% of the watt-hours on the label, and a 380 W load got 90%. Both are counted here:
+//   stored power used = the device's energy / AC_EFF + the socket's idle watts × the hours the socket is on
+// With 0.9 and 19 W this gives 60% at 34 W, the middle unit of that test, and 86% at 380 W, which is the 85% that makers plan
+// with. The three units in the test idle at about 11, 19 and 32 W by this sum, so 19 W is an estimate until the household gives
+// its own: the figure in its station's manual, or one worked out from a run-down (idleFrom).
+/** The share of a power station's energy that reaches a device on its mains socket while it runs. */
+export const AC_EFF = 0.9;
+/** The watts a power station burns to keep its mains socket on: the middle of three tested units, and the span between them. An estimate. */
+export const IDLE_EST = 19, IDLE_SPAN = [11, 32];
+/** The idle watts counted for this household: its own figure when it has given one. */
+export const idleW = s => { const v = num(s && s.idleW); return v !== null && v >= 0 ? v : IDLE_EST; };
+/**
+ * A station's idle watts from one run-down: it held capWh, and ran a device of loadW on its mains socket for hours, from full to
+ * empty. Null when the figures cannot be right: nothing given, or the device alone would have taken more than the station held.
+ */
+export function idleFrom(capWh, loadW, hours) {
+  const c = num(capWh), w = num(loadW), h = num(hours);
+  if (!(c > 0) || !(w > 0) || !(h > 0)) return null;
+  const idle = c / h - w / AC_EFF;
+  return idle < -0.5 ? null : Math.max(0, Math.round(idle));
+}
 
 // ---------- a power bank: what is stored in it, and what it gives ----------
 // A power piece's cap is the watt-hours stored in it: the figure printed on its label, or mAh × 3.7 V when the label gives only
@@ -203,7 +224,8 @@ export function dutyOf(kind, s) {
 /**
  * Wh a day one listed device takes from stored power. d: { w, h, duty?, wh?, n?, usb? }. wh, when given, is its Wh a day outright
  * (a fridge's label, say). For a fridge or an air-con the share of its rated watts it draws comes from the household's climate (s). A device on a mains socket costs more
- * than it uses, because the power station has to make mains power; one on USB or DC is counted as it is.
+ * than it uses, because the power station has to make mains power; one on USB or DC is counted as it is. What the socket burns
+ * for being on is not in this figure: it is counted once for the household (idleWh).
  */
 export function deviceWh(d, s) {
   if (!d) return 0;
@@ -220,7 +242,65 @@ export function devicesWh(s, posture) {
   const list = s && Array.isArray(s.devices) ? s.devices : [];
   if (!list.length) return null;
   const at = KEEP.indexOf(posture || W.postureOf(s));
-  return list.reduce((x, d) => x + (Math.max(0, KEEP.indexOf(d.keep)) <= at ? deviceWh(d, s) : 0), 0);
+  return list.reduce((x, d) => x + (Math.max(0, KEEP.indexOf(d.keep)) <= at ? deviceWh(d, s) : 0), 0) + idleWh(s, posture);
+}
+/** The wall-plug devices kept on at a posture (the household's own, unless one is given). */
+const plugged = (s, posture) => { const at = KEEP.indexOf(posture || W.postureOf(s)); return (s && Array.isArray(s.devices) ? s.devices : []).filter(d => d && !d.usb && Math.max(0, KEEP.indexOf(d.keep)) <= at); };
+/**
+ * The hours a day the mains socket is on at a posture. The app does not know when each device runs, so it counts them one after
+ * another, and never more than a day: a household that runs them together and switches the socket off does better than this.
+ */
+export const socketHours = (s, posture) => Math.min(24, plugged(s, posture).reduce((x, d) => x + Math.max(0, Math.min(24, num(d.h) ?? 24)), 0));
+/** Wh a day the mains socket burns for being on, at a posture. 0 with nothing on a wall plug. */
+export const idleWh = (s, posture) => idleW(s) * socketHours(s, posture);
+/**
+ * The device that would save the most stored power on USB or DC, among those that can be run that way with a lead (DC):
+ * { d, save (Wh a day) }, or null. kinds: the device kinds that take such a lead.
+ */
+export function usbSaver(s, kinds, posture) {
+  const now = devicesWh(s, posture);
+  if (now === null) return null;
+  let best = null;
+  for (const d of plugged(s, posture)) {
+    if (!(kinds || []).includes(d.kind)) continue;
+    const save = now - devicesWh({ ...s, devices: s.devices.map(x => (x === d ? { ...x, usb: true } : x)) }, posture);
+    if (save > 0.5 && (!best || save > best.save)) best = { d, save };
+  }
+  return best;
+}
+
+// ---------- long-life food and heat ----------
+// Long shelf lives are quoted for a room at 24°C or cooler (the home storage guidance of the Church of Jesus Christ of Latter-day
+// Saints; food scientists at Brigham Young University call temperature the most important factor). A table from Utah State
+// University's extension service halves the life for about every 6°C above that. So in a warm room a long-life food is due to be
+// eaten and replaced sooner than its date. This moves the day to rotate it, and nothing else: the food still counts in full until
+// its own date, because the date is the maker's and the heat is an estimate.
+/** A food logged with five years or more to its date was bought to keep: that is long-life food here. */
+export const LONG_LIFE_DAYS = 1826;
+export const COOL_C = 24, HALF_C = 6;
+/** Whether an item is long-life food: its date is five years or more after the day it was logged. */
+export function longLife(it, today) {
+  if (!it || it.area !== 'food' || !it.bestBefore) return false;
+  const from = String(it.createdAt || '').slice(0, 10) || today;
+  return !!from && dayNum(it.bestBefore) - dayNum(from) >= LONG_LIFE_DAYS;
+}
+/**
+ * The room long-life food is kept in: { said ('yes' it is cooled, 'no' it is not, '' not said), tempC (the average of the
+ * household's hottest month, or null until its climate is known), warm (not cooled, and over 24°C), factor (the share of a shelf
+ * life that is left in that room: 1 unless warm), speed (how many times faster food ages there) }.
+ */
+export function foodRoom(s) {
+  const said = s && (s.foodCool === 'yes' || s.foodCool === 'no') ? s.foodCool : '', c = climateOf(s), tempC = c ? c.mean : null;
+  const warm = said === 'no' && tempC !== null && tempC > COOL_C, factor = warm ? Math.pow(0.5, (tempC - COOL_C) / HALF_C) : 1;
+  return { said, tempC, warm, factor, speed: 1 / factor };
+}
+/** The day to rotate a long-life food by, in a warm room: earlier than its date, by the room's factor. '' when its own date stands. */
+export function rotateBy(it, s, today) {
+  const room = foodRoom(s);
+  if (!room.warm || !longLife(it, today)) return '';
+  const from = String(it.createdAt || '').slice(0, 10) || today, span = dayNum(it.bestBefore) - dayNum(from);
+  const t = new Date((dayNum(from) + Math.round(span * room.factor)) * 86400000);
+  return t.getUTCFullYear() + '-' + String(t.getUTCMonth() + 1).padStart(2, '0') + '-' + String(t.getUTCDate()).padStart(2, '0');
 }
 
 /** kcal per adult a day. Bare minimum eats the survival ration; Basic and Comfortable eat the standard one. */
@@ -261,6 +341,7 @@ function usable(item, scn, s, today) {
   if (!((num(item.qty) || 0) > 0)) return false;
   if (Array.isArray(scn.locations) && scn.locations.length) { if (!scn.locations.includes(item.location)) return false; }
   else if (elsewhere(item, s) || reserved(item, s)) return false;      // kept at a safe house, or held back in a grab bag: only a scenario that names the place counts it
+  if (W.tabsOff(item, today)) return false;          // chlorine past its date never counts: tablets by the pack, bleach a year from the day it was logged
   const d = daysLeft(item.bestBefore, today);
   if (d !== null && d < 0) {
     if (item.area === 'medical') return false;       // medicine past its expiry never counts
@@ -492,8 +573,8 @@ export function gaps(scenarios, items, s, today, labelOf) {
   return [...out.values()].sort((a, b) => place(a) - place(b) || first(a) - first(b) || a.soonest - b.soonest || rank(a.need) - rank(b.need) || a.label.localeCompare(b.label));
 }
 
-/** Plain totals of what is in stock, ignoring scenarios. */
-export function totals(items) {
+/** Plain totals of what is in stock, ignoring scenarios. today, when given, leaves chlorine past its date out of what can be made safe. */
+export function totals(items, today) {
   const t = { water: 0, wash: 0, treat: 0, kcal: 0, protein: 0, fuel: 0, power: 0, rows: 0, drafts: 0, estimates: 0, uncounted: 0, byArea: {} };
   for (const it of items) {
     if (it.deleted) continue;
@@ -511,7 +592,7 @@ export function totals(items) {
     else if (it.area === 'power') t.power += q * (whGives(it) || 0);
   }
   // Treatment is counted by what it can make safe, not by the litres on each label: a filter alone makes none (water.js).
-  t.treat = W.safeOf(items.filter(it => it.area === 'water')).litres;
+  t.treat = W.safeOf(items.filter(it => it.area === 'water'), today).litres;
   return t;
 }
 

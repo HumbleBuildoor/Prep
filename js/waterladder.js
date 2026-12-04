@@ -11,10 +11,12 @@
 //   d3, d7, d14        the ladder's own checks: drinking water for three days, a week, two weeks (or all the home holds)
 //   second             three days of water kept at a second place that can be reached
 //   fillSaid           what could be filled has been listed
-//   fillL, fillDrink   litres that could be filled in all, and of those the litres fit to drink
+//   fillL, fillDrink   litres that could be filled in all, and of those the litres fit to drink (clean and lidded)
 //   D                  litres to drink in a day at home with the power off
 //   boil               water can be boiled: a hob that works in a cut, or a stove with fuel
-//   has                { filter, tablets, purifier, uv }: what is logged to make water safe
+//   has                { filter, tablets, purifier, uv, ro }: what is logged to make water safe, and counts. Chlorine past its
+//                      date is not in it, and neither is a reverse osmosis unit that needs the taps
+//   stale              chlorine is logged, and all of it is past its date
 //   ways               the ways to make water safe that count
 //   sources            water near the home has been named
 //   carryL, adults     litres of lidded containers to carry water in, and the adults who would carry them
@@ -23,7 +25,13 @@
 // say it too), either (the household's word is enough when the app cannot see it), need (what is missing, when auto fails),
 // say (what to say, when its word is missing) }.
 
-const GAP_H = 55;      // hours: the dry half of a cycle of two days on and two days off
+export const LINE_DAYS = 14;      // days: the Essential line. A week stored, and lidded containers that fill the rest
+const H = c => c.has || {};
+/** The litres of containers still missing to carry the home from what it stores to two weeks. */
+const fillGap = c => Math.max(0, LINE_DAYS * (c.D || 0) - (c.drinkL || 0) - (c.fillDrink || 0));
+const fills = c => c.D > 0 && fillGap(c) < 1e-9;
+const fillNeed = c => (c.D > 0 ? `lidded containers for ${Math.ceil(fillGap(c) - 1e-9).toLocaleString('en-US')} L more` : 'say who lives here');
+const germs = c => (!!H(c).filter && !!H(c).tablets) || !!H(c).purifier || !!H(c).ro;
 
 export const PARTS = [
   { id: 'stored', name: 'Stored', what: 'Water kept at home, ready to drink', rungs: [
@@ -35,18 +43,19 @@ export const PARTS = [
   ] },
   { id: 'fill', name: 'Fill', what: 'What could be filled when a cut is coming', rungs: [
     { id: 'f1', tier: 1, band: 'low', name: 'Pots and pails', test: 'Whatever is in the kitchen, listed as what you would fill', auto: c => !!c.fillSaid && c.fillL > 0, need: 'say what you could fill' },
-    { id: 'f2', tier: 2, band: 'ess', name: 'Lidded containers for a 55-hour gap', test: 'Clean, lidded containers that hold drinking water for 55 hours: the dry half of two days on, two days off', auto: c => c.D > 0 && c.fillDrink >= c.D * GAP_H / 24 - 1e-9, need: 'containers for 55 hours of drinking' },
-    { id: 'f3', tier: 3, band: 'backup', name: 'Fold-flat, kept empty for this', test: 'Containers for the 55-hour gap that fold flat and are kept empty for the purpose, so filling takes minutes', auto: c => c.D > 0 && c.fillDrink >= c.D * GAP_H / 24 - 1e-9, ask: true, need: 'containers for 55 hours of drinking', say: 'say they are kept empty' },
+    { id: 'f2', tier: 2, band: 'ess', name: 'Lidded containers for the rest of two weeks', test: 'Clean, lidded containers, kept empty, that hold the drinking water between what you store and two weeks. With two weeks stored, nothing more is asked', auto: fills, need: fillNeed },
+    { id: 'f3', tier: 3, band: 'backup', name: 'Fold-flat, kept empty for this', test: 'The same containers, of a kind that folds flat and is kept empty for the purpose, so filling takes minutes', auto: fills, ask: true, need: fillNeed, say: 'say they are kept empty' },
     { id: 'f4', tier: 4, band: 'longer', name: 'A tub liner or a drum', test: '100 L or more to fill, in a liner that makes the bath hold clean water, or a drum with a pump', auto: c => c.fillL >= 100, ask: true, need: '100 L to fill', say: 'say it is a liner or a drum' },
     { id: 'f5', tier: 5, band: 'grail', name: 'A plumbed reserve tank', test: 'A tank on the supply that fills itself and holds water when the mains stop. For landed homes', ask: true, say: 'say you have one' },
   ] },
   { id: 'safe', name: 'Make safe', what: 'What makes found water safe to drink', rungs: [
     { id: 'm1', tier: 1, band: 'low', name: 'A pot and a stove', test: 'Water at a rolling boil for a minute. It works for as long as there is fuel', auto: c => !!c.boil, need: 'a way to boil water' },
-    { id: 'm2', tier: 2, band: 'ess', name: 'Chlorine, a UV pen or a purifier', test: 'Plain bleach and a dropper, or tablets, logged with the litres they treat. A UV pen stands here too, and so does a purifier', auto: c => !!(c.has || {}).tablets || !!(c.has || {}).uv || !!(c.has || {}).purifier, need: 'water tablets' },
-    { id: 'm3', tier: 3, band: 'ess', name: 'Every kind of germ, two ways', test: 'A filter and tablets together, or a purifier alone, cover bacteria, viruses and parasites; and the house has two ways to make water safe', auto: c => ((!!(c.has || {}).filter && !!(c.has || {}).tablets) || !!(c.has || {}).purifier) && c.ways >= 2,
-      need: c => ((c.has || {}).purifier ? 'a second way to make water safe' : !(c.has || {}).filter ? 'a water filter' : !(c.has || {}).tablets ? 'water tablets' : 'a second way to make water safe') },
-    { id: 'm4', tier: 4, band: 'gear', name: 'A purifier, proven', test: 'One piece tested for all three kinds of germ: NSF P231 or P248, the EPA guide standard, or 2 stars or more from the WHO', auto: c => !!(c.has || {}).purifier, need: 'a purifier tested for viruses too' },
-    { id: 'm5', tier: 5, band: 'grail', name: 'A stage for chemicals', test: 'A purifier, with a stage that has its own claims for chemicals (NSF/ANSI 53 or 58), spare elements and chlorine test strips', auto: c => !!(c.has || {}).purifier, ask: true, need: 'a purifier tested for viruses too', say: 'say you have the stage and spares' },
+    { id: 'm2', tier: 2, band: 'ess', name: 'Chlorine in date, a UV pen or a purifier', test: 'Plain bleach and a dropper, or tablets, in date and logged with the litres they treat. Bleach counts for a year. A UV pen stands here too, and so does a purifier', auto: c => !!H(c).tablets || !!H(c).uv || !!H(c).purifier || !!H(c).ro,
+      need: c => (c.stale ? 'chlorine in date: yours is past it' : 'water tablets') },
+    { id: 'm3', tier: 3, band: 'ess', name: 'Every kind of germ, two ways', test: 'A filter and tablets together, or a purifier alone, cover bacteria, viruses and parasites; and the house has two ways to make water safe', auto: c => germs(c) && c.ways >= 2,
+      need: c => (germs(c) ? 'a second way to make water safe' : !H(c).filter ? 'a water filter' : c.stale ? 'chlorine in date: yours is past it' : 'water tablets') },
+    { id: 'm4', tier: 4, band: 'gear', name: 'A purifier, proven', test: 'One piece tested for all three kinds of germ: NSF P231 or P248, the EPA guide standard, or 2 stars or more from the WHO', auto: c => !!H(c).purifier, need: 'a purifier tested for viruses too' },
+    { id: 'm5', tier: 5, band: 'grail', name: 'A stage for chemicals', test: 'A purifier with a stage that has its own claims for chemicals (NSF/ANSI 53 or 58), or a reverse osmosis unit that runs by hand or on its own battery; and spare elements for it', auto: c => !!H(c).purifier || !!H(c).ro, ask: true, need: 'a purifier with a chemical stage, or reverse osmosis that needs no mains', say: 'say you have the stage and spares' },
   ] },
   { id: 'fetch', name: 'Fetch', what: 'Water brought in from outside', rungs: [
     { id: 'g1', tier: 1, band: 'low', name: 'Knowing where to go', test: 'You know where water was handed out last time, or where the nearest source is', auto: c => !!c.sources, either: true, need: 'find water near you' },

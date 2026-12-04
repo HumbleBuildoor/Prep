@@ -38,7 +38,7 @@ import * as H from './health.js';
 import * as KT from './kits.js';
 import * as T3 from './three.js';
 
-const APP_VERSION = '1.88.0';
+const APP_VERSION = '1.89.0';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -452,7 +452,7 @@ const CHECK_DAYS = TD.CHECK_DAYS;
 
 // ---------- item display ----------
 /** Gear that is owned and used again: no amount to use up and no date to run out on. A filter, a purifier and a UV pen are; tablets are used up and do expire. */
-const reusable = it => C.isGear(it) || it.area === 'kit' || (it.area === 'water' && it.type === 'treatment' && ['filter', 'purifier', 'uv'].includes(it.kind));
+const reusable = it => C.isGear(it) || it.area === 'kit' || (it.area === 'water' && it.type === 'treatment' && ['filter', 'purifier', 'uv', 'ro'].includes(it.kind));
 /**
  * What to do so that water which is not known to be safe counts as drinkable, for what is already there. gap is water.js's own
  * word for what is missing. loc is the bag it is about ("Bag 1", "the bags"), or '' for the home.
@@ -461,8 +461,10 @@ const treatStep = (gap, loc) => (gap === 'virus' ? `${loc ? `The water filter in
   : gap === 'parasite' ? `Water tablets alone miss a tough parasite, so they are not counted on their own. Add a water filter${loc ? ` in ${loc}` : ''}, to use before them.`
   : gap === 'unknown' ? `Say what ${loc ? `the water treatment in ${loc}` : 'your water treatment'} is: a filter, tablets, a purifier or a UV pen. Until then it is not counted.`
   : gap === 'litres' ? `Add the litres ${loc ? `the water treatment in ${loc}` : 'your water treatment'} can treat, from its label, so that it counts.`
+  : gap === 'stale' ? `${loc ? `The chlorine in ${loc}` : 'Your chlorine'} is past its date, so it is not counted. Replace it: tablets by the date on the pack, bleach every year.`
+  : gap === 'tap' ? `${loc ? `The reverse osmosis unit in ${loc}` : 'Your reverse osmosis unit'} works only while the taps run, so it is not counted for a cut. Add a purifier, or a filter with tablets.`
   : loc ? `Put a way to make water safe in ${loc}: a purifier, or a filter with tablets.` : 'Get a way to make water safe: a purifier, or a filter with tablets.');
-const treatAdd = gap => ({ virus: '+ water tablets', parasite: '+ a water filter', unknown: 'say what it is', litres: '+ its litres' }[gap] || '+ a purifier, or filter and tablets');
+const treatAdd = gap => ({ virus: '+ water tablets', parasite: '+ a water filter', unknown: 'say what it is', litres: '+ its litres', stale: '+ chlorine in date' }[gap] || '+ a purifier, or filter and tablets');
 function dueInfo(it) {
   const due = C.nextDue(it);
   if (!due.date) {
@@ -484,7 +486,7 @@ function capText(it) {
   const c = C.num(it.cap);
   switch (it.area) {
     case 'food': return C.num(it.kcal) !== null ? `${n0(it.kcal)} kcal a pack` : '';
-    case 'water': return c === null ? '' : it.type === 'treatment' ? ({ filter: `filters ${n0(c)} L each`, tablets: `disinfects ${n0(c)} L each`, purifier: `makes ${n0(c)} L safe each`, uv: `makes ${n0(c)} L safe each` }[it.kind] || `treats ${n0(c)} L each`) : `${n1(c)} L each`;
+    case 'water': return c === null ? '' : it.type === 'treatment' ? ({ filter: `filters ${n0(c)} L each`, tablets: `disinfects ${n0(c)} L each`, purifier: `makes ${n0(c)} L safe each`, uv: `makes ${n0(c)} L safe each`, ro: it.offgrid ? `makes ${n0(c)} L safe each` : `treats ${n0(c)} L each, while the taps run` }[it.kind] || `treats ${n0(c)} L each`) : `${n1(c)} L each`;
     case 'fuel': return c !== null ? `${n0(c)} min each` : '';
     case 'power': return c !== null ? `${n0(C.whStored(it))} Wh each` : '';
     case 'medical': case 'hygiene': return healthMeta(it);
@@ -1142,6 +1144,16 @@ function openFit() {
 // ---------- power you use in a cut ----------
 /** Days of stored power at home with everything off, at one posture. null when no stored power is logged. */
 const powerDays = posture => { const d = (stopDays({ posture }).find(x => x.id === 'power') || {}).days; return d === null || d === undefined ? null : d; };
+const PLUG = '<path d="M9 3v5M15 3v5M7 8h10v3a5 5 0 0 1-10 0zM12 16v5"/>';
+/**
+ * What the mains socket costs, at the first level of cutting back where a wall-plug device runs: { pos, at (that level in a
+ * word, '' at Bare minimum), idle (Wh a day), hours, saver (the device that would save the most on USB or DC, or null) }. Null
+ * when nothing listed runs from a wall plug.
+ */
+function socketNow() {
+  const s = S.settings, pos = C.KEEP.find(p => C.idleWh(s, p) > 0);
+  return pos ? { pos, at: pos === 'bare' ? '' : (DEV.KEEPS.find(k => k[0] === pos) || ['', ''])[1], idle: C.idleWh(s, pos), hours: C.socketHours(s, pos), saver: C.usbSaver(s, DEV.DC_KINDS, pos) } : null;
+}
 const KEEP_NOTE = { bare: 'On whatever happens. It counts toward your rank.', basic: 'Off at Bare minimum.', comfort: 'On only when Comfortable.' };
 /** What a listed device is set to, in a few words: 58 W × 8 h, or the Wh a day it was given outright. */
 const devSpec = d => { const duty = C.dutyOf(d.kind, S.settings) ?? C.num(d.duty); return (C.num(d.wh) !== null ? `${n0(d.wh)} Wh a day` : `${n0(d.w)} W × ${n1(d.h)} h${duty !== null ? ` × ${Math.round(duty * 100)}%` : ''}`) + (d.usb ? ' · USB or DC' : ''); };
@@ -1165,7 +1177,7 @@ function openPowerUse() {
       return true;
     };
     const list = () => {
-      const devs = devsOf(), own = ownUse(), pos = WT.postureOf(s), at = C.KEEP.indexOf(pos);
+      const devs = devsOf(), own = ownUse(), pos = WT.postureOf(s), at = C.KEEP.indexOf(pos), own0 = C.num(s.idleW) !== null, sock = socketNow(), saver = sock && sock.saver;
       const rows = DEV.KEEPS.map(([id, name]) => ({ id, name, wh: C.powerFor({ ...s, posture: id }, false), days: powerDays(id) }));
       const top = Math.max(0.0001, ...rows.map(r => r.days || 0)), logged = rows.some(r => r.days !== null);
       dlg.innerHTML = `<div class="dlg puse"><div class="dlg-head"><h2>Power you use in a cut</h2><button class="btn small" type="button" data-x="close">Close</button></div>
@@ -1177,7 +1189,10 @@ function openPowerUse() {
         <ul class="pdevs"><li class="pdev fixed"><span class="pd-ico">${svg(AREA_ICON.power)}</span><span class="pd-main"><b>Phones and one light</b><small>always on</small></span><b class="pd-wh">${n0(C.powerFloor(s))} Wh</b></li>
           ${devs.map(d => { const off = Math.max(0, C.KEEP.indexOf(d.keep)) > at, n = Math.max(1, Math.round(C.num(d.n) || 1)), keep = (DEV.KEEPS.find(k => k[0] === d.keep) || DEV.KEEPS[1])[1];
             return `<li><button class="pdev${off ? ' off' : ''}" type="button" data-dev="${esc(d.id)}" aria-label="${esc(d.name)}${n > 1 ? `, ${n} of them` : ''}: ${n0(C.deviceWh(d, s))} Wh a day, kept on at ${keep}${off ? ', so off now' : ''}. Change it."><span class="pd-ico">${svg(DEV.kindOf(d.kind).icon)}</span>
-              <span class="pd-main"><b>${esc(d.name)}${n > 1 ? ` × ${n}` : ''}</b><small>${esc(devSpec(d))} · ${keep}${d.est ? ' · typical' : ''}</small></span><b class="pd-wh">${n0(C.deviceWh(d, s))} Wh</b><i aria-hidden="true">›</i></button></li>`; }).join('')}</ul>
+              <span class="pd-main"><b>${esc(d.name)}${n > 1 ? ` × ${n}` : ''}</b><small>${esc(devSpec(d))} · ${keep}${d.est ? ' · typical' : ''}</small></span><b class="pd-wh">${n0(C.deviceWh(d, s))} Wh</b><i aria-hidden="true">›</i></button></li>`; }).join('')}
+          ${devs.some(d => !d.usb) ? `<li><button class="pdev idle" type="button" data-x="idle" aria-label="Making mains power: ${n0(C.idleWh(s))} Wh a day. Your station's socket burns ${n0(C.idleW(s))} watts for the ${n1(C.socketHours(s))} hours it is on${own0 ? '' : ', a typical figure'}. Change it."><span class="pd-ico">${svg(PLUG)}</span>
+              <span class="pd-main"><b>Making mains power</b><small>${n0(C.idleW(s))} W × ${n1(C.socketHours(s))} h socket on${own0 ? '' : ' · typical'}</small></span><b class="pd-wh">${n0(C.idleWh(s))} Wh</b><i aria-hidden="true">›</i></button></li>` : ''}</ul>
+        ${saver ? `<p class="note pnudge">${svg(TP_ICON.sun)}<span>On USB or DC, ${esc(saver.d.name)} would save <b>${n0(saver.save)} Wh</b> a day${sock.at ? ` at ${esc(sock.at)}` : ''}.</span></p>` : ''}
         <span class="mono">Add a device</span>
         <div class="ptiles">${DEV.KINDS.map(k => `<button class="ptile" type="button" data-add="${k.id}">${svg(k.icon)}<b>${esc(k.name)}</b></button>`).join('')}</div>
         ${devs.length ? '' : `<span class="mono">Or type one figure</span>
@@ -1188,7 +1203,7 @@ function openPowerUse() {
     };
     const out = () => {
       const o = el('pd-out');
-      if (o && edit) o.innerHTML = `<b>${n0(C.deviceWh(edit, s))} Wh</b><span>a day from your stored power${edit.usb ? '' : ', with the 15% a wall plug loses'}</span>`;
+      if (o && edit) o.innerHTML = `<b>${n0(C.deviceWh(edit, s))} Wh</b><span>a day from your stored power${edit.usb ? '' : ', with the 10% a wall plug loses. The socket itself is counted once, in the list'}</span>`;
     };
     const editor = () => {
       const d = edit, k = DEV.kindOf(d.kind), isNew = !devsOf().some(x => x.id === d.id), kwh = C.num(d.wh) !== null ? Math.round(d.wh * 365 / 100) / 10 : '';
@@ -1209,12 +1224,29 @@ function openPowerUse() {
         <div class="dlg-foot">${isNew ? '' : '<button class="btn small danger" type="button" data-x="remove">Remove</button>'}<button class="btn primary grow" type="button" data-x="keep">Save</button></div></div>`;
       out();
     };
-    const paint = () => (edit ? editor() : list());
+    // The socket's own cost: the household's figure for its station, from the manual or from one run-down.
+    const idler = () => {
+      const mine = C.num(s.idleW), st = live().filter(i => i.area === 'power' && i.type === 'station' && (C.num(i.qty) || 0) > 0 && C.num(i.cap) !== null), cap = st.length === 1 ? C.whStored(st[0]) : '';
+      dlg.innerHTML = `<div class="dlg puse pedit"><div class="dlg-head"><span class="thg-h"><span class="th-ico">${svg(PLUG)}</span><h2>Making mains power</h2></span><button class="btn small" type="button" data-x="back">Back</button></div>
+        <div class="pd-out" role="status"><b>${n0(C.idleW(s))} W</b><span>burned for every hour the mains socket is on${mine === null ? ' · a typical figure' : ' · your own figure'}</span></div>
+        <div class="pidle" role="img" aria-label="In one test a 34 watt light got 60% of a station's stored power, and a 380 watt load got 86%. The smaller the device, the more the socket costs.">${[[34, 'A 34 W light'], [380, 'A 380 W load']].map(([w, nm]) => { const sh = Math.round(w / (w / C.AC_EFF + C.idleW(s)) * 100); return `<span class="mono">${nm}</span><span class="bar"><i style="width:${sh}%"></i></span><b>${sh}%</b>`; }).join('')}</div>
+        <p class="note">A power station burns a few watts for every hour its mains socket is on, whatever is plugged in. Small devices lose the most. Three tested stations burned about ${C.IDLE_SPAN[0]}, ${C.IDLE_EST} and ${C.IDLE_SPAN[1]} W. Yours is in its manual as idle or no-load power.</p>
+        <label class="f">Idle watts of your station<input id="pi-w" type="number" inputmode="decimal" min="0" max="200" step="1" placeholder="${C.IDLE_EST}" value="${esc(mine === null ? '' : mine)}"></label>
+        <details class="why"><summary class="mono">Or work it out from one run-down</summary>
+          <p class="note">Charge the station full. Run one device on its mains socket until it stops, and time it.</p>
+          <div class="grid2"><label class="f">Station, Wh<input id="pi-cap" type="number" inputmode="decimal" min="0" step="1" value="${esc(cap)}"></label><label class="f">Device, watts<input id="pi-load" type="number" inputmode="decimal" min="0" step="1"></label></div>
+          <label class="f">Hours it ran<input id="pi-h" type="number" inputmode="decimal" min="0" step="0.1"></label>
+          <button class="btn small" type="button" data-x="idle-calc">Work it out</button></details>
+        <p class="err" id="pi-err" hidden></p>
+        <div class="dlg-foot">${mine === null ? '' : '<button class="btn small" type="button" data-x="idle-clear">Use typical</button>'}<button class="btn primary grow" type="button" data-x="idle-save">Save</button></div></div>`;
+    };
+    const paint = () => (edit && edit.idle ? idler() : edit ? editor() : list());
     paint();
     dlg.oninput = e => {
       const id = e.target.id, n = C.num(e.target.value);
       if (id === 'pu-wh') return err('pu-err', '');
-      if (!edit) return;
+      if (id.startsWith('pi-')) return err('pi-err', '');
+      if (!edit || edit.idle) return;
       if (id === 'pd-name') edit.name = e.target.value;
       else if (id === 'pd-w') { edit.w = n; delete edit.wh; if (el('pd-kwh')) el('pd-kwh').value = ''; }
       else if (id === 'pd-h') edit.h = n;
@@ -1228,6 +1260,16 @@ function openPowerUse() {
       if (!x) return;
       if (x.x === 'close') return dlg.close();
       if (x.x === 'back') { edit = null; return paint(); }
+      if (x.x === 'idle') { edit = { idle: true }; return paint(); }
+      if (x.x === 'idle-calc') { const v = C.idleFrom(el('pi-cap').value, el('pi-load').value, el('pi-h').value); if (v === null) return err('pi-err', 'Check the three figures: the device alone would have used more than the station holds.'); el('pi-w').value = v; return err('pi-err', ''); }
+      if (x.x === 'idle-clear' || x.x === 'idle-save') {
+        const raw = el('pi-w').value.trim(), v = C.num(raw), before = rankNow();
+        if (x.x === 'idle-save' && raw !== '' && (v === null || v < 0 || v > 200)) return err('pi-err', 'Type the watts, from 0 to 200.');
+        if (x.x === 'idle-clear' || raw === '') delete s.idleW; else s.idleW = Math.round(v * 10) / 10;
+        edit = null;
+        if (await store(C.num(s.idleW) === null ? `Back to the typical ${C.IDLE_EST} W.` : `Your station's ${n0(s.idleW)} W is now counted.`, before)) paint();
+        return;
+      }
       if (x.add) { const k = DEV.kindOf(x.add); edit = { id: uid(), kind: k.id, name: k.id === 'other' ? '' : k.name, w: k.w, h: k.h, n: 1, keep: k.keep, usb: false, est: k.w !== null }; return paint(); }
       if (x.dev) { const d = devsOf().find(d => d.id === x.dev); if (d) { edit = { ...d }; paint(); } return; }
       if (x.keep && edit) { edit.keep = x.keep; return paint(); }
@@ -1263,7 +1305,7 @@ function supplyBoard(area) {
   const s = S.settings, all = live().filter(it => uiArea(it.area) === area), loc = s.locations.includes(S.f.loc) ? S.f.loc : '';
   const amt = its => { const t = C.totals(its); return area === 'water' ? t.water : area === 'food' ? t.kcal : t.power; };
   const unit = area === 'water' ? 'L' : area === 'food' ? 'kcal' : 'Wh', said = area === 'water' ? 'litres of drinking water' : area === 'food' ? 'kcal of food' : 'Wh of stored power';
-  const mine = loc ? all.filter(it => it.location === loc) : all, t = C.totals(mine), n = amt(mine), fmt = v => (area === 'water' ? n1(v) : n0(v));
+  const mine = loc ? all.filter(it => it.location === loc) : all, t = C.totals(mine, today()), n = amt(mine), fmt = v => (area === 'water' ? n1(v) : n0(v));
   const by = s.locations.map(l => ({ l, n: all.filter(it => it.location === l).length, a: amt(all.filter(it => it.location === l)) })).filter(x => x.n);
   const d = (stopDays().find(x => x.id === area) || {}).days, days = readDays(d);
   const lights = mine.filter(it => it.area === 'power' && it.type === 'light').length;
@@ -1299,9 +1341,9 @@ const WP_ICON = { stored: (GEAR.CATALOG.water.find(t => t.key === 'bottle') || {
 function waterCtx() {
   const s = S.settings, a = (s.situation || {}).answers || {}, all = levelChecks(), ok = n => (all[n] || []).some(c => c.id === 'water' && c.ok);
   const items = live(), home = items.filter(i => i.area === 'water' && C.atHome(i, s)), hold = HOLD.read(s), sums = HOLD.fillSums(hold.fill || []);
-  const tj = (waysNow().jobs || []).find(j => j.id === 'treat') || { n: 0, ways: [] };
+  const tj = (waysNow().jobs || []).find(j => j.id === 'treat') || { n: 0, ways: [] }, sf = WT.safeOf(home, today());
   return { drinkL: C.totals(home).water, d3: ok(20), d7: ok(50), d14: ok(60), second: Object.values(all).flat().some(c => String(c.id).startsWith('stock@') && c.ok),
-    fillSaid: hold.fill !== null, fillL: sums.drink + sums.wash, fillDrink: sums.drink, D: waterDay().D, boil: tj.ways.some(w => w.have && (w.id === 'stove' || String(w.id).startsWith('hob'))), has: WT.safeOf(home).has, ways: tj.n,
+    fillSaid: hold.fill !== null, fillL: sums.drink + sums.wash, fillDrink: sums.drink, D: waterDay().D, boil: tj.ways.some(w => w.have && (w.id === 'stove' || String(w.id).startsWith('hob'))), has: sf.has, stale: sf.stale > 0 && !sf.has.tablets, ways: tj.n,
     sources: [].concat(a.source || []).some(x => ['pool', 'river', 'rain'].includes(x)), adults: adultsN(),
     carryL: items.filter(i => GEAR.holdsWater(i) && i.kind !== 'bottle').reduce((x, i) => x + (C.num(i.qty) || 0) * (C.num(i.holdsL) || 0), 0) };
 }
@@ -1353,7 +1395,8 @@ function openWaterPart(id) {
   });
 }
 /**
- * The figures behind a part, on its sheet. Fill: what one dry spell of rationing takes, against what could be filled. Fetch: what a
+ * The figures behind a part, on its sheet. Fill: what is stored and what could be filled against two weeks, the line; then what
+ * one dry spell of rationing takes, against what could be filled. Fetch: what a
  * day's trips bring, against a day here, and the rain a poor week of this month gives. Both from the household's own answers.
  */
 function partFacts(id) {
@@ -1361,7 +1404,10 @@ function partFacts(id) {
   const w = waterNow(WT.postureOf(s)), fact = (k, v, small = '', cls = '') => `<div class="wf${cls ? ' ' + cls : ''}"><span class="mono">${k}</span><b>${v}</b>${small ? `<small>${small}</small>` : ''}</div>`;
   if (id === 'fill') {
     const sums = HOLD.fillSums(HOLD.read(s).fill || []), dry = WT.RATION.offH / 24, nd = w.D * dry, nw = (w.W + w.T) * dry, bar = (have, need) => `<span class="wf-bar" aria-hidden="true"><i style="width:${need > 0 ? Math.round(Math.min(1, have / need) * 100) : 100}%"></i></span>`;
-    return `<div class="wfacts" role="group" aria-label="Rationing, two days on and two days off: a dry spell of 55 hours takes ${L(nd)} litres to drink and ${L(nw)} litres to wash${w.T > 0 ? ' and flush' : ''}. You could fill ${L(sums.drink)} litres to drink and ${L(sums.wash)} litres to wash.">
+    const wc = waterCtx(), two = WL.LINE_DAYS * wc.D, got = wc.drinkL + wc.fillDrink;
+    return `${two > 0 ? `<div class="wfacts" role="group" aria-label="Two weeks of drinking water is ${L(two)} litres. You store ${L(wc.drinkL)} and could fill ${L(wc.fillDrink)} in clean, lidded containers.">
+      <span class="mono wf-h">The line · two weeks to drink</span>${fact('Stored + to fill', `${L(wc.drinkL)} + ${L(wc.fillDrink)} / ${L(two)} L`, bar(got, two), got >= two - 0.05 ? 'ok' : 'short')}</div>` : ''}
+    <div class="wfacts" role="group" aria-label="Rationing, two days on and two days off: a dry spell of 55 hours takes ${L(nd)} litres to drink and ${L(nw)} litres to wash${w.T > 0 ? ' and flush' : ''}. You could fill ${L(sums.drink)} litres to drink and ${L(sums.wash)} litres to wash.">
       <span class="mono wf-h">Rationing · a 55-hour dry spell</span>
       ${fact('To drink', `${L(sums.drink)} / ${L(nd)} L`, bar(sums.drink, nd), sums.drink >= nd - 0.05 ? 'ok' : 'short')}${fact(w.T > 0 ? 'To wash, flush' : 'To wash', `${L(sums.wash)} / ${L(nw)} L`, bar(sums.wash, nw), sums.wash >= nw - 0.05 ? 'ok' : 'short')}</div>`;
   }
@@ -1375,9 +1421,10 @@ function partFacts(id) {
     return `<div class="wfacts" role="group" aria-label="What fetching and rain bring">${hand}${rain}${fd ? '<p class="note">If water is handed out nearby, this is what your trips bring. Whether it comes is not yours to decide, so no day counts on it.</p>' : ''}</div>`;
   }
   if (id === 'safe') {
-    const tj = (waysNow().jobs || []).find(j => j.id === 'treat') || { ways: [] }, has = WT.safeOf(live().filter(i => i.area === 'water' && C.atHome(i, s))).has, whole = tj.ways.some(x => x.have);
-    const germ = [['Bacteria', whole || has.filter || has.tablets], ['Viruses', whole || has.tablets], ['Parasites', whole || has.filter]];
-    return `<div class="wfacts wf-germ" role="group" aria-label="What your ways to make water safe stop: ${germ.map(([g, ok]) => `${g.toLowerCase()} ${ok ? 'yes' : 'no'}`).join(', ')}."><span class="mono wf-h">What it stops</span><span class="wp-germ" aria-hidden="true">${germ.map(([g, ok]) => `<i class="${ok ? 'ok' : ''}">${g}</i>`).join('')}</span></div>`;
+    const tj = (waysNow().jobs || []).find(j => j.id === 'treat') || { ways: [] }, sf = WT.safeOf(live().filter(i => i.area === 'water' && C.atHome(i, s)), today()), has = sf.has, whole = tj.ways.some(x => x.have);
+    const germ = [['Bacteria', whole || has.filter || has.tablets], ['Viruses', whole || has.tablets], ['Parasites', whole || has.filter], ...(has.ro ? [['Salt, some chemicals', true]] : [])];
+    const off = [sf.stale ? `${plural(sf.stale, 'pack')} of chlorine past ${sf.stale === 1 ? 'its' : 'their'} date: not counted. Replace ${sf.stale === 1 ? 'it' : 'them'}.` : '', sf.roTap ? 'Your reverse osmosis unit works only while the taps run: not counted for a cut.' : ''].filter(Boolean);
+    return `<div class="wfacts wf-germ" role="group" aria-label="What your ways to make water safe stop: ${germ.map(([g, ok]) => `${g.toLowerCase()} ${ok ? 'yes' : 'no'}`).join(', ')}."><span class="mono wf-h">What it stops</span><span class="wp-germ" aria-hidden="true">${germ.map(([g, ok]) => `<i class="${ok ? 'ok' : ''}">${g}</i>`).join('')}</span></div>${off.map(t => `<div class="banner warn wf-off"><span>${esc(t)}</span></div>`).join('')}`;
   }
   return '';
 }
@@ -1477,7 +1524,7 @@ function threeCare(pillar, c, R) {
     : { id: 'hd14', group: 'line', groupName: 'Two weeks of medicine', name: 'Daily medicine for two weeks with no pharmacy', go: 'meditem', cta: up && up.add ? `Two weeks takes ${n0(up.add)} more doses` : '' })];
   const far = !fin ? [] : hyg ? [T3.dayCheck(t.days, 365, { id: 'yd365', band: 'grail', name: 'A year at the toilet', go: 'health:bags' })]
     : [T3.dayCheck(m.days, 90, { id: 'hd90', band: 'grail', name: 'Three months of daily medicine', go: 'meditem' })];
-  return T3.shape([...line, ...T3.rungChecks(R.parts, 'hpart'), ...far]);
+  return T3.shape([...line, ...T3.rungChecks(R.parts, 'hpart'), ...(hyg ? [] : H.skillChecks(c)), ...far]);
 }
 /**
  * A pillar's three parts today, from the app's own figures. Nothing here is guessed: a check the app cannot see is one the household says.
@@ -1486,13 +1533,13 @@ function threeCare(pillar, c, R) {
 function threeNow(pillar, pre = {}) {
   const s = S.settings, a = (s.situation || {}).answers || {}, qty = i => C.num(i.qty) || 0;
   if (pillar === 'water') {
-    // The line is the page's own number: two weeks of drinking water at home with the taps and the power off. A home that holds all
-    // it can has met it (the rank ladder's own rule); what would be filled at a warning is the Fill row. The step is the ladder's.
-    const w = pre.w || waterNow('bare'), nx = waterNext(), l60 = (levelChecks()[60] || []).find(c => c.id === 'water' && c.t === 'home'), needL = w.days !== null && w.D > 0 ? Math.max(0, (T3.LINE - w.days) * w.D) : 0;
-    const line = T3.dayCheck(w.days, T3.LINE, { id: 'wd14', group: 'line', groupName: 'Two weeks to drink', name: 'Two weeks of drinking water at home', go: nx ? 'lvl:' + nx.key : 'add-water',
-      cta: nx && nx.c.add ? nx.c.add.replace(/^\+ /, 'Add ') : needL >= 1 ? `Add ${n0(Math.ceil(needL))} L of drinking water` : 'Add drinking water' });
-    const full = !line.ok && l60 && l60.maxed ? { ok: true, share: 1, fig: 'All it holds', miss: '', cta: '' } : {};
-    return T3.shape([{ ...line, ...full }, ...T3.rungChecks(waterLadder().parts, 'wpart', a.homeType === 'landed' ? [] : ['f5'])]);      // a plumbed tank is for landed homes
+    // The line: a week stored and ready to drink, lidded containers kept empty that fill the rest of two weeks, a way to make
+    // water safe and a way to carry it (js/waterladder.js). Two weeks already stored is the first step of lasting longer. The
+    // step for what is stored comes from the rank ladder, which knows the litres.
+    const w = pre.w || waterNow('bare'), nx = waterNext(), WLr = waterLadder(), stored = WLr.parts.find(p => p.id === 'stored'), needL = w.days !== null && w.D > 0 ? Math.max(0, (T3.LINE - w.days) * w.D) : 0;
+    const checks = T3.rungChecks(WLr.parts, 'wpart', a.homeType === 'landed' ? [] : ['f5']);      // a plumbed tank is for landed homes
+    if (nx && nx.c.add && stored) for (const c of checks) { const r = stored.rungs.find(x => x.id === c.id); if (r && c.band === 'ess' && !c.ok && r.auto === false) Object.assign(c, { cta: nx.c.add.replace(/^\+ /, 'Add '), go: 'lvl:' + nx.key }); }
+    return T3.shape([T3.dayCheck(w.days, T3.LINE, { id: 'wd14', band: 'longer', name: 'Two weeks already stored', go: 'add-water', miss: needL >= 1 ? `${n0(Math.ceil(needL))} L more stored` : '' }), ...checks]);
   }
   if (pillar === 'health' || pillar === 'hygiene') { const c = healthCtx(); return threeCare(pillar, c, H.read(c, s.healthSaid || {}, pillar)); }
   const home = live().filter(i => qty(i) > 0 && C.atHome(i, s)), jobs = waysNow().jobs || [], job = id => jobs.find(j => j.id === id) || { n: 0, ways: [], next: null }, gc = gradeCtx();
@@ -1617,11 +1664,36 @@ function daysHero(pillar, d) {
         <div class="wp-n"><b>${dn}</b><span>${logged && Math.abs(d - 1) < 0.05 ? 'day' : 'days'}</span></div>
         ${logged ? `<span class="wp-bar" aria-hidden="true"><i style="width:${t.pct}%"></i></span><p class="wp-to">${t.next ? `<b>${t.pct}%</b> to ${esc(MARK_NAME[t.next])}` : 'Past a year'}</p>` : '<p class="wp-to">Nothing logged yet</p>'}</div></section>`;
 }
+/**
+ * One note under the number of Food or Power, when the household's own state calls for one. Power: what the mains socket burns,
+ * and the one device that would save the most on USB or DC. Food: the room long-life food is kept in, asked only when such food
+ * is logged; a warm room moves the day to rotate it, and never the days of food.
+ */
+function daysNote(pillar) {
+  const s = S.settings, note = (cls, icon, b, small, tail) => `<span class="tp-n-i">${svg(icon)}</span><span class="tp-n-t"><b>${b}</b><small>${small}</small></span>${tail || ''}`;
+  if (pillar === 'power') {
+    const k = socketNow();
+    if (!k) return '';
+    const sv = k.saver, small = `${k.at ? `At ${k.at}. ` : ''}${sv ? `${esc(sv.d.name)} on USB or DC saves ${n0(sv.save)} Wh` : `The socket is on ${n1(k.hours)} h. Run things together, then switch it off`}`;
+    return `<button class="tp-note" type="button" data-act="poweruse" aria-label="Making mains power takes ${n0(k.idle)} Wh a day. ${small}. Open what you keep on.">${note('', PLUG, `${n0(k.idle)} Wh a day makes mains power`, small, '<i aria-hidden="true">›</i>')}</button>`;
+  }
+  const t = today(), ll = live().filter(i => (C.num(i.qty) || 0) > 0 && C.atHome(i, s) && C.longLife(i, t));
+  if (!ll.length) return '';
+  const room = C.foodRoom(s), HEAT = '<path d="M10 14.500V5a2 2 0 0 1 4 0v9.500a4 4 0 1 1-4 0z"/><path d="M12 9v8"/>', change = '<button class="link" type="button" data-act="food-room" data-v="">Change</button>';
+  if (!room.said) return `<section class="tp-note ask" aria-label="Is your long-life food kept in a cooled room? Heat ages it.">${note('', HEAT, 'Is your long-life food kept cool?', `${plural(ll.length, 'pack')} with five years or more to run. Heat ages it`)}
+      <span class="tp-n-b" role="group" aria-label="The room it is kept in"><button class="chip" type="button" data-act="food-room" data-v="yes">Cooled room</button><button class="chip" type="button" data-act="food-room" data-v="no">Not cooled</button></span></section>`;
+  if (room.said === 'yes') return `<section class="tp-note ok" aria-label="Your long-life food is kept in a cooled room, so its dates stand.">${note('', HEAT, 'Long-life food: kept cool', 'Its dates stand', change)}</section>`;
+  if (room.tempC === null) return `<section class="tp-note warn" aria-label="Your long-life food is not kept cool. Fit the app to your climate to see what heat costs it.">${note('', HEAT, 'Long-life food: not cooled', 'Fit the app to your climate to see what heat costs it', '<button class="link" type="button" data-act="fit">Fit it</button>')}</section>`;
+  if (!room.warm) return `<section class="tp-note ok" aria-label="Your long-life food is not cooled, and your hottest month averages ${n0(room.tempC)} degrees, so its dates stand.">${note('', HEAT, `Not cooled · about ${n0(room.tempC)}°C`, 'Cool enough: its dates stand', change)}</section>`;
+  const first = ll.map(i => C.rotateBy(i, s, t)).filter(Boolean).sort()[0];
+  return `<section class="tp-note warn" aria-label="Warm room, about ${n0(room.tempC)} degrees. Long-life food ages about ${n1(room.speed)} times faster here. Rotate the first by ${first ? fdate(first) : 'its date'}. The days of food are not cut.">
+      ${note('', HEAT, `Warm room · about ${n0(room.tempC)}°C`, `Long-life food ages about ${n1(room.speed)}× faster. Rotate the first by ${first ? esc(fdate(first)) : 'its date'}`, change)}</section>`;
+}
 /** Food or Power: the days at home, then the three parts. The list of items is one tap away. */
 function viewDays(pillar) {
   const d = (stopDays().find(r => r.id === pillar) || {}).days ?? null, title = TP_NAME[pillar];
   return `<div class="wpage hpage tpage" data-pillar="${pillar}"><div class="wp-head"><h1>${title}</h1><div class="lo-seg" role="group" aria-label="Which view of ${title.toLowerCase()}"><button type="button" aria-pressed="true">Plan</button><button type="button" data-act="tp-items" data-v="${pillar}" aria-pressed="false">Items</button></div></div>
-    ${daysHero(pillar, d)}${tpBody(pillar, threeNow(pillar), { icons: TP_ROW[pillar] })}</div>`;
+    ${daysHero(pillar, d)}${daysNote(pillar)}${tpBody(pillar, threeNow(pillar), { icons: TP_ROW[pillar] })}</div>`;
 }
 
 // ---------- the Health page ----------
@@ -1657,7 +1729,7 @@ function healthCtx() {
   const kit = KT.kitState(k => (k.g ? st.kit(k.g[0], k.g[1]).length > 0 : k.s ? st.sup(k.s[0], k.s[1]).length > 0 : false), s.healthSaid || {});
   // bleeding: the class, and a tourniquet where each adult is
   const bags = bagLocs(), bl = fresh.filter(k => k.kind === 'bleed'), tqs = all.filter(it => it.area === 'kit' && it.type === 'aid' && it.kind === 'tourniquet' && qty(it) > 0);
-  const bleed = { adults, cls: bl.length > 0, trainedN: Math.min(adults, new Set(bl.filter(k => k.who).map(k => String(k.who).trim().toLowerCase())).size + bl.filter(k => !k.who).length),
+  const bleed = { adults, cls: bl.length > 0, skill: fresh.some(k => PROOF.TQ.includes(k.kind)), trainedN: Math.min(adults, new Set(bl.filter(k => k.who).map(k => String(k.who).trim().toLowerCase())).size + bl.filter(k => !k.who).length),
     bags: bags.length, tqBags: bags.filter(l => tqs.some(it => it.location === l)).length, tqN: tqs.filter(it => !C.elsewhere(it, s)).reduce((x, it) => x + qty(it), 0) };
   // medicine: the daily ones, and the spares someone cannot do without
   const groups = medGroupsNow(), spareNeed = ['inhaler', 'allergy', 'glasses'].filter(k => needs.includes(k)), lack = spareNeed.find(k => !sp[k]);
@@ -1744,7 +1816,7 @@ function viewCare(pillar) {
   const [phN, phOf] = kitN('pharm'), [ilN, ilOf] = kitN('ill'), [bdN, bdOf] = kitN('body'), trio = ['tq', 'gauze', 'pressure'].filter(x => c.kit[x]).length, hn = c.hands, ws = c.waste;
   // Each part's own figure, beside its row.
   const figs = hyg ? { toilet: `${hpDays(t.days)} d`, hands: hn.own && hn.soap ? `${hpDays(hn.days)} d` : '', body: `${bdN} of ${bdOf}`, waste: ws.own && ws.bags ? `${hpDays(ws.days)} d` : '' }
-    : { aid: a.trainedN ? `${a.trainedN} trained` : a.kits ? plural(a.kits, 'kit') : '', bleed: c.kit.tq ? (trio === 3 ? 'Kit of three' : 'Tourniquet') : '', med: c.med.daily ? `${hpDays(m.days)} d` : '', pharm: `${phN} of ${phOf}`, ill: `${ilN} of ${ilOf}` };
+    : { aid: a.kits ? plural(a.kits, 'kit') : '', skill: a.trainedN ? `${a.trainedN} trained` : '', bleed: c.kit.tq ? (trio === 3 ? 'Kit of three' : 'Tourniquet') : '', med: c.med.daily ? `${hpDays(m.days)} d` : '', pharm: `${phN} of ${phOf}`, ill: `${ilN} of ${ilOf}` };
   const groups = c.facts.groups, row = (k, b, small) => `<div class="hp-row"><span class="mono">${k}</span><span><b>${b}</b>${small ? `<small>${small}</small>` : ''}</span></div>`;
   const day = hyg ? `<div class="hp-rows">${row('Toilet', esc(toiletSum(t)), `${t.est ? 'The app’s estimate, until you count a normal day.' : 'Your own count for a normal day.'} <button class="link" type="button" data-act="hp-count">${t.est ? 'Count it' : 'Change it'}</button>`)}
       ${t.nappyPer !== null ? row('Nappies', `${n1(t.nappyPer)} a day · ${n0(t.nappyHave)} held = ${hpDays(t.nappyDays)} d`) : ''}
@@ -1754,7 +1826,7 @@ function viewCare(pillar) {
     : `<div class="hp-rows">${groups.slice(0, 6).map(g => row(esc(g.name), `${fmtDays(g.low)} days at its lowest point`, `${fmtDays(g.days)} days today${g.open ? '. Say when you restock, to find the lowest point.' : `, less ${g.until} until your next restock.`}`)).join('')}</div>`;
   const KNOW = hyg ? HYGIENE_KNOW : HEALTH_KNOW, know = `<ul class="hp-know">${KNOW.map(([k, line]) => `<li><span class="mono">${k}</span><span>${esc(line)}</span></li>`).join('')}</ul>`;
   return `<div class="wpage hpage tpage" data-pillar="${pillar}"><div class="wp-head"><h1>${title}</h1><div class="lo-seg" role="group" aria-label="Which view of ${title.toLowerCase()}"><button type="button" aria-pressed="true">Care</button><button type="button" data-act="hp-items" aria-pressed="false">Items</button></div></div>
-    ${hero}${tpBody(pillar, threeCare(pillar, c, R), { figs, icons: HP_ICON, first: careFirst(c, pillar) })}${hyg ? fold('hp-day', 'What a day takes', `${per} bags`, day) : groups.length ? fold('hp-day', 'Your daily medicine', plural(groups.length, 'medicine'), day) : ''}${fold('hp-know', 'Know this', plural(KNOW.length, 'line'), know)}</div>`;
+    ${hero}${tpBody(pillar, threeCare(pillar, c, R), { figs, icons: { ...HP_ICON, skill: '<circle cx="12" cy="9" r="5"/><path d="M9.200 13.200 7.500 21l4.500-2.500 4.500 2.500-1.700-7.800"/>' }, first: careFirst(c, pillar) })}${hyg ? fold('hp-day', 'What a day takes', `${per} bags`, day) : groups.length ? fold('hp-day', 'Your daily medicine', plural(groups.length, 'medicine'), day) : ''}${fold('hp-know', 'Know this', plural(KNOW.length, 'line'), know)}</div>`;
 }
 /** Five lines for Hygiene. Each stands on a source listed under Sources. */
 const HYGIENE_KNOW = [
@@ -1807,7 +1879,7 @@ function healthFacts(id, c) {
   if (id === 'hands') return `<div class="wfacts" role="group" aria-label="Soap in figures">${fact('Soap held', n0(c.hands.units), c.hands.own ? `one lasts you ${plural(c.hands.last, 'day')}` : 'say how long one lasts you', c.hands.soap ? '' : 'short')}${c.hands.own ? fact('It lasts', `${hpDays(c.hands.days)} d`, '', c.hands.days >= c.held - 1e-9 ? 'ok' : 'short') : ''}</div>`;
   if (id === 'waste') return `<div class="wfacts" role="group" aria-label="Rubbish bags in figures">${fact('Rubbish bags', n0(c.waste.n), c.waste.own ? `one lasts you ${plural(c.waste.last, 'day')}` : 'say how long one lasts you', c.waste.bags ? '' : 'short')}${c.waste.own ? fact('They last', `${hpDays(c.waste.days)} d`, '', c.waste.days >= c.held - 1e-9 ? 'ok' : 'short') : ''}</div>`;
   if (id === 'body') return c.body.needPads || t.nappyPer !== null ? `<div class="wfacts" role="group" aria-label="What someone needs, in figures">${c.body.needPads ? fact('Period supplies', `${hpDays(c.body.padsDays)} d`, `${n0(c.body.pads)} held · ${n0(c.body.padsMonth)} a month${c.body.padsEst ? ', an estimate' : ''}`, c.body.padsDays >= c.held - 1e-9 ? 'ok' : 'short') : ''}${t.nappyPer !== null ? fact('Nappies', `${hpDays(t.nappyDays)} d`, `${n0(t.nappyHave)} held · ${n1(t.nappyPer)} a day`, t.nappyDays >= c.held - 1e-9 ? 'ok' : 'short') : ''}</div>` : '';
-  if (id === 'bleed') return `<div class="wfacts" role="group" aria-label="Bleeding in figures">${fact('Tourniquets at home', `${n0(c.bleed.tqN)}`, c.bleed.bags ? `${c.bleed.tqBags} of ${plural(c.bleed.bags, 'grab bag')} hold one` : '', c.bleed.tqN > 0 ? 'ok' : 'short')}${fact('Bleeding-control class in date', `${c.bleed.trainedN} / ${Math.min(2, c.bleed.adults)}`, c.bleed.adults === 1 ? 'adult' : 'adults', c.bleed.trainedN >= Math.min(2, c.bleed.adults) ? 'ok' : c.bleed.trainedN ? '' : 'short')}</div>`;
+  if (id === 'bleed') return `<div class="wfacts" role="group" aria-label="Bleeding in figures">${fact('Tourniquets at home', `${n0(c.bleed.tqN)}`, c.bleed.bags ? `${c.bleed.tqBags} of ${plural(c.bleed.bags, 'grab bag')} hold one` : '', c.bleed.tqN > 0 ? 'ok' : 'short')}${fact('Bleeding-control class in date', `${c.bleed.trainedN} / ${Math.min(2, c.bleed.adults)}`, c.bleed.adults === 1 ? 'adult' : 'adults', c.bleed.trainedN >= Math.min(2, c.bleed.adults) ? 'ok' : c.bleed.trainedN ? '' : 'short')}${fact('Tourniquet practised', c.bleed.skill ? 'In date' : 'Not yet', c.bleed.skill ? 'practice or a class' : 'log a practice with yours, or a class', c.bleed.skill ? 'ok' : 'short')}</div>`;
   if (id === 'pharm') return `<div class="wfacts" role="group" aria-label="Enough for one illness each">
       ${fact('Rehydration salts', `${q(f.oh.ml / 1000)} / ${q(f.orsNeed / 1000)} L`, bar(f.oh.ml, f.orsNeed) + (f.oh.unknown ? 'One pack has no figure for what a sachet makes.' : ''), f.oh.ml >= f.orsNeed - 1e-9 ? 'ok' : 'short')}
       ${fact('Fever medicine', `${q(f.fc.courses)} / ${f.heads}`, bar(f.fc.courses, f.heads) + (f.fc.unknown ? 'One pack has no daily limit or days entered.' : 'courses: one person through one illness, by your own packs'), f.fc.courses >= f.heads - 1e-9 ? 'ok' : 'short')}</div>`;
@@ -1833,8 +1905,8 @@ function openHealthPart(id) {
         return tap ? `<button class="rg t${T3.tcls(r.band)}${r.ok ? ' mine' : ''}${next ? ' next' : ''}" type="button" data-rung="${r.id}" aria-pressed="${r.said}" aria-label="${esc(T3.word(r.band))}: ${esc(r.name)}. ${esc(r.test)}.${r.ok ? ' Yours.' : r.can ? ' Tap if you have it.' : ` First: ${esc(r.miss)}.`}">${inner}</button>`
           : `<div class="rg t${T3.tcls(r.band)}${r.ok ? ' mine' : ' ref'}${next ? ' next' : ''}">${inner}</div>`; };
       // The kit of the part: each thing with why it is there. What is logged shows as logged; the rest is the household's to say.
-      const kitRow = k => { const st = k.state, tag = st ? KS[st] : k.need ? T3.word(H.bandAt(id, k.tier)) : 'Option';
-        const body = `<i></i><span class="hk-t"><b>${esc(k.name)}</b><small>${esc(k.why)}${k.n ? ' ' + esc(k.n) : ''}</small>${k.who ? `<small class="hk-who">${esc(k.who)}</small>` : ''}</span><em class="mono">${esc(tag)}</em>`;
+      const kitRow = k => { const st = k.state, tag = st ? KS[st] : k.need ? T3.word(H.bandAt(id, k.tier, c)) : 'Option';
+        const body = `<i></i><span class="hk-t"><b>${esc(k.name)}</b><small>${esc(k.why)}${k.n ? ' ' + esc(k.n) : ''}</small>${k.who ? `<small class="hk-who">${esc(k.who)}</small>` : ''}${k.spot ? `<small class="hk-who hk-spot">${esc(k.spot)}</small>` : ''}</span><em class="mono">${esc(tag)}</em>`;
         return `<div class="hk-row${st ? ' on' : ''}${st === 'skip' ? ' skip' : ''}">${st === 'log' ? `<div class="hk">${body}</div>`
           : `<button class="hk" type="button" data-kit="${k.id}" aria-pressed="${st === 'said'}" aria-label="${esc(k.name)}. ${esc(k.why)} ${st === 'said' ? 'You said you have it. Tap to take that back.' : 'Tap if you have it.'}">${body}</button>`}${
           k.skip && st !== 'log' ? `<button class="hk-skip mono" type="button" data-kskip="${k.id}" aria-pressed="${st === 'skip'}">Not for us${st === 'skip' ? ' ✓' : ''}</button>` : ''}</div>`; };
@@ -2089,7 +2161,7 @@ function waterRoutes(gaps, items, s, a) {
   if (!(beyond > 0.05)) return out;
   const find = (key, text, extra) => ({ kind: 'find', key: 'find:' + key, f: Object.assign({ key: 'find:' + key, text, section: 'Water', route: true, step }, extra) });
   const cont = C.num(a.containersL) || 0, src = [].concat(a.source || []).filter(x => x !== 'none' && x !== 'dk');
-  const safe = WT.safeOf(items.filter(i => i.area === 'water' && (C.num(i.qty) || 0) > 0 && C.atHome(i, s)));
+  const safe = WT.safeOf(items.filter(i => i.area === 'water' && (C.num(i.qty) || 0) > 0 && C.atHome(i, s)), today());
   const canTreat = safe.litres > 0 || C.heatFor({ place: 'home', grid: false }, a, items.filter(C.isGear)).stove;
   if (!cont) out.push(find('route-containers', `Get containers you can fill when a cut is announced. Folding ones store flat. About ${n0(beyond)} L would cover what storing cannot.`, { qid: 'containersL' }));
   else if (a.warning !== 'usually') out.push(find('route-keepfull', a.warning ? 'You may get no warning of a water cut, so keep some of your containers filled at all times.' : 'Say whether water cuts usually come with warning. If they do, your empty containers count.', { qid: 'warning' }));
@@ -2173,7 +2245,7 @@ function dateRow(e) {
   const tone = quiet ? 'ok' : e.d < 0 ? 'expired' : e.d < s.eatFirstDays ? 'eatfirst' : e.d < s.soonDays ? 'soon' : 'ok';
   return `<li class="row s-${tone}"><button class="row-main" data-act="edit" data-id="${esc(e.it.id)}">
       <span class="daybox d-${tone}"><b>${e.d < 0 ? n0(-e.d) : e.d > 999 ? '999+' : n0(e.d)}</b><small>${e.d < 0 ? 'days over' : e.d === 1 ? 'day' : 'days'}</small></span>
-      <span class="row-text"><span class="nm">${esc(e.it.name)}</span><span class="mt">${esc(e.kind)} ${esc(fdate(e.date))}${e.check ? '' : ' · ' + esc(n1(C.num(e.it.qty) || 0)) + ' in stock'}${e.it.location ? ' · ' + esc(e.it.location) : ''}</span></span></button>
+      <span class="row-text"><span class="nm">${esc(e.it.name)}</span><span class="mt">${esc(e.kind)} ${esc(fdate(e.date))}${e.heat ? ' · warm room' : ''}${e.check ? '' : ' · ' + esc(n1(C.num(e.it.qty) || 0)) + ' in stock'}${e.it.location ? ' · ' + esc(e.it.location) : ''}</span></span></button>
       ${e.check ? `<button class="qty" data-act="checked" data-id="${esc(e.it.id)}"><b>✓</b><small>checked</small></button>` : ''}</li>`;
 }
 
@@ -2708,7 +2780,7 @@ function paySnap() {
   return { rank: { n: R.cur.n, name: R.cur.name }, pct: R.pct, next: R.v.next ? R.v.next.name : '', days: Object.fromEntries(stops.map(x => [x.id, x.days])),
     ways: Object.fromEntries((waysNow().jobs || []).map(j => [j.id, { n: j.n, to: (WAYS.JOBS.find(J => J.id === j.id) || { to: '' }).to }])),
     things: Object.fromEntries(thingsNow().map(T => [T.id, { level: T.level, name: T.name }])), slots: { have: kit.coverage.filled, of: kit.coverage.of }, set: { n: kit.grade.set, name: LO.setName(kit.grade.set) || '' },
-    worn: items.filter(isWorn).length, safeL: C.totals(items).treat, caps: { have: gb.groups.filter(g => g.cap !== 'other').length, of: GEAR.CAPS.length }, pieces: gb.all, items: items.length,
+    worn: items.filter(isWorn).length, safeL: C.totals(items, today()).treat, caps: { have: gb.groups.filter(g => g.cap !== 'other').length, of: GEAR.CAPS.length }, pieces: gb.all, items: items.length,
     confirm: items.filter(it => askOf(it).length).length, drafts: items.filter(it => C.missing(it).length).length,
     ...((hd, c) => Object.fromEntries(H.PILLARS.map(id => { const d = careNumber(id, hd).days, w = H.read(c, S.settings.healthSaid || {}, id);
       return [id, { days: Number.isFinite(d) ? d : null, parts: Object.fromEntries(w.parts.filter(p => p.applies).map(p => [p.id, partStand(p)])) }]; })))(healthDays(), healthCtx()),
@@ -3108,7 +3180,11 @@ function openItem(id, preset, startArea, opts) {
       const tk = v.area === 'water' && v.type === 'treatment', kd = tk ? WT.TREAT_KINDS.find(k => k[0] === v.kind) : null;
       special = `<fieldset><legend>${esc(a.name)}: what one unit gives</legend>
         ${tk ? `${SEL('i-kind', 'What it is', [{ id: '', label: 'Choose one' }, ...WT.TREAT_KINDS.map(k => ({ id: k[0], label: k[1] }))], v.kind || '')}<p class="note" id="i-kindnote">${esc(kd ? kd[2] + ' ' + kd[3] : 'A filter, tablets, a purifier and a UV pen stop different germs, so the app needs to know which this is.')}</p>
-          ${v.kind === 'tablets' ? `${SEL('i-chem', 'Which chemical, if the pack says', [{ id: '', label: 'Not sure' }, ...WT.CHEMS.map(k => ({ id: k[0], label: k[1] }))], v.chem || '')}${WT.chemOf(v) ? `<p class="note">${esc(WT.CHEMS.find(k => k[0] === v.chem)[2])}</p>` : ''}` : ''}
+          ${v.kind === 'tablets' ? `${SEL('i-chem', 'Which chemical, if the pack says', [{ id: '', label: 'Not sure' }, ...WT.CHEMS.map(k => ({ id: k[0], label: k[1] }))], v.chem || '')}${WT.chemOf(v) ? `<p class="note">${esc(WT.CHEMS.find(k => k[0] === v.chem)[2])}</p>` : ''}
+            <label class="c"><input id="i-bleach" type="checkbox"${v.bleach || WT.isBleach({ type: 'treatment', kind: 'tablets', name: v.name }) ? ' checked' : ''}><span>It is plain liquid bleach</span></label>
+            <p class="note">Chlorine goes off. Tablets and drops count until the date on the pack. Bleach has no such date: it counts for a year from the day you log it, unless you give a date below.</p>` : ''}
+          ${v.kind === 'ro' ? `<label class="c"><input id="i-offgrid" type="checkbox"${v.offgrid ? ' checked' : ''}><span>It runs with no mains and no tap pressure: by hand or on its own battery</span></label>
+            <p class="note">One under the sink works only while the taps run, so it is not counted for a cut.</p>` : ''}
           ${v.kind === 'purifier' ? `${SEL('i-proof', 'What its claim stands on', [{ id: '', label: 'Not sure' }, ...WT.PROOFS.map(k => ({ id: k[0], label: k[1] }))], v.proof || '')}${WT.proofOf(v) ? `<p class="note">${esc(WT.PROOFS.find(k => k[0] === v.proof)[2])}</p>` : ''}` : ''}` : ''}
         <div class="grid2">${N('i-cap', tk ? 'Litres one unit treats' : esc(a.capLabel), v.cap)}
         ${v.area === 'medical' ? N('i-perday', 'Doses taken a day (leave blank if not taken daily)', v.perDay) : ''}</div>
@@ -3208,6 +3284,8 @@ function openItem(id, preset, startArea, opts) {
     const conf = $('#i-conf', dlg); if (conf) v.confirmed = conf.checked;
     const kd = g('i-kind'); if (kd !== undefined) v.kind = kd;
     take('chem', 'i-chem'); take('proof', 'i-proof'); take('det', 'i-det');
+    const bl = $('#i-bleach', dlg); if (bl) v.bleach = bl.checked;
+    const og = $('#i-offgrid', dlg); if (og) v.offgrid = og.checked;
     const what = g('i-what'); if (what !== undefined && v.area === 'kit') { const [t, k] = what.split(':'); v.type = t || 'other'; v.kind = k || ''; }
     const fb = $('#i-facts', dlg); if (fb) for (const el of fb.querySelectorAll('.jfx')) v.spec = FX.patchFor({ spec: v.spec }, el.dataset.k, factRaw(fb, el)).spec;
     const tst = $('#i-tested', dlg); if (tst) v.tested = tst.checked;
@@ -3345,6 +3423,9 @@ function openItem(id, preset, startArea, opts) {
     else if (orig && orig.area === 'water' && orig.type === 'treatment') delete item.kind;
     // The chemical of tablets and the footing of a purifier's claim go with the kind they belong to, and fall away with it.
     for (const [k, of] of [['chem', WT.chemOf], ['proof', WT.proofOf]]) { const x = of({ kind: item.kind, [k]: v[k] }); if (x) item[k] = x; else delete item[k]; }
+    // Bleach is said on tablets, and running with no mains on a reverse osmosis unit: each falls away with its kind.
+    if (item.area === 'water' && item.type === 'treatment' && item.kind === 'tablets' && v.bleach) item.bleach = true; else delete item.bleach;
+    if (item.area === 'water' && item.type === 'treatment' && item.kind === 'ro' && v.offgrid) item.offgrid = true; else delete item.offgrid;
     // What an alarm detects goes with the alarm, and falls away with it.
     if (item.area === 'kit' && item.kind === 'alarm' && ALARM_KINDS.some(k => k[0] === v.det)) item.det = v.det; else delete item.det;
     if (item.confirmed && !(orig && orig.confirmed)) item.countedAt = tdy;
@@ -3381,7 +3462,7 @@ function openItem(id, preset, startArea, opts) {
       else if (t.id === 'i-area') { collect(); v.area = t.value; areaTouched = true; v.basis = ''; fixType(); draw(); }
       else if (t.id === 'i-cam' || t.id === 'i-gal') { const files = t.files; addFiles(files).then(() => { t.value = ''; }); }
       else if (t.id === 'i-loc') { locTouched = true; hints(); }
-      else if ((t.id === 'i-kind' || t.id === 'i-chem' || t.id === 'i-proof') && v.area === 'water') { collect(); draw(); }      // each kind of treatment has its own words
+      else if ((t.id === 'i-kind' || t.id === 'i-chem' || t.id === 'i-proof' || t.id === 'i-offgrid') && v.area === 'water') { collect(); draw(); }      // each kind of treatment has its own words
       else if (t.id === 'i-det') { collect(); draw(); }      // the ask goes once it is answered
       else if (t.id === 'i-what' || (t.classList.contains('jfx') && t.dataset.k === 'cell')) { collect(); draw(); }      // another kind, or another power, asks other facts
       else if (t.id === 'i-type') {
@@ -3458,6 +3539,8 @@ function waterNotes(p, scn, r) {
   else if (gap === 'parasite') out.push('Your water tablets are not counted on their own: they miss a tough parasite. With a filter used before them, they count. Boiling counts on its own.');
   else if (gap === 'unknown') out.push('Your water treatment is not counted yet: say on its card whether it is a filter, tablets, a purifier or a UV pen.');
   else if (gap === 'litres') out.push('Your water treatment is not counted yet: add the litres it can treat, from its label.');
+  else if (gap === 'stale') out.push('Your chlorine is past its date, so it is not counted. Tablets count until the date on the pack, and bleach for a year.');
+  else if (gap === 'tap') out.push('Your reverse osmosis unit works only while the taps run, so it is not counted here.');
   if (p.hot && scn.place !== 'away') out.push(`Drinking is counted at ${L(s.drinkHotL ?? 4)} a person, the figure for heat, because there is no cooling with the power off.`);
   const f = p.fill;
   if (f) {
@@ -4003,12 +4086,12 @@ const CAN = TEMPLATES.fuel[0].set;
  */
 function waysCtx() {
   const s = S.settings, sit = s.situation || {}, a = sit.answers || {}, bare = yardSettings('bare'), t0 = today();
-  const good = i => { const d = C.daysLeft(i.bestBefore, t0); return d === null || d >= 0 || !!s.countExpired; };
+  const good = i => { const d = C.daysLeft(i.bestBefore, t0); return !WT.tabsOff(i, t0) && (d === null || d >= 0 || !!s.countExpired); };      // chlorine past its date never counts
   const items = live().filter(i => (C.num(i.qty) || 0) > 0 && good(i)), hand = items.filter(i => C.atHome(i, s));
   const t = C.totals(hand), pp = C.peopleOf(s), pets = (C.num(s.dogs) || 0) + (C.num(s.cats) || 0), seconds = locsOf('safehouse');
   const heat = C.heatFor({ place: 'home', grid: false }, a, hand.filter(i => i.area === 'fuel' && i.type === 'stove'));
   const how = loc => { const mine = placeFacts(loc).reach; return [].concat(mine !== undefined ? mine : (seconds.length === 1 && a.reach) || []); };
-  return { answers: a, other: sit.other || {}, has: (area, type, kind) => hand.some(i => i.area === area && i.type === type && i.kind === kind),
+  return { answers: a, other: sit.other || {}, has: (area, type, kind) => hand.some(i => i.area === area && i.type === type && i.kind === kind), ro: WT.safeOf(hand, t0).has.ro,
     dayL: pp.water * (C.num(bare.drinkHotL) ?? 4) + pets * (C.num(bare.petWaterEach) || 0), dayKcal: pp.food * C.kcalFor({ ration: 'household' }, bare), dayWh: C.powerFloor(bare),
     waterL: t.water, readyKcal: hand.filter(i => i.area === 'food' && !i.needsCooking).reduce((x, i) => x + (C.num(i.qty) || 0) * (C.num(i.kcal) || 0), 0), storedWh: t.power, fuelMin: t.fuel,
     lights: hand.filter(i => i.area === 'power' && i.type === 'light' && i.kind !== 'solarlight').length, stove: heat.stove, stoveOwned: heat.owns, vehicles: locsOf('vehicle').length,
@@ -4326,11 +4409,12 @@ const opName = i => String((S.settings.opNames || [])[i] || '').trim() || `Opera
  * The household's loadouts (js/loadout.js): a kit for each adult, read from the pieces they carry and from their ticks, and where
  * the household stands as a whole: its goals, the set every adult holds, and its least equipped adult. An adult with no list of
  * their own takes what the household once said it carries every day. A piece carries its own rung. Cash, papers and medicine are
- * held by a tick and take the rung chosen for them. A tourniquet counts with or without a bleeding-control class. An amateur radio
- * counts with or without a licence: the law only warns. Both are logged with the classes.
+ * held by a tick and take the rung chosen for them. A tourniquet fills its slot once practice with it, or a bleeding-control class,
+ * is logged and in date: one put on wrong often fails. An amateur radio counts with or without a licence: the law only warns.
+ * All three are logged with the classes.
  */
 function loadoutNow() {
-  const s = S.settings, n = adultsN(), certs = PROOF.read(s.proof, 0, today()).skills.filter(k => k.fresh), trained = certs.some(k => k.kind === 'bleed'), licensed = certs.some(k => k.kind === 'radio');
+  const s = S.settings, n = adultsN(), certs = PROOF.read(s.proof, 0, today()).skills.filter(k => k.fresh), trained = certs.some(k => PROOF.TQ.includes(k.kind)), licensed = certs.some(k => k.kind === 'radio');
   const gear = Array.from({ length: n }, () => ({}));      // for each adult: { thing: [the pieces carried for it] }
   for (const it of live()) if (isCarried(it)) (gear[it.op][it.lo] = gear[it.op][it.lo] || []).push(it);
   const ticks = tickLists(), rungs = tickRungs(), dates = tickDates();
@@ -4363,10 +4447,10 @@ function loFlags(thing, i, lo) {
   const region = phoneRegion(), pieces = (lo.gear[i] || {})[thing] || [];
   return LO.flagsOf(thing).map(f => {
     const F = LO.FLAGS[f.id], by = LO.flagNote(f.id, region), o = { id: f.id, name: F.name, text: F.text, mine: '', note: by ? by.text : '', src: (by && by.src) || F.src || null, warn: false, done: false, act: '' };
-    // Nothing waits: a tourniquet counts with no class and an amateur radio with no licence. A piece carried on a rung the note
-    // is about marks the slot for a look until the class or the licence is logged.
-    const flagged = () => pieces.some(p => (GR.carried(thing, p).rung || {}).flag === f.id);
-    if (f.id === 'class') { o.done = lo.trained; if (o.done) { o.text = 'A bleeding-control class is in date.'; o.src = null; /* the study backs the warning, and the warning is gone */ } else { o.act = 'Log a class'; o.warn = flagged(); } }
+    // A tourniquet waits for practice or a class; an amateur radio counts with no licence. A piece carried on a rung the note
+    // is about marks the slot for a look until the practice, the class or the licence is logged.
+    const flagged = () => pieces.some(p => { const r = GR.carried(thing, p).rung || {}; return r.flag === f.id || r.needs === f.id; });
+    if (f.id === 'class') { o.done = lo.trained; if (o.done) { o.text = 'Practice with your tourniquet, or a bleeding-control class, is in date.'; o.src = null; /* the study backs the warning, and the warning is gone */ } else { o.act = 'Log practice'; o.warn = flagged(); } }
     if (f.id === 'licence') { o.done = lo.licensed; if (o.done) o.text = 'A radio licence is in date.'; else { o.act = 'Log a licence'; o.warn = flagged(); } }
     if (f.id === 'flight' && pieces.length) {
       const fl = LO.flight(pieces);
@@ -5505,7 +5589,7 @@ const tickDates = () => Array.from({ length: adultsN() }, (_, k) => Object.fromE
 const tickRungs = () => Array.from({ length: adultsN() }, (_, k) => ({ ...(((S.settings.loRungs || [])[k]) || {}) }));
 /** Where a slot stands, in a few words. */
 const loWords = sl => (sl.tier >= LO.BASIC ? LO.TIERS[sl.tier] + (LO.isTick(sl.id) ? '' : sl.via === 'tick' ? ', ticked with no piece logged' : !sl.graded ? ', not graded yet' : '') + (sl.maxed ? ', maxed' : '')
-  : sl.tier === 1 ? 'makeshift, covered in a pinch' : sl.blocked ? 'waits for a class' : 'empty');
+  : sl.tier === 1 ? 'makeshift, covered in a pinch' : sl.blocked === 'class' ? 'waits for practice or a class' : sl.blocked ? `waits for a ${sl.blocked}` : 'empty');
 /** The name of the layer a thing is carried in: Worn, Pockets, Day bag. */
 const loLayer = L => (LO.LAYERS.find(l => l.id === L.layer) || {}).name || '';
 /** Where a thing sits, in the word its tile carries: the place on the body for what is worn, the layer for what is carried. */
@@ -5556,9 +5640,9 @@ function openSlot(thing, i) {
       // A piece with no rung, a plain tick, and a tick from before pieces could be picked all stand on the Essential rung.
       const on = r => (claim ? r.tier === LO.BASIC : held.some(h => (LO.rungOf(thing, h) ? h === r.id : r.tier === LO.BASIC)));
       const has = { class: lo.trained, licence: lo.licensed }, notes = loFlags(thing, i, lo);
-      const row = r => { const me = on(r), next = !!nx && nx.id === r.id, gate = !!r.needs && !has[r.needs], tag = r.flag === 'region' ? 'Country rules' : r.flag === 'sat' ? 'Needs cover' : r.flag === 'licence' ? 'Licence to transmit' : r.flag === 'class' && !has.class ? 'Take a class' : '';      // a class in date is not asked for again
-        const inner = `<i></i><span class="rg-t"><span class="mono">${esc(LO.TIERS[r.tier])}${me ? ' · yours' : ''}${next ? '<em>Next</em>' : ''}${gate ? `<em class="rg-lock">Needs a ${r.needs}</em>` : ''}${tag ? `<em class="rg-flag">${tag}</em>` : ''}</span><b>${esc(r.name)}</b><small>${esc(r.test)}</small></span>`;
-        return can && !r.none ? `<button class="rg t${r.tier}${me ? ' mine' : ''}${next ? ' next' : ''}" type="button" data-rung="${r.id}" aria-pressed="${me}" aria-label="${esc(LO.TIERS[r.tier])}: ${esc(r.name)}. ${esc(r.test)}.${me ? ' Yours.' : ''}${gate ? ` Counts once a ${r.needs} is logged.` : ''}${tag ? ` ${tag}: see the note below.` : ''}">${inner}</button>`
+      const row = r => { const me = on(r), next = !!nx && nx.id === r.id, gate = !!r.needs && !has[r.needs], tag = r.flag === 'region' ? 'Country rules' : r.flag === 'sat' ? 'Needs cover' : r.flag === 'licence' ? 'Licence to transmit' : r.flag === 'real' ? 'Real or fake' : '';
+        const inner = `<i></i><span class="rg-t"><span class="mono">${esc(LO.TIERS[r.tier])}${me ? ' · yours' : ''}${next ? '<em>Next</em>' : ''}${gate ? `<em class="rg-lock">${r.needs === 'class' ? 'Needs practice or a class' : `Needs a ${r.needs}`}</em>` : ''}${tag ? `<em class="rg-flag">${tag}</em>` : ''}</span><b>${esc(r.name)}</b><small>${esc(r.test)}</small></span>`;
+        return can && !r.none ? `<button class="rg t${r.tier}${me ? ' mine' : ''}${next ? ' next' : ''}" type="button" data-rung="${r.id}" aria-pressed="${me}" aria-label="${esc(LO.TIERS[r.tier])}: ${esc(r.name)}. ${esc(r.test)}.${me ? ' Yours.' : ''}${gate ? (r.needs === 'class' ? ' Counts once practice or a class is logged.' : ` Counts once a ${r.needs} is logged.`) : ''}${tag ? ` ${tag}: see the note below.` : ''}">${inner}</button>`
           : `<div class="rg ref t${r.tier}${me ? ' mine' : ''}${next ? ' next' : ''}">${inner}</div>`; };
       const stands = standOf(thing, pieces);
       const piece = (it, k) => { const e = stands[k], r = e.rung, u = { ...LO.upkeep(it, today()), it };
@@ -5620,7 +5704,7 @@ function openSlot(thing, i) {
         else await commit({ ...pieces[0], rung: r.id }, 'EDIT', 0);
       });
       busy = false;
-      if (ok) { S.op.flash = thing; refresh(); paint(); const k = now(); toast(`${L.name}: ${LO.TIERS[k.sl.tier] || 'not counted yet'}.${loEarned(was, k.kit)}`); }
+      if (ok) { S.op.flash = thing; refresh(); paint(); const k = now(); toast(`${L.name}: ${LO.TIERS[k.sl.tier] || (k.sl.blocked === 'class' ? 'waits for practice or a class' : 'not counted yet')}.${loEarned(was, k.kit)}`); }
     };
   });
 }
@@ -5780,7 +5864,7 @@ function viewOperator() {
   // the colour of its tier. In the field it has a bar of the time left to its next date and takes the colour of its condition.
   const tile = (id, place = '') => { const sl = by[id], L = LO.ladder(id), pic = (gear[id] || []).find(z => z.thumb), lock = !sl.tier && !!sl.blocked, ask = sl.tier >= LO.BASIC && !sl.graded && !LO.isTick(id), warn = loFlags(id, i, lo).some(f => f.warn), fs = fby[id];
     const cls = fld ? `k-${fs.state}${lock ? ' s-lock' : ''}` : `t${sl.tier}${lock ? ' s-lock' : ''}${ask ? ' s-ask' : ''}${warn ? ' s-warn' : ''}`;
-    const said = fld ? (fs.state === 'waits' ? `waits for a ${fs.wait}` : fs.up ? upWords(fs.up).replace(/^./, c => c.toLowerCase()) : COND_SAY[fs.state]) : `${loWords(sl)}${warn ? ', with a note to read' : ''}`;
+    const said = fld ? (fs.state === 'waits' ? (fs.wait === 'class' ? 'waits for practice or a class' : `waits for a ${fs.wait}`) : fs.up ? upWords(fs.up).replace(/^./, c => c.toLowerCase()) : COND_SAY[fs.state]) : `${loWords(sl)}${warn ? ', with a note to read' : ''}`;
     const marks = fld ? (fs.up ? `<span class="lo-cond" aria-hidden="true">${Array.from({ length: 5 }, (_, k) => `<i class="${k < condN(fs.up) ? 'on' : ''}"></i>`).join('')}</span>` : fs.state === 'none' ? '<span class="lo-cond flat" aria-hidden="true"><i></i></span>' : '')
       : `<span class="lo-pips" aria-hidden="true">${Array.from({ length: Math.max(0, L.max - LO.MAKESHIFT) }, (_, k) => `<i class="${k < sl.tier - LO.MAKESHIFT ? 'on' : ''}${k + LO.BASIC === LO.GRAIL ? ' g' : ''}"></i>`).join('')}</span>`;
     return `<button class="lo-pane ${cls}${flash === id ? ' flash' : ''}${o.thing === id ? ' sel' : ''}" type="button"${place ? ` style="${place}"` : ''} data-act="op-thing" data-v="${id}" aria-label="${esc(L.name)}: ${esc(said)}. Open it."><span class="lo-box">${pic ? `<img class="lo-thumb" alt="" src="${esc(pic.thumb)}">` : glyph(lock ? 'lock' : id)}${marks}</span><b>${esc(L.tag)}</b></button>`; };
@@ -5799,7 +5883,7 @@ function viewOperator() {
         <div class="lo-core" role="group" aria-label="The eight essentials">${LO.CORE.map(id => { const hit = !g.next.includes(id);
           return `<button class="lo-core-i${hit ? ' hit' : ''}${o.thing === id ? ' sel' : ''}" type="button" data-act="op-thing" data-v="${id}" aria-label="${esc(LO.ladder(id).name)}: ${!g.goal ? 'at the top of its ladder' : hit ? `at the ${esc(goalN)}` : `short of the ${esc(goalN)}`}. Open it.">${glyph(id)}</button>`; }).join('')}</div></section>`;
   // The field's own head: how many slots need a look, how the rest stand, and a strip with a mark for each slot, the worst first.
-  const waitFor = [...new Set(F.slots.filter(x => x.state === 'waits').map(x => x.wait))], rest = [F.ready ? `${F.ready} ready` : '', F.empty ? `${F.empty} empty` : '', F.waits ? `${F.waits} ${F.waits === 1 ? 'waits' : 'wait'}${waitFor.length === 1 ? ` for a ${waitFor[0]}` : ''}` : ''].filter(Boolean).join(' · ');
+  const waitFor = [...new Set(F.slots.filter(x => x.state === 'waits').map(x => x.wait))], rest = [F.ready ? `${F.ready} ready` : '', F.empty ? `${F.empty} empty` : '', F.waits ? `${F.waits} ${F.waits === 1 ? 'waits' : 'wait'}${waitFor.length === 1 ? (waitFor[0] === 'class' ? ' for practice' : ` for a ${waitFor[0]}`) : ''}` : ''].filter(Boolean).join(' · ');
   const ORDER = ['expired', 'due', 'soon', 'ready', 'none', 'waits', 'empty'], strip = F.slots.slice().sort((p, q) => ORDER.indexOf(p.state) - ORDER.indexOf(q.state));
   const head = `<section class="lo-field k-${F.fix.length ? F.fix[0].state : F.ready ? 'ready' : 'empty'}" aria-label="${F.look ? `${plural(F.look, 'slot')} ${F.look === 1 ? 'needs' : 'need'} a look` : F.ready ? 'What is carried is in order' : 'Nothing is carried yet'}. ${esc(rest)}.">
         <div class="lo-f1">${F.look ? `<b class="lo-fn">${F.look}</b>` : F.ready ? `<span class="lo-fn ok" aria-hidden="true">${svg('<path d="m5 12.5 4.500 4.500L19 7.500"/>')}</span>` : ''}<div><b>${F.look ? (F.look === 1 ? 'Needs a look' : 'Need a look') : F.ready ? 'In order' : 'Nothing carried yet'}</b><span class="mono">${esc(rest)}</span></div></div>
@@ -5863,10 +5947,11 @@ function openProof(at) {
           <div class="chipwrap" role="group" aria-label="Which class">${PROOF.SKILLS.map(x => `<button class="chip" type="button" data-kind="${x.id}" aria-pressed="${k.kind === x.id}">${esc(x.name)}</button>`).join('')}</div>
           ${k.kind === 'other' ? `<label class="f">What the class was<input id="pk-name" type="text" maxlength="60" value="${esc(k.name || '')}" autocomplete="off"></label>` : ''}
           <label class="f"><span>Who took it <small>(optional)</small></span><input id="pk-who" type="text" maxlength="40" value="${esc(k.who || '')}" autocomplete="off"></label>
-          <label class="f">${k.kind === 'radio' ? 'The day it was given' : 'The day of the class'}<input id="pk-taken" type="date" max="${t}" value="${esc(k.taken || '')}"></label>
-          <div class="f-group"><span class="mono">Valid for</span><div class="chipwrap" role="group" aria-label="How long the certificate is valid">${[1, 2, 3].map(n => `<button class="chip" type="button" data-years="${n}" aria-pressed="${yrs === n}">${plural(n, 'year')}</button>`).join('')}</div></div>
+          <label class="f">${k.kind === 'radio' ? 'The day it was given' : k.kind === 'tq' ? 'The day you practised' : 'The day of the class'}<input id="pk-taken" type="date" max="${t}" value="${esc(k.taken || '')}"></label>
+          ${k.kind === 'tq' ? '<p class="note">Practise with the tourniquet you carry, on an arm and on a leg, by its maker’s instructions or a course from a recognised body. Practice has no certificate: it counts for a year, and is worth doing again every three months. A class is better.</p>'
+            : `<div class="f-group"><span class="mono">Valid for</span><div class="chipwrap" role="group" aria-label="How long the certificate is valid">${[1, 2, 3].map(n => `<button class="chip" type="button" data-years="${n}" aria-pressed="${yrs === n}">${plural(n, 'year')}</button>`).join('')}</div></div>
           <label class="f">Or the date on the certificate<input id="pk-until" type="date" value="${esc(k.until || '')}"></label>
-          <p class="note">The app does not guess how long a certificate lasts. It counts until the date you give.</p>
+          <p class="note">The app does not guess how long a certificate lasts. It counts until the date you give.</p>`}
           <div class="dlg-foot">${k.old ? '<button class="btn small" type="button" data-x="drop">Delete</button>' : ''}<button class="btn primary grow" type="button" data-x="save">Save</button></div></div>`;
         return;
       }
@@ -5913,6 +5998,7 @@ function openProof(at) {
         if (form.kind === 'other' && !String(form.name || '').trim()) return toast('Say what the class was.');
         if (!form.taken) return toast('Say the day of the class.');
         if (form.taken > t) return toast('The day of the class cannot be after today.');
+        if (form.kind === 'tq') form.until = PROOF.yearsAfter(form.taken, PROOF.TQ_YEARS);      // practice has no certificate
         if (!form.until) return toast('Say how long it is valid, or the date on the certificate.');
         if (form.until < form.taken) return toast('The certificate cannot end before the class.');
         const next = PROOF.saveSkill(S.settings.proof, form);
@@ -6432,7 +6518,7 @@ function openJourney(at, opts) {
 
     // A gear step: pictures to tap, and under them what the household has. A tap adds one; a second tap adds another.
     kit: st => {
-      const tiles = GEAR.CATALOG[st.cap] || [], mine = live().filter(it => GEAR.capOf(it) === st.cap).sort(byAge);
+      const tiles = (GEAR.CATALOG[st.cap] || []).filter(t => !t.rare), mine = live().filter(it => GEAR.capOf(it) === st.cap).sort(byAge);
       if (!s.locations.includes(kitLoc)) kitLoc = homeLoc();
       return `<section class="jq"><h2>${esc(st.title)}</h2><p class="jwhy">${esc(st.why)}</p>
         <div class="jlocs"><span class="mono">You are looking in</span><div class="chiprow" role="group" aria-label="Where you are looking">${s.locations.map(l => `<button class="chip" type="button" data-kitloc="${esc(l)}" aria-pressed="${l === kitLoc}">${esc(l)}</button>`).join('')}</div></div>
@@ -7438,6 +7524,11 @@ document.addEventListener('click', async e => {
     case 'tp-list': openTpList(S.view, b.dataset.v); break;
     case 'tp-go': tpGo(b.dataset.v); break;
     case 'tp-items': Object.assign(S.f, { area: b.dataset.v, loc: '', q: '', st: '' }); location.hash = '#supplies'; break;
+    case 'food-room': {      // the room long-life food is kept in: cooled, not cooled, or asked again
+      const v = b.dataset.v;
+      if (v === 'yes' || v === 'no') S.settings.foodCool = v; else delete S.settings.foodCool;
+      if (await guard(saveSettings)) { refresh(); const room = C.foodRoom(S.settings); if (v) toast(v === 'yes' ? 'Noted. The dates on your long-life food stand.' : room.warm ? 'Noted. In a warm room it is due sooner: the new days are under To do.' : 'Noted.'); }
+      break; }
     case 'gearstep': openJourney('g-' + b.dataset.v, { chapter: 45 }); break;
     case 'chapter': openJourney(undefined, { chapter: Number(b.dataset.v) }); break;
     case 'mission': openMission(b.dataset.k); break;

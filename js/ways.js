@@ -30,7 +30,7 @@ export const FAILS = {
   water: 'the stored water runs out', food: 'that food runs out', charge: 'the stored charge runs out', batt: 'its batteries run flat',
   wax: 'they burn down', sun: 'there is no sun', car: 'the car has no fuel or the roads are shut', feet: 'someone cannot walk it',
   service: 'the service stops running', source: 'the source is out of reach', place: 'you cannot get there', filter: 'the filter clogs',
-  tabs: 'the tablets run out', purifier: 'its cartridge clogs', uv: 'its batteries run flat', gen: 'its fuel runs out', own: 'that way fails',
+  tabs: 'the tablets run out', purifier: 'its cartridge clogs', uv: 'its batteries run flat', ro: 'its membrane clogs', gen: 'its fuel runs out', own: 'that way fails',
 };
 export const failsText = deps => (deps || []).map(d => FAILS[d]).filter(Boolean).join(', or ');
 
@@ -95,7 +95,9 @@ function treat(c) {
       note: fil && !tab ? 'a filter alone misses viruses' : tab && !fil ? 'tablets alone miss a tough parasite' : '',
       tip: fil && !tab ? 'water tablets, to use after your filter' : tab && !fil ? 'a water filter, to use before your tablets' : 'a water filter and tablets, used one after the other' },
     { id: 'purifier', label: 'A purifier', have: pur, deps: ['purifier'], go: 'gear:water', tip: 'a purifier tested for bacteria, viruses and parasites' },
-    ...(uv ? [{ id: 'uv', label: 'A UV pen', have: true, deps: ['uv'], note: 'clear water only', suggest: false }] : [])];
+    ...(uv ? [{ id: 'uv', label: 'A UV pen', have: true, deps: ['uv'], note: 'clear water only', suggest: false }] : []),
+    // Reverse osmosis is a way only when it runs with no mains and no tap pressure (c.ro). It is counted when owned, and never asked for.
+    ...(c.ro ? [{ id: 'ro', label: 'Reverse osmosis, by hand or battery', have: true, deps: ['ro'], suggest: false }] : [])];
 }
 
 function drink(c, treatWays) {

@@ -9,7 +9,7 @@ const ck = (id, band, ok, more = {}) => ({ id, band, group: more.group || id, gr
 test('every rung of the water and health ladders stands in a band, and the bands never step back along a ladder', () => {
   for (const [name, parts] of [['water', WL.PARTS], ['health', H.PARTS]]) {
     for (const p of parts) {
-      const bands = p.rungs.map(r => r.band);
+      const bands = p.rungs.map(r => (typeof r.band === 'function' ? r.band({}) : r.band));      // one rung moves with what the household said: lids, where dengue occurs
       assert.ok(bands.every(b => T.BANDS.includes(b)), `${name} ${p.id}: ${bands}`);
       assert.equal(bands[0], 'low', `${name} ${p.id} starts under the line`);
       assert.ok(bands.includes('ess'), `${name} ${p.id} has a line`);

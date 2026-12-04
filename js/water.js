@@ -13,9 +13,14 @@
 //   a filter                                       bacteria and parasites, not viruses
 //   tablets, drops or plain bleach                 bacteria and viruses, not the parasite Cryptosporidium
 //   a purifier tested for all three, a UV pen      all three (a UV pen in clear water only)
+//   reverse osmosis                                all three, and salt and some chemicals (US CDC, choosing home water filters)
 // So water that is not known to be safe counts as drinkable only when it is boiled, put through a purifier or under a UV pen,
 // or filtered and then disinfected. A litre made safe by a filter and tablets takes a litre of each. A filter on its own, or
-// tablets on their own, count for nothing. Nothing here takes out chemicals, fuel or salt.
+// tablets on their own, count for nothing. Only reverse osmosis takes out salt and some chemicals, and it counts only when it
+// runs with no mains and no tap pressure: a unit under the sink stops when the taps do.
+//
+// Chlorine goes off. Tablets and drops stop counting at the date on the pack. Plain bleach carries no such date and loses its
+// strength from the day it is made, so it is counted for a year from the day it was logged, unless a date was given for it.
 //
 // Order of use.  Drinking: the tap if it is safe, then water you filled (it keeps for months, not years), then sealed
 // bottles down to the reserve, then treated water.  Washing: the tap even if unsafe, then a pool or river (what can be
@@ -35,6 +40,7 @@ export const TREAT_KINDS = [
   ['tablets', 'Tablets, drops or bleach', 'Kills bacteria and viruses, not the tough parasite Cryptosporidium.', 'Counted as safe with a filter used before it.'],
   ['purifier', 'Purifier, tested for viruses too', 'Covers bacteria, viruses and parasites.', 'Counts on its own. Only if it is tested for all three: NSF P231 or P248, the EPA guide standard, or 2 or 3 stars from the WHO.'],
   ['uv', 'UV pen', 'Covers bacteria, viruses and parasites, in clear water.', 'Counts on its own. Strain cloudy water through cloth first, and keep its batteries charged.'],
+  ['ro', 'Reverse osmosis unit', 'Takes out bacteria, viruses and parasites, and salt and some chemicals too.', 'Counts on its own only when it runs with no mains and no tap pressure: by hand or on its own battery. One under the sink works only while the taps run.'],
 ];
 /**
  * The chemical in tablets, drops or bleach: [id, name, what it covers]. They are not equal (US CDC, a guide to drinking water
@@ -48,6 +54,22 @@ export const CHEMS = [
   ['iodine', 'Iodine', 'Kills bacteria and viruses. Weak on Giardia, and does not kill Cryptosporidium.'],
 ];
 export const chemOf = it => (it && it.kind === 'tablets' && CHEMS.some(k => k[0] === it.chem) ? it.chem : '');
+/** The days plain bleach is counted for, from the day it was logged, when no date was given for it. */
+export const BLEACH_DAYS = 365;
+const isoDay = v => (/^\d{4}-\d{2}-\d{2}/.test(String(v || '')) ? String(v).slice(0, 10) : '');
+const dayPlus = (d, n) => { const [y, m, x] = d.split('-').map(Number); return new Date(Date.UTC(y, m - 1, x + n)).toISOString().slice(0, 10); };
+/** Tablets, drops or bleach: the treatment that goes off. */
+export const isTabs = it => !!it && (!it.area || it.area === 'water') && it.type === 'treatment' && it.kind === 'tablets';
+/** Plain liquid bleach, by the household's word or by its name. */
+export const isBleach = it => isTabs(it) && (it.bleach === true || /\bbleach\b|hypochlorite/i.test(String(it.name || '')));
+/** The day a pack of tablets, drops or bleach stops counting: { by: a day or '', from: 'pack' (its own date), 'bleach' (a year from the day it was logged) or '' (none known) }. */
+export function tabsBy(it) {
+  if (!isTabs(it)) return { by: '', from: '' };
+  const own = isoDay(it.bestBefore), at = isoDay(it.createdAt);
+  return own ? { by: own, from: 'pack' } : isBleach(it) && at ? { by: dayPlus(at, BLEACH_DAYS), from: 'bleach' } : { by: '', from: '' };
+}
+/** Whether tablets, drops or bleach are past the day they count until. Never when the day is not known. */
+export const tabsOff = (it, today) => { const b = tabsBy(it).by, t = isoDay(today); return !!b && !!t && b < t; };
 /**
  * What a purifier's claim stands on: [id, name, what that means]. The tests are run by makers or by labs they pay, and no agency
  * checks every claim, so the app keeps whose word it is. It does not change what counts.
@@ -116,21 +138,27 @@ export function tank(days) {
 export const treatKind = it => (it && TREAT_KINDS.some(k => k[0] === it.kind) ? it.kind : '');
 /**
  * What the treatment in a set of items can make safe, in litres, by the rule at the top of this file.
- * Returns { filter, tablets, purifier, uv, unknown (litres of each kind), has (which kinds are there at all), pair, litres, gap }.
- * litres is what counts: purifier + UV pen + filter and tablets together. gap says why nothing counts: 'virus' a filter with nothing
- * to follow it, 'parasite' tablets with no filter before them, 'unknown' a piece that has not said what it is, 'litres' a way that
- * would count once its litres are given, 'none' nothing at all. '' when something counts.
+ * today, when given, leaves out tablets, drops and bleach that are past their date: chlorine that has gone off never counts.
+ * Returns { filter, tablets, purifier, uv, ro, unknown (litres of each kind), has (which kinds are there and count), pair, litres,
+ *   gap, stale (packs of chlorine past their date), roTap (a reverse osmosis unit that needs the taps: never counted) }.
+ * litres is what counts: purifier + UV pen + reverse osmosis that runs with no mains + filter and tablets together. gap says why
+ * nothing counts: 'virus' a filter with nothing to follow it, 'parasite' tablets with no filter before them, 'stale' chlorine past
+ * its date and nothing else, 'unknown' a piece that has not said what it is, 'tap' a reverse osmosis unit that stops with the taps,
+ * 'litres' a way that would count once its litres are given, 'none' nothing at all. '' when something counts.
  */
-export function safeOf(items) {
-  const l = { filter: 0, tablets: 0, purifier: 0, uv: 0, unknown: 0 }, has = { filter: false, tablets: false, purifier: false, uv: false, unknown: false };
+export function safeOf(items, today) {
+  const l = { filter: 0, tablets: 0, purifier: 0, uv: 0, ro: 0, unknown: 0 }, has = { filter: false, tablets: false, purifier: false, uv: false, ro: false, unknown: false };
+  let stale = 0, roTap = false;
   for (const it of items || []) {
     if (!it || it.deleted || (it.area && it.area !== 'water') || it.type !== 'treatment' || !((num(it.qty) || 0) > 0)) continue;
     const k = treatKind(it) || 'unknown';
+    if (k === 'tablets' && tabsOff(it, today)) { stale++; continue; }
+    if (k === 'ro' && !it.offgrid) { roTap = true; continue; }
     has[k] = true; l[k] += (num(it.qty) || 0) * (num(it.cap) || 0);
   }
-  const pair = Math.min(l.filter, l.tablets), litres = l.purifier + l.uv + pair;
-  const gap = litres > 0 ? '' : has.purifier || has.uv || (has.filter && has.tablets) ? 'litres' : has.filter ? 'virus' : has.tablets ? 'parasite' : has.unknown ? 'unknown' : 'none';
-  return { ...l, has, pair, litres, gap };
+  const pair = Math.min(l.filter, l.tablets), litres = l.purifier + l.uv + l.ro + pair;
+  const gap = litres > 0 ? '' : has.purifier || has.uv || has.ro || (has.filter && has.tablets) ? 'litres' : has.filter ? 'virus' : has.tablets ? 'parasite' : stale ? 'stale' : has.unknown ? 'unknown' : roTap ? 'tap' : 'none';
+  return { ...l, has, pair, litres, gap, stale, roTap };
 }
 
 // Children under 10: [id, label, share of an adult's water, kcal a day, litres of water a day at the least].

@@ -189,6 +189,7 @@ const RULES = {
   'home:treatment': {
     two: it => ({ checks: [has(it.kind, 'what it is: a filter, tablets, a purifier or a UV pen')], you: '' }),
     three: (it, s, c) => ({ checks: [it.kind === 'purifier' || it.kind === 'uv' ? [true, '']
+      : it.kind === 'ro' ? [!!it.offgrid, 'a unit that runs with no mains: by hand or on its own battery']
       : it.kind === 'filter' ? [kept(it, c.items, x => x.kind === 'tablets' && x.chem === 'clo2') ? true : null, 'chlorine dioxide tablets kept with it']
       : [it.chem === 'clo2' ? (kept(it, c.items, x => x.kind === 'filter') ? true : null) : it.chem ? false : null, it.chem === 'clo2' ? 'a filter kept with it' : 'chlorine dioxide, and a filter kept with it']],
       you: it.kind === 'uv' ? 'a pre-filter for cloudy water, and a charged battery' : '' }),

@@ -150,9 +150,9 @@ export const LADDERS = [
   ld('tq', 'First-aid kit', 'bag', '', false, ['Committee on Tactical Combat Casualty Care, limb tourniquet review (2019)', 'https://jsomonline.org/wp-content/uploads/2024/02/2019427Montgomery.pdf'], [
     rg(1, 'belt', 'Belt or cloth', 'Often fails to stop the flow', { none: true }),
     rg(2, 'aid', 'Pocket first-aid kit', 'Plasters, wipes, gauze, tape'),
-    rg(3, 'tq', 'Tourniquet from the CoTCCC list, bought from the maker or an authorised seller', 'CAT Gen 7, SOFTT-W, SAM XT, TMT, RMT-T, TX2 or TX3', { flag: 'class' }),
-    rg(4, 'kit', 'Rated, plus a full bleeding kit and a current first-aid certificate', 'Pressure bandage, packing gauze, gloves, shears', { flag: 'class' }),
-    rg(5, 'hemo', 'Pro, plus gauze that helps blood clot', 'Hemostatic gauze on the CoTCCC list, in date: for a wound where a tourniquet cannot go', { flag: 'class' })], { tag: 'Aid kit' }),
+    rg(3, 'tq', 'Tourniquet from the CoTCCC list, bought from the maker or an authorised seller', 'CAT Gen 7, SOFTT-W, SAM XT, TMT, RMT-T, TX2 or TX3', { needs: 'class', flag: 'real' }),
+    rg(4, 'kit', 'Rated, plus a full bleeding kit and a current first-aid certificate', 'Pressure bandage, packing gauze, gloves, shears', { needs: 'class', flag: 'real' }),
+    rg(5, 'hemo', 'Pro, plus gauze that helps blood clot', 'Hemostatic gauze on the CoTCCC list, in date: for a wound where a tourniquet cannot go', { needs: 'class', flag: 'real' })], { tag: 'Aid kit' }),
   ld('radio', 'Radio', 'bag', '', false, S_FDMA, [
     rg(1, 'phone', 'Phone only', 'Silent when the network is down', { none: true }),
     rg(2, 'fm', 'Pocket FM radio with spare cells, or one with a hand crank', 'Receives news with no network; AM too, where your country still broadcasts on it'),
@@ -161,9 +161,9 @@ export const LADDERS = [
     rg(5, 'sat', 'Reaches rescue with no network', 'A two-way satellite messenger with its plan paid up; or a 406 MHz locator beacon registered in your country', { flag: 'sat' })]),
 ];
 // ---------- flags: what a slot says about the law, a flight, a class, a licence, the country and satellite cover ----------
-// A flag is a note, never a gate. Nothing in the loadout waits any more: the law only warns (a licence), and so does skill (a
-// bleeding-control class), by the household's own call. A piece carried on a flagged rung marks its slot until what the note asks
-// for is logged. `needs` stays in slot() for a gate a household may one day want; no rung carries one. text holds
+// A flag is a note, never a gate: the law only warns (a licence). Skill is the one gate (`needs`): a tourniquet fills its slot
+// only once practice with it, or a bleeding-control class, is logged and in date, because one put on wrong often fails. A piece
+// carried on a flagged rung marks its slot until what the note asks for is logged. text holds
 // anywhere. by: a line for a country whose rule the app has read, with where it was read: [who, link]. No country is assumed: the
 // app passes the one the phone's clock is set to, and a country with no line gets the words that hold anywhere.
 const ACT357 = 'https://www.moha.gov.my/utama/images/Bahagian%20Keselamatan%20dan%20Ketenteraman%20Awam/AKTA/BAHAN%20KAKISAN/CORROSIVE%20AND%20EXPLOSIVE%20SUBSTANCES%20AND%20OFFENSIVE%20WEAPONS%20ACT%201958.pdf';
@@ -172,8 +172,10 @@ export const FLAGS = {
     by: { MY: { text: 'Malaysia: carrying anything that is likely to cause hurt as a weapon, in a public place and with no lawful purpose, is an offence with 5 to 10 years in prison. The carrier must prove the purpose.', src: ['Act 357, section 6', ACT357] } } },
   flight: { name: 'Flying', text: 'Carry-on only, at most two for each passenger, not recharged on board. Up to 100 Wh needs no approval.',
     src: ['ICAO, power bank restrictions (2026)', 'https://www.icao.int/news/new-power-bank-restrictions-will-safeguard-international-aviation'] },
-  class: { name: 'Class', text: 'A tourniquet put on wrong often fails. Take a bleeding-control class on the model you carry: the skill does not carry over from one model to another. The kit counts without one: this only warns.',
+  class: { name: 'Skill', text: 'A tourniquet put on wrong often fails. Practise with the model you carry, or take a bleeding-control class on it: the skill does not carry over from one model to another. Until one of the two is logged and in date, the tourniquet does not fill this slot.',
     src: ['McCarty and others, lay people and four tourniquets after a class (2019)', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC6659166'] },
+  real: { name: 'Genuine', text: 'Copies are common, and their rod bends or snaps. Buy from the maker or a seller the maker names, not a marketplace listing. A real one has a stiff rod with the maker’s mark moulded in. A price far under the maker’s is a copy.',
+    src: ['New Hampshire Bureau of EMS, clinical bulletin on counterfeit tourniquets', 'https://www.nh.gov/safety/divisions/fstems/ems/bulletins/documents/EMSBulletin81CounterfeitCATTourniquets.pdf'] },
   licence: { name: 'Licence', text: 'Transmitting on amateur bands needs a licence. The radio counts without one: this only warns.' },
   region: { name: 'Country', text: 'Which radios need no licence differs by country. Look for your country’s approval label.',
     by: { MY: { text: 'Malaysia: PMR446 radios, on 446 MHz at up to 0.5 W, need no licence when they carry a SIRIM or MCMC label.', src: ['MCMC Class Assignment No. 2 of 2025, as a Malaysian operator sums it up', 'https://hamradio.my/2026/05/malaysias-license-free-walkie-talkie-frequencies-the-2025-mcmc-update-you-need-to-know/'] } } },
@@ -231,8 +233,8 @@ export const nextRung = (id, tier) => { const L = ladder(id); return (L && L.run
  *   ticked   whether the thing is ticked. Cash, papers and medicine are held by the tick, and a piece only says how they are
  *            carried: without the tick it counts for nothing. A tick on anything else was made before pieces could be picked:
  *            it still counts, as Essential.
- *   proof    what the household holds, for a rung that `needs` something. No rung does today: a class and a licence are notes
- *            on the slot (FLAGS), and a piece counts without them.
+ *   proof    what the household holds, for a rung that `needs` something: { class } is practice with a tourniquet or a
+ *            bleeding-control class, in date. A licence is a note on the slot (FLAGS), and a radio counts without one.
  *   tier     the tier of the best piece that counts, 0 when nothing does      via   'item', 'tick' or ''
  *   graded   whether that piece was put on a rung. One that was not reads as Essential, and the page can ask which rung it is.
  *   blocked  what a piece here is waiting for, when one is: 'class' or 'licence'

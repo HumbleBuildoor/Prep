@@ -33,15 +33,22 @@ test('stored: the days are the app\'s to check, and how it is kept is the househ
   assert.equal(tiers({ ...two, second: true }, {}).stored, 5);              // a second place stocked needs no word: the app sees it
 });
 
-test('fill: 55 hours of drinking is the line, and the rest is said', () => {
-  const D = 8, gap = D * 55 / 24;
+test('fill: lidded containers that carry the home from what it stores to two weeks are the line, and the rest is said', () => {
+  const week = 7 * 8, two = 14 * 8;                                         // D is 8 L a day
+  assert.equal(WL.LINE_DAYS, 14);
   assert.equal(tiers({ ...none, fillSaid: true, fillL: 10, fillDrink: 5 }, {}).fill, 1);
-  assert.equal(tiers({ ...none, fillSaid: true, fillL: 30, fillDrink: gap }, {}).fill, 2);
-  assert.equal(tiers({ ...none, fillSaid: true, fillL: 30, fillDrink: gap - 0.5 }, {}).fill, 1);
-  assert.equal(tiers({ ...none, fillSaid: true, fillL: 30, fillDrink: gap }, { f3: 1 }).fill, 3);
-  assert.equal(tiers({ ...none, fillSaid: true, fillL: 150, fillDrink: gap }, { f4: 1 }).fill, 4);
-  assert.equal(tiers({ ...none, fillSaid: true, fillL: 60, fillDrink: gap }, { f4: 1 }).fill, 2);      // a drum is 100 L or more
+  assert.equal(tiers({ ...none, drinkL: week, fillSaid: true, fillL: 60, fillDrink: week }, {}).fill, 2);      // a week stored, and a week to fill
+  assert.equal(tiers({ ...none, drinkL: week, fillSaid: true, fillL: 60, fillDrink: week - 1 }, {}).fill, 1);
+  assert.equal(WL.readPart('fill', { ...none, drinkL: week, fillSaid: true, fillL: 60, fillDrink: 40 }, {}).next.miss, 'lidded containers for 16 L more');
+  assert.equal(WL.readPart('fill', { ...none, fillSaid: true, fillL: 10, fillDrink: 0 }, {}).next.miss, 'lidded containers for 112 L more');
+  assert.equal(tiers({ ...none, drinkL: two }, {}).fill, 2);                // two weeks already stored: nothing more is asked
+  assert.equal(tiers({ ...none, fillSaid: true, fillL: 120, fillDrink: two }, { f3: 1 }).fill, 3);
+  assert.equal(tiers({ ...none, fillSaid: true, fillL: 150, fillDrink: two }, { f4: 1 }).fill, 4);
+  assert.equal(tiers({ ...none, drinkL: week, fillSaid: true, fillL: 60, fillDrink: week }, { f4: 1 }).fill, 2);      // a drum is 100 L or more
   assert.equal(tiers(none, { f5: 1 }).fill, 5);                             // a plumbed tank stands on its own
+  assert.equal(WL.readPart('fill', { ...none, D: 0, drinkL: 500 }, {}).rungs[1].ok, false);      // nobody counted: nothing can be said
+  // no rung is held by what the home "can hold": the line is a figure
+  assert.ok(!/all (it|the home) (holds|can hold)/.test(WL.part('fill').rungs.map(r => r.name + r.test).join(' ')));
 });
 
 test('make safe: boiling, chlorine, then both with a filter, then a proven purifier', () => {
@@ -68,7 +75,7 @@ test('fetch: what the app cannot see, the household may say', () => {
 });
 
 test('the grade of the whole is its weakest part', () => {
-  const ctx = { ...none, drinkL: 70, d3: true, d7: true, fillSaid: true, fillL: 30, fillDrink: 20, boil: true, has: { purifier: true }, ways: 2, sources: true };
+  const ctx = { ...none, drinkL: 70, d3: true, d7: true, fillSaid: true, fillL: 50, fillDrink: 42, boil: true, has: { purifier: true }, ways: 2, sources: true };
   const r = WL.read(ctx, { s3: 1 });
   assert.deepEqual(tiers(ctx, { s3: 1 }), { stored: 3, fill: 2, safe: 4, fetch: 1 }); assert.equal(r.grade, 1); assert.deepEqual(r.weak, ['fetch']);
   assert.equal(WL.read(ctx, { s3: 1, g2: 1 }).grade, 2);
@@ -81,4 +88,18 @@ test('a proven purifier holds the make-safe line with a second way, as a filter 
   assert.equal(part({ purifier: true }, 1).rungs[2].miss, 'a second way to make water safe');
   assert.deepEqual(part({ filter: true, tablets: true }, 2).rungs.map(r => r.ok), [true, true, true, false, false]);
   assert.deepEqual(part({ tablets: true }, 2).rungs.map(r => r.ok), [true, true, false, false, false]);
+});
+
+test('make safe: chlorine past its date holds nothing, and reverse osmosis with no mains stands with a purifier', () => {
+  const part = (o, said) => WL.readPart('safe', { ...none, boil: true, ...o }, said || {});
+  // all the chlorine is past its date: the app says so, and the rung waits
+  const stale = part({ has: {}, stale: true, ways: 1 });
+  assert.equal(stale.tier, 1); assert.equal(stale.next.miss, 'chlorine in date: yours is past it');
+  assert.equal(part({ has: { filter: true }, stale: true, ways: 1 }).rungs[2].miss, 'chlorine in date: yours is past it');
+  assert.equal(part({ has: {}, ways: 1 }).next.miss, 'water tablets');
+  // a unit that runs by hand or on its own battery covers every kind of germ, and is a stage for chemicals
+  assert.deepEqual(part({ has: { ro: true }, ways: 2 }).rungs.map(r => r.ok), [true, true, true, false, false]);
+  assert.deepEqual(part({ has: { ro: true }, ways: 2 }, { m5: 1 }).rungs.map(r => r.ok), [true, true, true, false, true]);
+  assert.equal(part({ has: { ro: true }, ways: 1 }).rungs[2].miss, 'a second way to make water safe');
+  assert.equal(part({ has: { filter: true, tablets: true }, ways: 2 }, { m5: 1 }).rungs[4].ok, false);      // no purifier and no such unit: the word alone does not hold the Grail
 });
