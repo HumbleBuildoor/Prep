@@ -36,8 +36,9 @@ import * as FX from './facts.js';
 import * as PK from './picks.js';
 import * as H from './health.js';
 import * as KT from './kits.js';
+import * as T3 from './three.js';
 
-const APP_VERSION = '1.87.0';
+const APP_VERSION = '1.88.0';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -1317,17 +1318,17 @@ function openWaterPart(id) {
     const paint = () => {
       const P = WL.readPart(id, waterCtx(), S.settings.waterSaid || {}), top = dlg.scrollTop;
       const row = r => { const next = !!P.next && P.next.id === r.id, tap = r.ask || r.either;
-        const inner = `<i></i><span class="rg-t"><span class="mono">${esc(WL.TIERS[r.tier])}${r.ok ? ' · yours' : ''}${next ? '<em>Next</em>' : ''}${next && !r.ok && r.auto === false && !r.either ? `<em class="rg-lock">First: ${esc(r.miss)}</em>` : ''}${tap && !r.ok && r.can ? '<em class="rg-flag">Tap if you have it</em>' : ''}</span><b>${esc(r.name)}</b><small>${esc(r.test)}.</small></span>`;
-        return tap ? `<button class="rg t${r.tier}${r.ok ? ' mine' : ''}${next ? ' next' : ''}" type="button" data-rung="${r.id}" aria-pressed="${r.said}" aria-label="${esc(WL.TIERS[r.tier])}: ${esc(r.name)}. ${esc(r.test)}.${r.ok ? ' Yours.' : r.can ? ' Tap if you have it.' : ` First: ${esc(r.miss)}.`}">${inner}</button>`
-          : `<div class="rg t${r.tier}${r.ok ? ' mine' : ' ref'}${next ? ' next' : ''}">${inner}</div>`; };
-      dlg.innerHTML = `<div class="dlg slt wps t${P.tier}"><div class="dlg-head"><span class="thg-h"><span class="th-ico">${svg(WP_ICON[id])}</span><h2>${esc(P.name)}</h2></span><button class="btn small" type="button" data-x="close">Close</button></div>
-        <p class="note slt-for">${esc(P.what)} · <b class="slt-tier">${P.tier ? esc(WL.TIERS[P.tier]) : 'No tier yet'}</b></p>
-        ${loTrack(P, P.tier, P.next)}
+        const inner = `<i></i><span class="rg-t"><span class="mono">${esc(T3.word(r.band))}${r.ok ? ' · yours' : ''}${next ? '<em>Next</em>' : ''}${next && !r.ok && r.auto === false && !r.either ? `<em class="rg-lock">First: ${esc(r.miss)}</em>` : ''}${tap && !r.ok && r.can ? '<em class="rg-flag">Tap if you have it</em>' : ''}</span><b>${esc(r.name)}</b><small>${esc(r.test)}.</small></span>`;
+        return tap ? `<button class="rg t${T3.tcls(r.band)}${r.ok ? ' mine' : ''}${next ? ' next' : ''}" type="button" data-rung="${r.id}" aria-pressed="${r.said}" aria-label="${esc(T3.word(r.band))}: ${esc(r.name)}. ${esc(r.test)}.${r.ok ? ' Yours.' : r.can ? ' Tap if you have it.' : ` First: ${esc(r.miss)}.`}">${inner}</button>`
+          : `<div class="rg t${T3.tcls(r.band)}${r.ok ? ' mine' : ' ref'}${next ? ' next' : ''}">${inner}</div>`; };
+      dlg.innerHTML = `<div class="dlg slt wps t${T3.tcls(bandOfPart(P))}"><div class="dlg-head"><span class="thg-h"><span class="th-ico">${svg(WP_ICON[id])}</span><h2>${esc(P.name)}</h2></span><button class="btn small" type="button" data-x="close">Close</button></div>
+        <p class="note slt-for">${esc(P.what)} · <b class="slt-tier">${esc(bandNow(P))}</b></p>
+        ${bandTrack(P)}
         ${P.next ? `<p class="wps-next"><span class="mono">Next</span><b>${esc(P.next.miss.replace(/^./, c => c.toUpperCase()))}</b></p>` : '<p class="wps-next"><span class="mono">Top of its ladder</span></p>'}
         ${partFacts(id)}
         ${P.rungs.some(r => r.can || r.said) ? '<span class="mono slt-ask">Tap a rung to say you have it</span>' : ''}
-        <div class="slt-rungs" role="group" aria-label="The ladder of ${esc(P.name.toLowerCase())}">${P.rungs.map(row).join('')}</div>
-        <p class="note slt-src">A tier is a test you can check, never a brand or a price. The tiers are the app’s own reading of its water research.</p>
+        <div class="slt-rungs" role="group" aria-label="The ladder of ${esc(P.name.toLowerCase())}">${P.rungs.map((r, k) => row(r) + lineAfter(P, k)).join('')}</div>
+        <p class="note slt-src">A step is a test you can check, never a brand or a price. The steps are the app’s own reading of its water research.</p>
         <div class="dlg-foot"><button class="btn primary grow" type="button" data-x="tool">${TOOL[id][1]}</button></div></div>`;
       dlg.scrollTop = top;
     };
@@ -1373,9 +1374,14 @@ function partFacts(id) {
       : `${fact('Rain', `${L(WT.rainDay(st, m2, today()))} L a day`, `a poor ${esc(month)} week on ${L(m2)} m² · longest dry run ${n0(st.dry[mo] || 0)} d · to wash and flush only`)}<button class="link" type="button" data-x="rain">Moved? Read the rain again</button>`;
     return `<div class="wfacts" role="group" aria-label="What fetching and rain bring">${hand}${rain}${fd ? '<p class="note">If water is handed out nearby, this is what your trips bring. Whether it comes is not yours to decide, so no day counts on it.</p>' : ''}</div>`;
   }
+  if (id === 'safe') {
+    const tj = (waysNow().jobs || []).find(j => j.id === 'treat') || { ways: [] }, has = WT.safeOf(live().filter(i => i.area === 'water' && C.atHome(i, s))).has, whole = tj.ways.some(x => x.have);
+    const germ = [['Bacteria', whole || has.filter || has.tablets], ['Viruses', whole || has.tablets], ['Parasites', whole || has.filter]];
+    return `<div class="wfacts wf-germ" role="group" aria-label="What your ways to make water safe stop: ${germ.map(([g, ok]) => `${g.toLowerCase()} ${ok ? 'yes' : 'no'}`).join(', ')}."><span class="mono wf-h">What it stops</span><span class="wp-germ" aria-hidden="true">${germ.map(([g, ok]) => `<i class="${ok ? 'ok' : ''}">${g}</i>`).join('')}</span></div>`;
+  }
   return '';
 }
-/** The first check of the ladder that still asks for drinking water at home: { n: its level, c: the check, key }. Null when none does. */
+/** The first check of the rank ladder that still asks for drinking water at home: { n: its level, c: the check, key }. Null when none does. */
 function waterNext() {
   const all = levelChecks();
   for (const n of Object.keys(all).map(Number).sort((x, y) => x - y)) { const c = (all[n] || []).find(x => x.id === 'water' && !x.ok); if (c) return { n, c, key: `${n}:water` }; }
@@ -1415,7 +1421,7 @@ function viewWater() {
   // The days are the ones Home shows: read at the Bare minimum, so the same household never sees two numbers. What a day takes,
   // and how long washing lasts, are shown at the household's own level of cutting back, or at the one picked here to compare.
   const wp = S.wp, pos = wp.posture || WT.postureOf(S.settings), w0 = waterNow('bare'), wd = pos === 'bare' ? w0 : waterNow(pos), w = { ...w0, wash: wd.wash, D: wd.D, W: wd.W, T: wd.T, toilet: wd.toilet };
-  const a = (S.settings.situation || {}).answers || {}, logged = w.days !== null, t = WT.tank(w.days || 0), nx = waterNext();
+  const a = (S.settings.situation || {}).answers || {}, logged = w.days !== null, t = WT.tank(w.days || 0);
   const pName = (WT.POSTURES.find(p => p[0] === pos) || WT.POSTURES[1])[1], dayL = w.D + w.W + w.T;
   const dn = d => (d === null ? '–' : d >= READ_MAX ? READ_MAX + '+' : fmtDays(d)), L = v => (v >= 100 || Math.abs(v - Math.round(v)) < 0.05 ? n0(v) : n1(v));
   const washShort = logged && w.wash !== null && w.wash < w.days - 0.05;
@@ -1432,28 +1438,190 @@ function viewWater() {
       <div class="wp-daybar" aria-hidden="true">${seg('d', w.D, L(w.D))}${seg('w', w.W, L(w.W))}${w.T > 0 ? seg('t', w.T, L(w.T)) : tl.plan === 'dry' ? '' : '<i class="t ask" style="flex:0 0 18%">?</i>'}</div>
       <div class="wp-legend"><span><i class="dot d" aria-hidden="true"></i>Drink</span><span><i class="dot w" aria-hidden="true"></i>Wash, cook</span>${tl.plan === 'dry' || w.T > 0 ? `<span><i class="dot t" aria-hidden="true"></i>${toiletSaid}</span>` : `<button class="wp-tlink" type="button" data-act="wp-ask" data-v="toilet"><i class="dot t" aria-hidden="true"></i>${toiletSaid}</button>`}</div>
       <div class="lo-seg wp-post" role="group" aria-label="The yardstick for a day">${WT.POSTURES.map(([id, nm]) => `<button type="button" data-act="wp-posture" data-v="${id}" aria-pressed="${id === pos}">${id === 'bare' ? 'Bare' : id === 'comfort' ? 'Comfort' : esc(nm)}</button>`).join('')}</div></section>`;
-  // The four parts. Each shows its own figure and one next step. Their ladders come with the next step of the build.
+  // The parts, as figures beside their rows. Each part stands on its own ladder (waterladder.js); the page reads its bands (three.js).
   const st = w.stock, drinkL = (st.sealed || 0) + (st.filled || 0), hold = HOLD.read(S.settings), fl = fillLeft(hold.fill), fillL = fl.drink + fl.wash;
-  const ways = (waysNow().jobs || []).find(j => j.id === 'treat') || { n: 0, ways: [], next: null }, safe = WT.safeOf(live().filter(i => i.area === 'water' && C.atHome(i, S.settings)));
-  const whole = ways.ways.some(x => x.have), germ = [['Bacteria', whole || safe.has.filter || safe.has.tablets], ['Viruses', whole || safe.has.tablets], ['Parasites', whole || safe.has.filter]];
-  const src = [].concat(a.source || []).filter(x => ['pool', 'river', 'rain'].includes(x)), SRC = { pool: 'A pool', river: 'River or lake', rain: 'Rain' };
-  // Each part stands on its own ladder (waterladder.js). The tile takes the colour of its tier and says the one thing that would hold the next rung.
-  const WR = waterLadder(), part = id => WR.parts.find(p => p.id === id);
-  const tile = (id, name, fig, small, on, extra = '', over = '') => { const P = part(id), next = over || (P.next ? `Next: <b>${esc(P.next.miss)}</b>` : 'Top of its ladder');
-    return `<button class="wp-tile t${P.tier}${on ? ' on' : ''}" type="button" data-act="wp-part" data-v="${id}" aria-label="${name}: ${P.tier ? esc(WL.TIERS[P.tier]) : 'no tier yet'}. ${esc(fig)} ${esc(small)}. ${esc(String(next).replace(/<[^>]+>/g, ''))}. Open its ladder.">
-      <span class="wp-t-h">${svg(WP_ICON[id])}<span class="mono">${name}</span></span><span class="wp-t-n"><b>${esc(fig)}</b><small>${esc(small)}</small></span>${extra}
-      <span class="wp-t-tier"><span class="wp-pips" aria-hidden="true">${Array.from({ length: 5 }, (_, k) => `<i class="${k < P.tier ? 'on' : ''}"></i>`).join('')}</span><em class="mono">${P.tier ? esc(WL.TIERS[P.tier]) : 'No tier yet'}</em></span></button>`; };
-  const tiles = `<div class="wp-tiles">
-      ${tile('stored', 'Stored', `${L(drinkL)} L`, st.wash > 0 ? `to drink · ${L(st.wash)} L to wash` : 'to drink', drinkL > 0, '', part('stored').next && part('stored').next.auto === false && nx && nx.c.add ? `Next: <b>${esc(nx.c.add)}</b>` : '')}
-      ${tile('fill', 'Fill', hold.fill === null ? 'Not said' : `${L(fillL)} L`, hold.fill === null ? '' : fillL > 0 && w.D > 0 && fl.drink > 0 ? `to fill · +${fmtDays(fl.drink / w.D)} d warned` : 'to fill', fillL > 0)}
-      ${tile('safe', 'Make safe', String(ways.n), ways.n === 1 ? 'way to do it' : 'ways to do it', ways.n > 0, `<span class="wp-germ" aria-hidden="true">${germ.map(([g, ok]) => `<i class="${ok ? 'ok' : ''}">${g}</i>`).join('')}</span>`)}
-      ${tile('fetch', 'Fetch', w.fetchDay ? `${L(w.fetchDay)} L` : src.length ? src.map(x => SRC[x]).join(', ') : a.source === undefined || (Array.isArray(a.source) && !a.source.length) ? 'Not said' : 'Nothing near',
-        w.fetchDay ? `a day by hand${src.length ? ' · ' + src.map(x => SRC[x]).join(', ').toLowerCase() : ''}` : '', src.length > 0 || !!w.fetchDay)}</div>`;
+  const tw = (waysNow().jobs || []).find(j => j.id === 'treat') || { n: 0 }, src = [].concat(a.source || []).filter(x => ['pool', 'river', 'rain'].includes(x)), SRC = { pool: 'A pool', river: 'River or lake', rain: 'Rain' };
+  const figs = { stored: `${L(drinkL)} L`, fill: hold.fill === null ? 'Not said' : `${L(fillL)} L`, safe: plural(tw.n, 'way'), fetch: w.fetchDay ? `${L(w.fetchDay)} L a day` : src.length ? src.map(x => SRC[x]).join(', ') : '' };
   const cases = `<section class="wp-cases" aria-label="When the tap stops"><div class="wp-case-row">${w.cases.map(c => `<div class="wp-case" role="img" aria-label="${c.name}: ${c.days === null ? 'nothing logged' : c.days >= READ_MAX ? 'covered for as long as it lasts' : `${dn(c.days)} days`}">${c.days !== null && c.days >= READ_MAX ? `<b class="ok">${svg('<path d="m5 12.5 4.500 4.500L19 7.500"/>')}</b>` : `<b>${dn(c.days)}</b>`}<span class="mono">${c.name}</span></div>`).join('')}</div></section>`;
-  const lvName = nx ? (LVL.LEVELS.find(x => x.n === nx.n) || { name: '' }).name : '', ctaText = nx ? (nx.c.add ? nx.c.add.replace(/^\+ /, 'Add ') : 'Next step') : '';
-  const cta = nx ? `<button class="wp-cta" type="button" data-act="wp-next"><b>${esc(ctaText)}</b><span>${ctaText.startsWith(lvName) ? '' : esc(lvName) + ' '}›</span></button>` : '';
-  return `<div class="wpage"><div class="wp-head"><h1>Water</h1><div class="lo-seg" role="group" aria-label="Which view of water"><button type="button" aria-pressed="true">Reserve</button><button type="button" data-act="wp-items" aria-pressed="false">Items</button></div></div>
-    ${hero}${cta}${tiles}${fold('wp-day', 'What a day takes', `${L(dayL)} L`, day)}${fold('wp-cases', 'When the tap stops', 'days to drink', cases)}</div>`;
+  return `<div class="wpage tpage" data-pillar="water"><div class="wp-head"><h1>Water</h1><div class="lo-seg" role="group" aria-label="Which view of water"><button type="button" aria-pressed="true">Reserve</button><button type="button" data-act="wp-items" aria-pressed="false">Items</button></div></div>
+    ${hero}${tpBody('water', threeNow('water', { w: w0 }), { figs, icons: WP_ICON })}${fold('wp-day', 'What a day takes', `${L(dayL)} L`, day)}${fold('wp-cases', 'When the tap stops', 'days to drink', cases)}</div>`;
+}
+
+// ---------- a pillar in three parts ----------
+// Every pillar's page has one shape (js/three.js): Essential, the line; the extra mile, three ways to go further in any order; the
+// Grail, the ultimate setup. Makeshift sits under the line. One renderer draws them all: a pillar hands in its number as a hero,
+// its checks, a figure and an icon for each row, and its own folds. What is behind a row is one tap away: a part's ladder, a list.
+const TP_NAME = { water: 'Water', food: 'Food', power: 'Power', health: 'Health', hygiene: 'Hygiene' };
+const TP_ICON = { longer: '<circle cx="12" cy="12" r="8.500"/><path d="M12 7.500V12l3 2"/>', backup: '<path d="M4 12h5l3.500-5H20M9 12l3.500 5H20M17.500 4.500 20 7l-2.500 2.500M17.500 14.500 20 17l-2.500 2.500"/>',
+  gear: '<path d="M14.700 6.300a4 4 0 0 0-5 5L4 17v3h3l5.700-5.700a4 4 0 0 0 5-5l-2.400 2.400-2.300-.7-.7-2.300z"/>', grail: '<path d="M12 3l8 9-8 9-8-9z"/>', ess: '<path d="m5 12.500 4.500 4.500L19 7.500"/>',
+  lock: '<rect x="6" y="11" width="12" height="9" rx="2"/><path d="M9 11V8a3 3 0 0 1 6 0v3"/>', kit: '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>',
+  bowl: '<path d="M4 11h16a8 8 0 0 1-16 0zM9 4.500v3M12 3.500v4M15 4.500v3"/>', sun: '<circle cx="12" cy="12" r="3.500"/><path d="M12 3v2.500M12 18.500V21M3 12h2.500M18.500 12H21M5.600 5.600l1.800 1.800M16.600 16.600l1.800 1.800M5.600 18.400l1.800-1.800M16.600 7.400l1.800-1.800"/>',
+  moon: '<path d="M20 14.500A8 8 0 0 1 9.500 4a8 8 0 1 0 10.500 10.500z"/>' };
+/** The icon of each Essential row of Food and Power, by its group. */
+const TP_ROW = { food: { nocook: TP_ICON.bowl, cook: GEAR.CAP_ICON.cook, kit: AREA_ICON.kit }, power: { light: GEAR.CAP_ICON.light, refill: TP_ICON.sun, drill: TP_ICON.moon } };
+/** The band a part stands in: that of the highest rung it holds. '' when it holds none. */
+const bandOfPart = P => { const r = ((P && P.rungs) || []).filter(x => x.ok).sort((x, y) => y.tier - x.tier)[0]; return r ? r.band : ''; };
+const bandNow = P => T3.word(bandOfPart(P)) || 'Not started';
+/** The line, drawn after the last makeshift rung of a part's ladder. */
+const lineAfter = (P, k) => (P.rungs[k].band === 'low' && P.rungs[k + 1] && P.rungs[k + 1].band !== 'low' ? '<p class="slt-line" role="separator"><span class="mono">The line · Essential starts here</span></p>' : '');
+/** The rung a part stands on, in a word and by name, for what an action bought. */
+const partStand = p => { const r = (p.rungs || []).filter(x => x.ok).sort((x, y) => y.tier - x.tier)[0]; return { tier: p.tier, tierName: r ? T3.word(r.band) : '', rung: r ? r.name : '', name: p.name }; };
+
+/** Health or Hygiene in three parts, from a reading already made. The line is two weeks where something runs out; where nothing does, the parts alone. */
+function threeCare(pillar, c, R) {
+  const hyg = pillar === 'hygiene', { t, m } = c.hd, n = careNumber(pillar, c.hd), fin = Number.isFinite(n.days);
+  const up = fin && n.days < T3.LINE - 1e-9 ? H.lift(T3.LINE, hyg ? t : null, hyg ? null : m) : null;
+  const line = !fin ? [] : [T3.dayCheck(n.days, T3.LINE, hyg
+    ? { id: 'yd14', group: 'line', groupName: 'Two weeks at the toilet', name: 'A toilet that works for two weeks with no tap', go: up && up.what === 'nappies' ? 'health:nappies' : 'health:bags',
+      cta: up ? `Two weeks takes ${n0(up.add)} more ${up.what === 'nappies' ? 'nappies' : 'bags'}` : '' }
+    : { id: 'hd14', group: 'line', groupName: 'Two weeks of medicine', name: 'Daily medicine for two weeks with no pharmacy', go: 'meditem', cta: up && up.add ? `Two weeks takes ${n0(up.add)} more doses` : '' })];
+  const far = !fin ? [] : hyg ? [T3.dayCheck(t.days, 365, { id: 'yd365', band: 'grail', name: 'A year at the toilet', go: 'health:bags' })]
+    : [T3.dayCheck(m.days, 90, { id: 'hd90', band: 'grail', name: 'Three months of daily medicine', go: 'meditem' })];
+  return T3.shape([...line, ...T3.rungChecks(R.parts, 'hpart'), ...far]);
+}
+/**
+ * A pillar's three parts today, from the app's own figures. Nothing here is guessed: a check the app cannot see is one the household says.
+ * pre: readings a caller has already made, so they are not made twice: { w: waterNow('bare') }.
+ */
+function threeNow(pillar, pre = {}) {
+  const s = S.settings, a = (s.situation || {}).answers || {}, qty = i => C.num(i.qty) || 0;
+  if (pillar === 'water') {
+    // The line is the page's own number: two weeks of drinking water at home with the taps and the power off. A home that holds all
+    // it can has met it (the rank ladder's own rule); what would be filled at a warning is the Fill row. The step is the ladder's.
+    const w = pre.w || waterNow('bare'), nx = waterNext(), l60 = (levelChecks()[60] || []).find(c => c.id === 'water' && c.t === 'home'), needL = w.days !== null && w.D > 0 ? Math.max(0, (T3.LINE - w.days) * w.D) : 0;
+    const line = T3.dayCheck(w.days, T3.LINE, { id: 'wd14', group: 'line', groupName: 'Two weeks to drink', name: 'Two weeks of drinking water at home', go: nx ? 'lvl:' + nx.key : 'add-water',
+      cta: nx && nx.c.add ? nx.c.add.replace(/^\+ /, 'Add ') : needL >= 1 ? `Add ${n0(Math.ceil(needL))} L of drinking water` : 'Add drinking water' });
+    const full = !line.ok && l60 && l60.maxed ? { ok: true, share: 1, fig: 'All it holds', miss: '', cta: '' } : {};
+    return T3.shape([{ ...line, ...full }, ...T3.rungChecks(waterLadder().parts, 'wpart', a.homeType === 'landed' ? [] : ['f5'])]);      // a plumbed tank is for landed homes
+  }
+  if (pillar === 'health' || pillar === 'hygiene') { const c = healthCtx(); return threeCare(pillar, c, H.read(c, s.healthSaid || {}, pillar)); }
+  const home = live().filter(i => qty(i) > 0 && C.atHome(i, s)), jobs = waysNow().jobs || [], job = id => jobs.find(j => j.id === id) || { n: 0, ways: [], next: null }, gc = gradeCtx();
+  const days = (stopDays().find(r => r.id === pillar) || {}).days ?? null, tierOf = id => home.reduce((x, i) => { const at = GR.ladderFor(i); return at && at.where === 'home' && at.id === id ? Math.max(x, (GR.gradeOf(i, gc) || {}).tier || 0) : x; }, 0);
+  if (pillar === 'food') {
+    const eat = job('eat'), sw = eat.ways.find(w => w.id === 'stove'), kitN = kind => home.filter(i => i.area === 'kit' && i.type === 'cook' && i.kind === kind).reduce((x, i) => x + qty(i), 0);
+    return T3.shape(T3.foodChecks({ days, nocook: eat.ways.some(w => w.id === 'nocook' && w.have), cook: eat.ways.some(w => w.have && w.id !== 'nocook' && !(w.deps || []).includes('grid')),
+      cookLow: home.some(i => i.area === 'fuel' && i.type === 'stove' && !GR.ladderFor(i)), pot: kitN('pot'), lighters: kitN('lighter'), openers: kitN('opener'), ways: eat.n, wayTip: eat.next ? eat.next.tip : '', cookTip: sw && !sw.have ? sw.tip || '' : '', stove: tierOf('stove') }));
+  }
+  if (pillar === 'power') {
+    const lj = job('light'), cj = job('charge'), dark = proofNow().all.find(x => x.drill.id === 'dark');
+    return T3.shape(T3.powerChecks({ days, heads: Math.max(1, Math.round(C.peopleOf(s).heads)), lights: home.filter(i => i.area === 'power' && i.type === 'light').reduce((x, i) => x + qty(i), 0),
+      candles: home.some(i => i.area === 'kit' && i.type === 'light' && i.kind === 'candles'), stored: cj.ways.some(w => w.id === 'stored' && w.have), refill: cj.ways.some(w => (w.id === 'solar' || w.id === 'car') && w.have),
+      drill: !!(dark && dark.fresh), lightWays: lj.n, chargeWays: cj.n, lightTip: lj.next ? lj.next.tip : '', chargeTip: cj.next ? cj.next.tip : '', station: tierOf('station'), lantern: tierOf('lantern') }));
+  }
+  return T3.shape([]);
+}
+/** What makes the number of the page true, where the pillar has such a step. */
+const tpFirst = pillar => (pillar === 'health' || pillar === 'hygiene' ? careFirst(healthCtx(), pillar) : null);
+/** The one next step of a pillar's page: { text, tail, go | run }. What makes the number true comes first; then the first thing missing, by stage. */
+function tpNext(pillar, M, first) {
+  if (first) return first;
+  const nx = M.next;
+  if (!nx) return null;
+  const c = nx.check, tail = nx.part === 'ess' ? 'Essential' : nx.part === 'grail' ? 'Grail' : T3.wayName(nx.part);
+  return { text: c.cta || (nx.part === 'ess' && c.groupName && c.miss ? `${c.groupName}: ${c.miss}` : c.name), tail, go: c.go };
+}
+/** Where a tap on a row leads: a part's ladder, a list, or one of the app's own actions. */
+function tpGo(go) {
+  const [act, arg] = String(go || '').split(':');
+  if (act === 'wpart') openWaterPart(arg);
+  else if (act === 'hpart') openHealthPart(arg);
+  else if (act === 'lvl') { const key = String(go).slice(4), c = checkOf(key); if (c) goAct(c.act, key); }      // a check of the rank ladder, by its key
+  else if (act === 'poweruse') openPowerUse();
+  else if (act === 'addpower') openItem(null, null, 'power');
+  else if (act === 'board') { Object.assign(S.f, { area: arg, loc: '', q: '', st: '' }); location.hash = '#supplies'; }
+  else if (act === 'gearpage') location.hash = '#gear';
+  else if (act === 'meditem') { const g = healthDays().m.first; if (g && g.parts && g.parts[0]) openHealthItem(g.parts[0].id); else openHealthItem(null, { area: 'medical', type: 'daily' }); }
+  else if (go) goAct(go);
+}
+/** Everything behind a pillar, as a list: each part's ladder and kit, each list of items. */
+function tpKit(pillar) {
+  const row = (name, small, go, icon) => ({ name, small, go, icon });
+  if (pillar === 'water') return [...WL.PARTS.map(p => row(p.name, p.what, 'wpart:' + p.id, WP_ICON[p.id])), row('Every water item', 'The list, in Supplies', 'board:water', AREA_ICON.water)];
+  if (pillar === 'health' || pillar === 'hygiene') return [...H.PARTS.filter(p => p.pillar === pillar).map(p => row(p.name, p.what, 'hpart:' + p.id, HP_ICON[p.id])), row('Every health and hygiene item', 'The list, in Supplies', 'board:health', AREA_ICON.medical)];
+  if (pillar === 'food') return [row('Ways to eat', 'What still works in a power cut', 'ways:eat', TP_ICON.backup), row('Cooking gear', 'Stove, pot, lighters, openers', 'gear:cook', GEAR.CAP_ICON.cook), row('Every food item', 'The list, in Supplies', 'board:food', AREA_ICON.food)];
+  return [row('What you keep on', 'Your devices, in watts and hours', 'poweruse', AREA_ICON.power), row('Ways to light the home', 'What still works in a power cut', 'ways:light', GEAR.CAP_ICON.light), row('Ways to charge a phone', 'What still works in a power cut', 'ways:charge', TP_ICON.backup),
+    row('Lights and power gear', 'Torches, lanterns, cells, panels', 'gear:power', AREA_ICON.kit), row('Every power item', 'The list, in Supplies', 'board:power', AREA_ICON.power)];
+}
+/**
+ * A pillar's standing as a track, in the pattern of a loadout slot's: makeshift under the line, the line, Essential filling as
+ * its checks are held, the three ways of the extra mile, then the Grail.
+ */
+function tpTrack(M) {
+  const Y = 15, dia = (x, r) => `M${x} ${Y - r}L${x + r} ${Y}L${x} ${Y + r}L${x - r} ${Y}Z`, s = M.stage.id, x0 = 44, x1 = 196, xe = 208, xs = [250, 276, 302], xg = 344, low = M.low.length > 0;
+  return `<svg class="slt-track tp-track" viewBox="0 0 358 46" aria-hidden="true"><path class="tk-l t1 low${low ? ' on' : ''}" d="M21 ${Y}H27"/><path class="tk-bar" d="M33 ${Y - 11}V${Y + 11}"/>
+    <path class="tk-l t2" d="M${x0} ${Y}H${x1}"/>${M.ess.pct > 0 ? `<path class="tk-l t2 on" d="M${x0} ${Y}H${(x0 + (x1 - x0) * M.ess.pct / 100).toFixed(1)}"/>` : ''}
+    <path class="tk-l t3${M.ess.met ? ' on' : ''}" d="M${xe + 11} ${Y}H${xs[0] - 8}"/><path class="tk-l t5${M.grail.met ? ' on' : ''}" d="M${xs[2] + 8} ${Y}H${xg - 11}"/>
+    <path class="tk-n t1 low${low ? ' on' : ''}" d="${dia(14, 4.5)}"/><path class="tk-n t2${M.ess.met ? ' on' : ''}${s === 'ess' ? ' nx' : ''}" d="${dia(xe, s === 'ess' ? 8.5 : 6.5)}"/>
+    ${M.ways.map((w, k) => `<path class="tk-n t3${w.done ? ' on' : w.have ? ' part' : ''}" d="${dia(xs[k], 5)}"/>`).join('')}<path class="tk-n t5${M.grail.met ? ' on' : ''}${s === 'grail' ? ' nx' : ''}" d="${dia(xg, s === 'grail' || s === 'top' ? 8.5 : 6.5)}"/>
+    <text class="tk-t t1 low" x="6" y="${Y + 26}" text-anchor="start">MAKESHIFT</text><text class="tk-t t2${s === 'ess' ? ' me' : ''}" x="${xe}" y="${Y + 26}" text-anchor="middle">ESSENTIAL</text>
+    <text class="tk-t t3${s === 'xm' ? ' me' : ''}" x="${xs[1]}" y="${Y + 26}" text-anchor="middle">EXTRA MILE</text><text class="tk-t t5${s === 'grail' || s === 'top' ? ' me' : ''}" x="352" y="${Y + 26}" text-anchor="end">GRAIL</text></svg>`;
+}
+/** A part's ladder as a track, read by band: makeshift under the line, then Essential, the extra mile and the Grail. A band is named once, under its first rung. */
+function bandTrack(P) {
+  const Rg = P.rungs, n = Rg.length, X = k => (n === 1 ? 179 : 24 + k * (310 / (n - 1))), Y = 15, dia = (x, r) => `M${x} ${Y - r}L${x + r} ${Y}L${x} ${Y + r}L${x - r} ${Y}Z`;
+  const top = P.applies === false ? 0 : Rg.reduce((t, r) => (r.ok ? Math.max(t, r.tier) : t), 0), cls = r => `t${T3.tcls(r.band)}${r.band === 'low' ? ' low' : ''}`, cutAt = Rg.findIndex((r, k) => r.band === 'low' && !!Rg[k + 1] && Rg[k + 1].band !== 'low');
+  const bar = cutAt >= 0 ? `<path class="tk-bar" d="M${((X(cutAt) + X(cutAt + 1)) / 2).toFixed(1)} ${Y - 11}V${Y + 11}"/>` : '', first = (r, k) => k === 0 || T3.word(Rg[k - 1].band) !== T3.word(r.band);
+  return `<svg class="slt-track" viewBox="0 0 358 46" aria-hidden="true">${Rg.slice(1).map((r, k) => `<path class="tk-l ${cls(r)}${r.tier <= top ? ' on' : ''}${Rg[k].band === 'low' ? ' low' : ''}" d="M${(X(k) + 10).toFixed(1)} ${Y}H${(X(k + 1) - 10).toFixed(1)}"/>`).join('')}${bar}${Rg.map((r, k) =>
+    `<path class="tk-n ${cls(r)}${top && r.tier === top ? ' me' : r.tier < top && r.ok ? ' on' : ''}${P.next && P.next.id === r.id ? ' nx' : ''}" d="${dia(Number(X(k).toFixed(1)), top && r.tier === top ? 8.5 : r.band === 'low' ? 4.5 : 6)}"/>${first(r, k)
+      ? `<text class="tk-t ${cls(r)}${top && T3.word(r.band) === T3.word(bandOfPart(P)) ? ' me' : ''}" x="${(k === 0 ? X(k) - 8 : k === n - 1 ? X(k) + 8 : X(k)).toFixed(1)}" y="${Y + 26}" text-anchor="${k === 0 ? 'start' : k === n - 1 ? 'end' : 'middle'}">${T3.word(r.band).toUpperCase()}</text>` : ''}`).join('')}</svg>`;
+}
+/**
+ * The three parts of a pillar's page, under its hero. Above the fold: where the pillar stands, and one next step. Then Essential
+ * as one row for each part, with what is makeshift under the line; the three ways of the extra mile, once Essential is met; the
+ * Grail; and everything behind the pillar, one tap away. o: { figs, icons (for each row, by its group), first (what makes the number true) }.
+ */
+function tpBody(pillar, M, o = {}) {
+  const icons = o.icons || {}, figs = o.figs || {}, title = TP_NAME[pillar], s = M.stage, nx = tpNext(pillar, M, o.first), ico = id => svg(icons[id] || pillarIcon(pillar), ' class="tp-ico"');
+  const fig = s.id === 'ess' ? `${s.pct}%` : s.id === 'top' ? '✓' : `${s.have} of ${s.of}`;
+  const said = s.id === 'ess' ? `${s.pct}% of the way to Essential, the line` : s.id === 'xm' ? `Essential is held. Extra mile: ${s.have} of ${s.of}` : s.id === 'grail' ? `The extra mile is done. Grail: ${s.have} of ${s.of}` : M.grail.of ? 'The Grail is held' : 'Everything is held';
+  const stage = `<section class="tp-stage s-${s.id} t${s.id === 'ess' ? 2 : s.id === 'xm' ? 3 : 5}" aria-label="${title}: ${said}.${M.low.length ? ` Makeshift, under the line: ${esc(M.low.map(r => r.name.toLowerCase()).join(', '))}.` : ''}">
+      <div class="tp-st-h"><span class="mono">${s.id === 'ess' ? 'To Essential · the line' : s.id === 'top' ? (M.grail.of ? 'Grail held' : 'All held') : esc(s.name)}</span><b>${fig}</b></div>${tpTrack(M)}</section>`;
+  const cta = nx ? `<button class="wp-cta" type="button" data-act="tp-next"><b>${esc(nx.text.replace(/^./, x => x.toUpperCase()))}</b><span>${nx.tail ? esc(nx.tail) + ' ' : ''}›</span></button>` : '';
+  const pips = (have, of, min = 2) => (of >= min ? `<span class="wp-pips" aria-hidden="true">${Array.from({ length: of }, (_, k) => `<i class="${k < have ? 'on' : ''}"></i>`).join('')}</span>` : '');
+  const row = r => { const st = r.ok ? 'ok' : r.have || r.share > 0 ? 'part' : 'none', fg = figs[r.id] || r.fig || '', small = r.ok ? (r.held && r.held.name !== r.name ? r.held.name : 'Held') : `Next: ${r.next.miss}`;
+    return `<button class="tp-row t2 ${st}" type="button" data-act="tp-go" data-v="${esc(r.go || '')}" data-g="${r.id}" aria-label="${esc(r.name)}: ${r.ok ? 'held' : `${r.have} of ${r.of} held.${r.low ? ` Makeshift for now: ${esc(r.low.name.toLowerCase())}.` : ''} Next: ${esc(r.next.miss)}`}.${fg ? ` ${esc(fg)}.` : ''} Open it.">${ico(r.id)}<span class="tp-r-t"><b>${esc(r.name)}</b><small>${esc(small)}</small></span><span class="tp-r-f">${fg ? `<em class="mono">${esc(fg)}</em>` : ''}${pips(r.have, r.of)}</span><i aria-hidden="true">›</i></button>`; };
+  const lowRow = r => `<div class="tp-row t1 low" role="img" aria-label="${esc(r.name)}: makeshift, ${esc(r.low.name.toLowerCase())}. Covered in a pinch, under the line.">${ico(r.id)}<span class="tp-r-t"><b>${esc(r.name)}</b><small>${esc(r.low.name)}</small></span><span class="tp-r-f"><em class="mono">Makeshift</em></span></div>`;
+  const rows = `<div class="tp-rows">${M.ess.rows.map(row).join('')}</div>${M.low.length ? `<p class="slt-line" role="separator"><span class="mono">The line · makeshift below</span></p><div class="tp-rows tp-low">${M.low.map(lowRow).join('')}</div>` : ''}`;
+  const ess = !M.ess.of ? '' : M.ess.met ? fold('tp-ess', 'Essential', `✓ ${M.ess.of} of ${M.ess.of}`, rows, 'div', ' data-tp="ess"')
+    : `<section class="tp-ess" aria-label="Essential, the line: ${M.ess.have} of ${M.ess.of} held"><div class="tp-h"><span class="mono">Essential · the line</span><em class="mono">${M.ess.have} of ${M.ess.of}</em></div>${rows}</section>`;
+  const tile = w => `<button class="tp-tile t3${w.done ? ' done' : w.have ? ' on' : ''}" type="button" data-act="tp-list" data-v="${w.id}" aria-label="${w.name}: ${w.have} of ${w.of} held. ${w.next ? `Next: ${esc(w.next.name)}.` : w.of ? 'All held.' : 'Nothing to add yet.'} Open the list.">
+      <span class="tp-t-h">${svg(TP_ICON[w.id])}<span class="mono">${w.name}</span></span><span class="tp-t-n"><b>${w.have}</b><small>of ${w.of}</small></span><small class="tp-t-x">${w.next ? esc(w.next.name) : w.of ? 'All held' : '–'}</small>${pips(w.have, w.of, 1)}</button>`;
+  const xm = !M.xm.of ? '' : M.ess.met ? `<section class="tp-xm" aria-label="The extra mile: three ways, in any order. ${M.xm.have} of ${M.xm.of} held."><div class="tp-h"><span class="mono">Extra mile · any order</span><em class="mono">${M.xm.have} of ${M.xm.of}</em></div><div class="tp-tiles">${M.ways.map(tile).join('')}</div></section>`
+    : `<section class="tp-xm locked" aria-label="The extra mile opens when Essential is met: last longer, have a backup, better gear."><div class="tp-h"><span class="mono">Extra mile</span><em class="mono">${svg(TP_ICON.lock)}Opens at Essential</em></div>
+      <div class="tp-locks" aria-hidden="true">${T3.WAYS.map(w => `<span>${svg(TP_ICON[w.id])}<span class="mono">${w.name}</span></span>`).join('')}</div></section>`;
+  const g = M.grail, grail = !g.of ? '' : `<button class="tp-grail t5${g.met ? ' on' : ''}${M.ess.met ? '' : ' far'}" type="button" data-act="tp-list" data-v="grail" aria-label="The Grail, the ultimate setup: ${g.have} of ${g.of} held. ${g.next ? `Next: ${esc(g.next.name)}.` : 'All held.'} Open the list.">
+      ${svg(TP_ICON.grail)}<span class="tp-g-t"><span class="mono">Grail · the ultimate setup</span><b>${g.next ? esc(g.next.name) : 'Held'}</b></span><em class="mono">${g.have} of ${g.of}</em><i aria-hidden="true">›</i></button>`;
+  const kit = `<button class="tp-kit" type="button" data-act="tp-list" data-v="kit">${svg(TP_ICON.kit)}<span>Full kit lists</span><i aria-hidden="true">›</i></button>`;
+  return `${stage}${cta}${ess}${xm}${grail}${kit}`;
+}
+/** A list of a pillar's page as a sheet: one way of the extra mile, the Grail, or everything behind the pillar. A tap on a row goes there. */
+function openTpList(pillar, key) {
+  if (!TP_NAME[pillar]) return;
+  openDlg(() => {
+    const M = threeNow(pillar), way = M.ways.find(w => w.id === key), items = key === 'grail' ? M.grail.items : way ? way.items : [], have = items.filter(c => c.ok).length;
+    const head = key === 'kit' ? 'Full kit lists' : key === 'grail' ? 'Grail' : way ? way.name : '', what = key === 'kit' ? `Everything behind ${TP_NAME[pillar]}` : key === 'grail' ? 'The ultimate setup' : way ? way.what : '';
+    const rows = key === 'kit' ? tpKit(pillar).map(k => `<button class="tp-row" type="button" data-go="${esc(k.go)}">${svg(k.icon || AREA_ICON.kit, ' class="tp-ico"')}<span class="tp-r-t"><b>${esc(k.name)}</b><small>${esc(k.small)}</small></span><span></span><i aria-hidden="true">›</i></button>`)
+      : items.map(c => `<button class="tp-row t${T3.tcls(c.band)} ${c.ok ? 'ok' : 'none'}" type="button" data-go="${esc(c.go || '')}" aria-label="${esc(c.name)}: ${c.ok ? 'held' : `not yet. Next: ${esc(c.miss)}`}.">${svg(c.ok ? TP_ICON.ess : TP_ICON[key] || TP_ICON.grail, ' class="tp-ico"')}<span class="tp-r-t"><b>${esc(c.name)}</b><small>${c.ok ? 'Held' : `Next: ${esc(c.miss)}`}</small></span><span class="tp-r-f">${c.fig ? `<em class="mono">${esc(c.fig)}</em>` : ''}</span><i aria-hidden="true">›</i></button>`);
+    dlg.innerHTML = `<div class="dlg slt tpl t${key === 'grail' ? 5 : key === 'kit' ? 0 : 3}"><div class="dlg-head"><span class="thg-h"><span class="th-ico">${svg(TP_ICON[key] || TP_ICON.kit)}</span><h2>${esc(head)}</h2></span><button class="btn small" type="button" data-x="close">Close</button></div>
+      <p class="note slt-for">${esc(what)}${key === 'kit' ? '' : ` · <b class="slt-tier">${have} of ${items.length}</b>`}</p><div class="tp-rows">${rows.join('')}</div>
+      ${key === 'kit' ? '' : `<p class="note slt-src">${key === 'grail' ? 'The Grail is the far end. Nothing here is needed to hold the line.' : 'Pick any, in any order. A step is a test you can check, never a brand or a price.'}</p>`}</div>`;
+    dlg.onclick = e => { const b = e.target.closest('[data-x], [data-go]'); if (!b) return; if (b.dataset.x === 'close') return dlg.close(); if (b.dataset.go) { dlg.close(); tpGo(b.dataset.go); } };
+  });
+}
+/** The number of a pillar that counts days at home, as a hero: Food with the shops shut, Power with the mains off. */
+function daysHero(pillar, d) {
+  const logged = d !== null && d !== undefined, t = WT.tank(logged ? d : 0), dn = readDays(logged ? d : null), what = pillar === 'food' ? 'food at home with the shops shut' : 'power for what you keep on';
+  return `<section class="wp-hero" aria-label="${logged ? `${dn} days of ${what}. ${t.next ? `${t.pct}% of the way to ${MARK_NAME[t.next].toLowerCase()}` : 'Past a year'}.` : `No ${pillar} logged at home yet.`}">
+      ${lifeBar(logged ? d : 0, t.top)}
+      <div class="wp-fig"><span class="mono">${pillar === 'food' ? 'Shops shut' : 'Mains off'}${logged ? `<button class="whyb" type="button" data-act="explain" data-v="${pillar}" aria-label="Why this number? Overwatch explains.">Why ›</button>` : ''}</span>
+        <div class="wp-n"><b>${dn}</b><span>${logged && Math.abs(d - 1) < 0.05 ? 'day' : 'days'}</span></div>
+        ${logged ? `<span class="wp-bar" aria-hidden="true"><i style="width:${t.pct}%"></i></span><p class="wp-to">${t.next ? `<b>${t.pct}%</b> to ${esc(MARK_NAME[t.next])}` : 'Past a year'}</p>` : '<p class="wp-to">Nothing logged yet</p>'}</div></section>`;
+}
+/** Food or Power: the days at home, then the three parts. The list of items is one tap away. */
+function viewDays(pillar) {
+  const d = (stopDays().find(r => r.id === pillar) || {}).days ?? null, title = TP_NAME[pillar];
+  return `<div class="wpage hpage tpage" data-pillar="${pillar}"><div class="wp-head"><h1>${title}</h1><div class="lo-seg" role="group" aria-label="Which view of ${title.toLowerCase()}"><button type="button" aria-pressed="true">Plan</button><button type="button" data-act="tp-items" data-v="${pillar}" aria-pressed="false">Items</button></div></div>
+    ${daysHero(pillar, d)}${tpBody(pillar, threeNow(pillar), { icons: TP_ROW[pillar] })}</div>`;
 }
 
 // ---------- the Health page ----------
@@ -1533,13 +1701,6 @@ function lifeBar(days, top) {
     return `<g class="mk${hit ? ' hit' : ''}${x === 14 ? ' ess' : ''}"><path d="M${X - 4} ${y}H${X + Wd + 12}"/><text x="${X + Wd + 18}" y="${(Number(y) + 2).toFixed(1)}">${x} D${hit ? ' ✓' : ''}</text><text class="nm" x="${X + Wd + 18}" y="${(Number(y) + 14).toFixed(1)}">${esc(MARK_NAME[x].toUpperCase())}</text></g>`; }).join('');
   return `<svg class="wp-tank hp-bar" viewBox="0 0 168 216" aria-hidden="true"><rect class="gl" x="${X}" y="${Y}" width="${Wd}" height="${Hh}" rx="9"/>${segs}<rect class="rim" x="${X}" y="${Y}" width="${Wd}" height="${Hh}" rx="9"/>${marks}</svg>`;
 }
-/** The grade as a bar: the five tiers, lit as far as the grade. */
-function tierBar(G) {
-  const X = 10, Y = 10, Wd = 58, Hh = 196, h = Hh / 5, gap = 4;
-  const segs = Array.from({ length: 5 }, (_, k) => `<rect class="sg${k < G ? ' on' : ''}" x="${X + 5}" y="${(Y + Hh - h * (k + 1) + gap / 2).toFixed(1)}" width="${Wd - 10}" height="${(h - gap).toFixed(1)}" rx="5"/>`).join('');
-  const marks = Array.from({ length: 5 }, (_, k) => `<g class="mk${k < G ? ' hit' : ''}"><text class="nm" x="${X + Wd + 14}" y="${(Y + Hh - h * (k + 0.5) + 4).toFixed(1)}">${H.TIERS[k + 1].toUpperCase()}${k < G ? ' ✓' : ''}</text></g>`).join('');
-  return `<svg class="wp-tank hp-bar hp-tbar" viewBox="0 0 168 216" aria-hidden="true"><rect class="gl" x="${X}" y="${Y}" width="${Wd}" height="${Hh}" rx="9"/>${segs}<rect class="rim" x="${X}" y="${Y}" width="${Wd}" height="${Hh}" rx="9"/>${marks}</svg>`;
-}
 /** Which of the two pillars a page shows: Hygiene on its own route, Health otherwise. */
 const carePillar = () => (location.hash.replace(/^#/, '').split('/')[0] === 'hygiene' ? 'hygiene' : 'health');
 /**
@@ -1550,31 +1711,26 @@ const carePillar = () => (location.hash.replace(/^#/, '').split('/')[0] === 'hyg
 const careNumber = (pillar, hd) => (pillar === 'hygiene' ? H.number(hd.t, null) : H.number(null, hd.m));
 /** What runs out first at the toilet, in a word or two. */
 const toiletFirst = t => (t.first === 'nappies' ? 'nappies' : t.plan === 'flush' && !t.bags ? 'flushing water' : 'toilet bags');
-/** The one next step of a pillar's page: { text, tail, run }. What makes the number true comes before what makes it bigger. Null when there is none. */
-function healthNext(c, R, pillar) {
-  const { t, m } = c.hd, g = m.first, n = careNumber(pillar, c.hd);
+/** What makes a pillar's number true, which comes before what makes it bigger: { text, tail, run }. Null when the number already stands. */
+function careFirst(c, pillar) {
+  const { t, m } = c.hd, g = m.first;
   if (pillar === 'hygiene') {
     if (t.open.includes('flush')) return { text: 'Try one flush with a bucket', tail: 'then it counts', run: () => openSituation(SIT.SECTIONS.findIndex(x => x.id === 'toilet') + 1) };
     if (t.est) return { text: 'Count your own day', tail: 'now an estimate', run: () => openJourney('needs') };
-    const up = n.next ? H.lift(n.next.days, t, null) : null;
-    if (up) return { text: `${n.next.name} takes ${n0(up.add)} more ${up.what === 'nappies' ? 'nappies' : 'bags'}`, run: () => openHealthItem(null, { area: 'hygiene', type: up.what === 'nappies' ? 'nappies' : 'toiletbag' }) };
   } else {
     if (m.unlogged) return { text: 'Log your daily medicine', run: () => openHealthItem(null, { area: 'medical', type: 'daily' }) };
     if (g && g.open) return { text: `Say when you restock ${g.name}`, run: () => openHealthItem(g.parts[0].id) };
-    const up = n.next && g ? H.lift(n.next.days, null, m) : null;
-    if (up) return { text: `${n.next.name} takes ${n0(up.add)} more doses`, tail: g.name, run: () => openHealthItem(g.parts[0].id) };
   }
-  const weak = R.parts.find(p => p.applies && p.tier === R.grade && p.next);
-  return weak ? { text: `${weak.name}: ${weak.next.miss}`, run: () => openHealthPart(weak.id) } : null;
+  return null;
 }
 /** A day at the toilet as a sum, in the household's own figures. */
 function toiletSum(t) {
   const h = HS(), d = t.day, q = v => (Math.abs(v - Math.round(v)) < 0.05 ? n0(v) : n1(v)), pb = C.num(h.peeBag) || H.START.perBag, qb = C.num(h.pooBag) || H.START.perBag;
   return `${d.twin ? `${q(d.poos)} poos${qb > 1 ? ` ÷ ${q(qb)}` : ''}, pee in its own bucket` : pb === 1 && qb === 1 ? `${q(d.poos)} poos + ${q(d.pees)} pees, one use to a bag` : `${q(d.poos)} poos${qb > 1 ? ` ÷ ${q(qb)}` : ''} + ${q(d.pees)} pees${pb > 1 ? ` ÷ ${q(pb)}` : ''}`} = ${q(d.bags)} bags`;
 }
-/** A pillar's page, Health or Hygiene: its number (or its grade where nothing runs out), one next step, its parts as tiles. */
+/** A pillar's page, Health or Hygiene: its number where something runs out, then its three parts (three.js). */
 function viewCare(pillar) {
-  const hyg = pillar === 'hygiene', title = hyg ? 'Hygiene' : 'Health', c = healthCtx(), R = H.read(c, S.settings.healthSaid || {}, pillar), { t, m } = c.hd, n = careNumber(pillar, c.hd), nx = healthNext(c, R, pillar);
+  const hyg = pillar === 'hygiene', title = hyg ? 'Hygiene' : 'Health', c = healthCtx(), R = H.read(c, S.settings.healthSaid || {}, pillar), { t, m } = c.hd, n = careNumber(pillar, c.hd);
   const fin = Number.isFinite(n.days), top = n.next ? n.next.days : 90, per = t.day.bags >= 10 ? n0(t.day.bags) : n1(t.day.bags), first = hyg ? toiletFirst(t) : m.first ? m.first.name : 'daily medicine';
   const numHero = () => `<section class="wp-hero" aria-label="${hpDays(n.days)} ${hyg ? 'days the toilet lasts with no tap' : 'days your daily medicine lasts with no pharmacy'}${n.est ? ', an estimate until you count your own day' : ''}. ${n.next ? `${n.pct}% of the way to ${n.next.name.toLowerCase()}` : 'Past three months'}. Runs out first: ${esc(first)}.">
       ${lifeBar(n.days, top)}
@@ -1582,35 +1738,13 @@ function viewCare(pillar) {
         <div class="wp-n"><b>${hpDays(n.days)}</b><span>${Math.abs(n.days - 1) < 0.05 ? 'day' : 'days'}</span>${n.est ? '<em class="hp-est mono">Estimate</em>' : ''}</div>
         <span class="wp-bar" aria-hidden="true"><i style="width:${n.next ? n.pct : 100}%"></i></span><p class="wp-to">${n.next ? `<b>${n.pct}%</b> to ${esc(n.next.name)}` : 'Past three months'}</p>
         <p class="wp-sub"><i class="dot hdot" aria-hidden="true"></i>Runs out first <b>${esc(first)}</b></p></div></section>`;
-  // Where nothing runs out, the page opens with the grade: the lowest tier among its parts, and how far it is to the tier above.
-  const G = R.grade, gName = G ? H.TIERS[G] : 'No tier yet', upName = G < 5 ? H.TIERS[G + 1] : '', weakP = R.parts.find(p => p.applies && p.tier === G);
-  const gradeHero = () => `<section class="wp-hero hp-ghero" aria-label="${title} grade: ${gName.toLowerCase()}. ${G < 5 ? `${R.toNext}% of the way to ${upName.toLowerCase()}. Held back by ${esc(weakP ? weakP.name.toLowerCase() : 'nothing')}.` : 'Every part is at the top of its ladder.'}">
-      ${tierBar(G)}
-      <div class="wp-fig"><span class="mono">${title} grade</span>
-        <div class="wp-n hp-gn"><b>${esc(gName)}</b></div>
-        <span class="wp-bar" aria-hidden="true"><i style="width:${R.toNext}%"></i></span><p class="wp-to">${G < 5 ? `<b>${R.toNext}%</b> to ${esc(upName)}` : 'Top of every ladder'}</p>
-        ${G < 5 && weakP ? `<p class="wp-sub"><i class="dot hdot" aria-hidden="true"></i>Held back by <b>${esc(weakP.name)}</b></p>` : ''}
-        <p class="wp-sub hp-gnote">${hyg ? 'Nothing runs out: your flushing water lasts.' : 'Nobody here takes medicine every day, so nothing runs out.'}</p></div></section>`;
-  const hero = fin ? numHero() : gradeHero();
-  const cta = nx ? `<button class="wp-cta" type="button" data-act="hp-next"><b>${esc(nx.text)}</b><span>${nx.tail ? esc(nx.tail) + ' ' : ''}›</span></button>` : '';
-  const part = id => R.parts.find(p => p.id === id);
-  const tile = (id, name, fig, small, on) => { const P = part(id), off = !P.applies, tier = off ? 'Not needed' : P.tier ? H.TIERS[P.tier] : 'No tier yet', next = off ? 'Nobody needs it' : P.next ? `Next: ${P.next.miss}` : 'Top of its ladder';
-    return `<button class="wp-tile t${P.tier}${on && !off ? ' on' : ''}${off ? ' off' : ''}" type="button" data-act="hp-part" data-v="${id}" aria-label="${name}: ${esc(tier.toLowerCase())}. ${esc(fig)} ${esc(small)}. ${esc(next)}. Open its ladder.">
-      <span class="wp-t-h">${svg(HP_ICON[id])}<span class="mono">${name}</span></span><span class="wp-t-n"><b>${esc(fig)}</b><small>${esc(small)}</small></span>
-      <span class="wp-t-tier"><span class="wp-pips" aria-hidden="true">${Array.from({ length: 5 }, (_, k) => `<i class="${k < P.tier ? 'on' : ''}"></i>`).join('')}</span><em class="mono">${esc(tier)}</em></span></button>`; };
+  // Where nothing runs out there is no number: the page opens on its standing, and says why.
+  const hero = fin ? numHero() : `<p class="note tp-none">${hyg ? 'Nothing runs out: your flushing water lasts.' : 'Nobody here takes medicine every day, so nothing runs out.'}</p>`;
   const a = c.aid, kitN = id => { const k = KT.readKit(c, id).filter(x => x.need && !(x.id === 'repellent' && c.ill.dengue === 'no')); return [k.filter(x => x.state).length, k.length]; };
   const [phN, phOf] = kitN('pharm'), [ilN, ilOf] = kitN('ill'), [bdN, bdOf] = kitN('body'), trio = ['tq', 'gauze', 'pressure'].filter(x => c.kit[x]).length, hn = c.hands, ws = c.waste;
-  const tiles = hyg ? `<div class="wp-tiles">
-      ${tile('toilet', 'Toilet', `${hpDays(t.days)} d`, `${n0(t.bags)} bags${t.flushDays > 0 ? ` · flush ${hpDays(t.flushDays)} d` : ''}`, t.days > 0)}
-      ${tile('hands', 'Hands', hn.own && hn.soap ? `${hpDays(hn.days)} d` : hn.soap ? 'Soap' : 'No soap', hn.own && hn.soap ? 'of soap' : hn.soap ? 'not counted yet' : 'at home', hn.soap)}
-      ${tile('body', 'Body, teeth', `${bdN} of ${bdOf}`, 'things kept', bdN > 0)}
-      ${tile('waste', 'Waste', ws.own && ws.bags ? `${hpDays(ws.days)} d` : ws.bags ? 'Bags' : 'No bags', ws.own && ws.bags ? 'of rubbish bags' : ws.bags ? 'not counted yet' : 'for rubbish', ws.bags)}</div>`
-    : `<div class="wp-tiles">
-      ${tile('aid', 'First aid', a.trainedN ? `${a.trainedN} trained` : a.kits ? plural(a.kits, 'kit') : 'No kit', !a.kits ? (a.trainedN ? 'no kit at home' : 'at home') : a.kitDated === true ? 'kit in date' : a.kitDated === false ? 'kit past its date' : 'kit date not logged', a.kits > 0 || a.trainedN > 0)}
-      ${tile('bleed', 'Bleeding', c.kit.tq ? (trio === 3 ? 'Kit of three' : 'Tourniquet') : 'No tourniquet', c.bleed.cls ? 'class in date' : 'no class yet', !!c.kit.tq)}
-      ${tile('med', 'Medicine', !c.med.applies ? 'None' : c.med.daily ? `${hpDays(m.days)} d` : c.med.spare ? 'Spare missing' : 'Spares kept', !c.med.applies ? 'no daily medicine' : m.unlogged ? 'not logged yet' : c.med.daily ? 'at its lowest' : 'what someone needs', c.med.applies && (m.some || (!c.med.daily && !c.med.spare)))}
-      ${tile('pharm', 'Pharmacy', `${phN} of ${phOf}`, 'jobs covered', phN > 0)}
-      ${tile('ill', 'Illness', `${ilN} of ${ilOf}`, 'things kept', ilN > 0)}</div>`;
+  // Each part's own figure, beside its row.
+  const figs = hyg ? { toilet: `${hpDays(t.days)} d`, hands: hn.own && hn.soap ? `${hpDays(hn.days)} d` : '', body: `${bdN} of ${bdOf}`, waste: ws.own && ws.bags ? `${hpDays(ws.days)} d` : '' }
+    : { aid: a.trainedN ? `${a.trainedN} trained` : a.kits ? plural(a.kits, 'kit') : '', bleed: c.kit.tq ? (trio === 3 ? 'Kit of three' : 'Tourniquet') : '', med: c.med.daily ? `${hpDays(m.days)} d` : '', pharm: `${phN} of ${phOf}`, ill: `${ilN} of ${ilOf}` };
   const groups = c.facts.groups, row = (k, b, small) => `<div class="hp-row"><span class="mono">${k}</span><span><b>${b}</b>${small ? `<small>${small}</small>` : ''}</span></div>`;
   const day = hyg ? `<div class="hp-rows">${row('Toilet', esc(toiletSum(t)), `${t.est ? 'The app’s estimate, until you count a normal day.' : 'Your own count for a normal day.'} <button class="link" type="button" data-act="hp-count">${t.est ? 'Count it' : 'Change it'}</button>`)}
       ${t.nappyPer !== null ? row('Nappies', `${n1(t.nappyPer)} a day · ${n0(t.nappyHave)} held = ${hpDays(t.nappyDays)} d`) : ''}
@@ -1619,8 +1753,8 @@ function viewCare(pillar) {
       ${c.body.needPads ? row('Period supplies', `${n0(c.body.pads)} held ÷ ${n0(c.body.padsMonth)} a month = ${hpDays(c.body.padsDays)} d`, c.body.padsEst ? 'A month is the app’s estimate until you change it. <button class="link" type="button" data-act="hp-count">Change it</button>' : '') : ''}</div>`
     : `<div class="hp-rows">${groups.slice(0, 6).map(g => row(esc(g.name), `${fmtDays(g.low)} days at its lowest point`, `${fmtDays(g.days)} days today${g.open ? '. Say when you restock, to find the lowest point.' : `, less ${g.until} until your next restock.`}`)).join('')}</div>`;
   const KNOW = hyg ? HYGIENE_KNOW : HEALTH_KNOW, know = `<ul class="hp-know">${KNOW.map(([k, line]) => `<li><span class="mono">${k}</span><span>${esc(line)}</span></li>`).join('')}</ul>`;
-  return `<div class="wpage hpage" data-pillar="${pillar}"><div class="wp-head"><h1>${title}</h1><div class="lo-seg" role="group" aria-label="Which view of ${title.toLowerCase()}"><button type="button" aria-pressed="true">Care</button><button type="button" data-act="hp-items" aria-pressed="false">Items</button></div></div>
-    ${hero}${cta}${tiles}${hyg ? fold('hp-day', 'What a day takes', `${per} bags`, day) : groups.length ? fold('hp-day', 'Your daily medicine', plural(groups.length, 'medicine'), day) : ''}${fold('hp-know', 'Know this', plural(KNOW.length, 'line'), know)}</div>`;
+  return `<div class="wpage hpage tpage" data-pillar="${pillar}"><div class="wp-head"><h1>${title}</h1><div class="lo-seg" role="group" aria-label="Which view of ${title.toLowerCase()}"><button type="button" aria-pressed="true">Care</button><button type="button" data-act="hp-items" aria-pressed="false">Items</button></div></div>
+    ${hero}${tpBody(pillar, threeCare(pillar, c, R), { figs, icons: HP_ICON, first: careFirst(c, pillar) })}${hyg ? fold('hp-day', 'What a day takes', `${per} bags`, day) : groups.length ? fold('hp-day', 'Your daily medicine', plural(groups.length, 'medicine'), day) : ''}${fold('hp-know', 'Know this', plural(KNOW.length, 'line'), know)}</div>`;
 }
 /** Five lines for Hygiene. Each stands on a source listed under Sources. */
 const HYGIENE_KNOW = [
@@ -1695,26 +1829,26 @@ function openHealthPart(id) {
     const paint = () => {
       const c = healthCtx(), P = H.readPart(id, c, S.settings.healthSaid || {}), top = dlg.scrollTop;
       const row = r0 => { const r = P.applies ? r0 : { ...r0, ok: false, can: false, said: false, auto: null }, next = !!P.next && P.next.id === r.id, tap = P.applies && ((typeof r.ask === 'function' ? r.ask(c) : r.ask) || r.either);      // a part nobody needs shows its ladder for reference only
-        const inner = `<i></i><span class="rg-t"><span class="mono">${esc(H.TIERS[r.tier])}${r.ok ? ' · yours' : ''}${next ? '<em>Next</em>' : ''}${next && !r.ok && r.auto === false && !r.either ? `<em class="rg-lock">First: ${esc(r.miss)}</em>` : ''}${tap && !r.ok && r.can && r.tier > P.tier ? '<em class="rg-flag">Tap if you have it</em>' : ''}</span><b>${esc(r.name)}</b><small>${esc(r.test)}.</small></span>`;
-        return tap ? `<button class="rg t${r.tier}${r.ok ? ' mine' : ''}${next ? ' next' : ''}" type="button" data-rung="${r.id}" aria-pressed="${r.said}" aria-label="${esc(H.TIERS[r.tier])}: ${esc(r.name)}. ${esc(r.test)}.${r.ok ? ' Yours.' : r.can ? ' Tap if you have it.' : ` First: ${esc(r.miss)}.`}">${inner}</button>`
-          : `<div class="rg t${r.tier}${r.ok ? ' mine' : ' ref'}${next ? ' next' : ''}">${inner}</div>`; };
+        const inner = `<i></i><span class="rg-t"><span class="mono">${esc(T3.word(r.band))}${r.ok ? ' · yours' : ''}${next ? '<em>Next</em>' : ''}${next && !r.ok && r.auto === false && !r.either ? `<em class="rg-lock">First: ${esc(r.miss)}</em>` : ''}${tap && !r.ok && r.can && r.tier > P.tier ? '<em class="rg-flag">Tap if you have it</em>' : ''}</span><b>${esc(r.name)}</b><small>${esc(r.test)}.</small></span>`;
+        return tap ? `<button class="rg t${T3.tcls(r.band)}${r.ok ? ' mine' : ''}${next ? ' next' : ''}" type="button" data-rung="${r.id}" aria-pressed="${r.said}" aria-label="${esc(T3.word(r.band))}: ${esc(r.name)}. ${esc(r.test)}.${r.ok ? ' Yours.' : r.can ? ' Tap if you have it.' : ` First: ${esc(r.miss)}.`}">${inner}</button>`
+          : `<div class="rg t${T3.tcls(r.band)}${r.ok ? ' mine' : ' ref'}${next ? ' next' : ''}">${inner}</div>`; };
       // The kit of the part: each thing with why it is there. What is logged shows as logged; the rest is the household's to say.
-      const kitRow = k => { const st = k.state, tag = st ? KS[st] : k.need ? H.TIERS[k.tier] : 'Option';
+      const kitRow = k => { const st = k.state, tag = st ? KS[st] : k.need ? T3.word(H.bandAt(id, k.tier)) : 'Option';
         const body = `<i></i><span class="hk-t"><b>${esc(k.name)}</b><small>${esc(k.why)}${k.n ? ' ' + esc(k.n) : ''}</small>${k.who ? `<small class="hk-who">${esc(k.who)}</small>` : ''}</span><em class="mono">${esc(tag)}</em>`;
         return `<div class="hk-row${st ? ' on' : ''}${st === 'skip' ? ' skip' : ''}">${st === 'log' ? `<div class="hk">${body}</div>`
           : `<button class="hk" type="button" data-kit="${k.id}" aria-pressed="${st === 'said'}" aria-label="${esc(k.name)}. ${esc(k.why)} ${st === 'said' ? 'You said you have it. Tap to take that back.' : 'Tap if you have it.'}">${body}</button>`}${
           k.skip && st !== 'log' ? `<button class="hk-skip mono" type="button" data-kskip="${k.id}" aria-pressed="${st === 'skip'}">Not for us${st === 'skip' ? ' ✓' : ''}</button>` : ''}</div>`; };
       const kitL = KT.readKit(c, id).filter(k => !(k.id === 'repellent' && c.ill.dengue === 'no'));
       const kitList = kitL.length ? `<span class="mono slt-ask hk-h">The kit · tap what you have</span><div class="hk-list" role="group" aria-label="The kit of ${esc(P.name.toLowerCase())}">${kitL.map(kitRow).join('')}</div>` : '';
-      dlg.innerHTML = `<div class="dlg slt wps hps t${P.tier}"><div class="dlg-head"><span class="thg-h"><span class="th-ico">${svg(HP_ICON[id])}</span><h2>${esc(P.name)}</h2></span><button class="btn small" type="button" data-x="close">Close</button></div>
-        <p class="note slt-for">${esc(P.what)} · <b class="slt-tier">${!P.applies ? 'Not needed' : P.tier ? esc(H.TIERS[P.tier]) : 'No tier yet'}</b></p>
-        ${loTrack(P, P.tier, P.next)}
+      dlg.innerHTML = `<div class="dlg slt wps hps t${P.applies ? T3.tcls(bandOfPart(P)) : 0}"><div class="dlg-head"><span class="thg-h"><span class="th-ico">${svg(HP_ICON[id])}</span><h2>${esc(P.name)}</h2></span><button class="btn small" type="button" data-x="close">Close</button></div>
+        <p class="note slt-for">${esc(P.what)} · <b class="slt-tier">${!P.applies ? 'Not needed' : esc(bandNow(P))}</b></p>
+        ${bandTrack(P)}
         ${!P.applies ? '<p class="wps-next"><span class="mono">Nobody here takes daily medicine. Say so in the interview if that changes.</span></p>' : P.next ? `<p class="wps-next"><span class="mono">Next</span><b>${esc(P.next.miss.replace(/^./, x => x.toUpperCase()))}</b></p>` : '<p class="wps-next"><span class="mono">Top of its ladder</span></p>'}
         ${healthFacts(id, c)}
         ${P.applies && P.rungs.some(r => r.can || r.said) ? '<span class="mono slt-ask">Tap a rung to say you have it</span>' : ''}
-        <div class="slt-rungs" role="group" aria-label="The ladder of ${esc(P.name.toLowerCase())}">${P.rungs.map(row).join('')}</div>
+        <div class="slt-rungs" role="group" aria-label="The ladder of ${esc(P.name.toLowerCase())}">${P.rungs.map((r, k) => row(r) + lineAfter(P, k)).join('')}</div>
         ${kitList}
-        <p class="note slt-src">A tier is a test you can check, never a brand or a price. “Your rank” is the rank you hold today, so a rung moves as you climb.${kitL.length ? ' The app gives no doses: follow the pack.' : ''}</p>
+        <p class="note slt-src">A step is a test you can check, never a brand or a price. “Your rank” is the rank you hold today, so a rung moves as you climb.${kitL.length ? ' The app gives no doses: follow the pack.' : ''}</p>
         <div class="dlg-foot">${TOOL[id].map(([x, label], k, arr) => `<button class="btn ${k === arr.length - 1 ? 'primary grow' : 'small'}" type="button" data-x="${x}">${label}</button>`).join('')}</div></div>`;
       dlg.scrollTop = top;
     };
@@ -2458,7 +2592,7 @@ function viewMore() {
 }
 
 // State is a tab in both modes: in Prep it is what the app knows about the household, in Live it is what is working now.
-const VIEWS = { ready: viewReady, scenarios: viewScenarios, supplies: viewSupplies, gear: viewGear, operator: viewOperator, water: viewWater, health: () => viewCare('health'), hygiene: () => viewCare('hygiene'), todo: viewTodo, log: viewLog, more: viewMore, now: viewNow, state: () => (isLive() ? viewState() : viewYou()) };
+const VIEWS = { ready: viewReady, scenarios: viewScenarios, supplies: viewSupplies, gear: viewGear, operator: viewOperator, water: viewWater, food: () => viewDays('food'), power: () => viewDays('power'), health: () => viewCare('health'), hygiene: () => viewCare('hygiene'), todo: viewTodo, log: viewLog, more: viewMore, now: viewNow, state: () => (isLive() ? viewState() : viewYou()) };
 const NAV_ICON = {
   ready: '<path d="M12 3 5 6v6c0 4.4 3 7.6 7 9 4-1.4 7-4.6 7-9V6z"/><path d="m9 12 2 2 4-4"/>',
   supplies: '<path d="M3.5 8 12 3.5 20.5 8v8L12 20.5 3.5 16z"/><path d="M3.5 8 12 12.5 20.5 8M12 12.5v8"/>',
@@ -2475,7 +2609,7 @@ NAV_ICON.pillars = '<path d="M3 9.500 12 4l9 5.500z"/><path d="M5.500 9.500V18M1
 // pillars, the map of what a household prepares, and the pages reached from it (an operator, all the gear) light it.
 const TABS = { prep: [['ready', 'Home'], ['supplies', 'Supplies'], ['pillars', 'Pillars'], ['todo', 'To do'], ['state', 'State']], live: [['now', 'Now'], ['state', 'State'], ['supplies', 'Supplies'], ['gear', 'Gear'], ['log', 'Log']] };
 // Settings and the log are opened from State, and the scenarios from Home: each lights its parent's tab.
-const tabOf = (view, mode) => (TABS[mode].some(t => t[0] === view) ? view : view === 'log' || view === 'more' ? 'state' : view === 'scenarios' ? 'ready' : view === 'gear' || view === 'operator' || view === 'water' || view === 'health' ? 'pillars' : view);
+const tabOf = (view, mode) => (TABS[mode].some(t => t[0] === view) ? view : view === 'log' || view === 'more' ? 'state' : view === 'scenarios' ? 'ready' : view === 'gear' || view === 'operator' || TP_NAME[view] ? 'pillars' : view);
 const navLink = ([k, label]) => (k === 'pillars'
   ? `<button class="nav-pil" type="button" data-act="pillars" aria-haspopup="true" aria-expanded="false" aria-controls="pil" aria-label="Pillars: water, food, power, the operator and the rest">${svg(NAV_ICON.pillars)}<span>${label}</span></button>`
   : `<a href="#${k}">${svg(NAV_ICON[k])}<span>${label}</span></a>`);
@@ -2577,8 +2711,10 @@ function paySnap() {
     worn: items.filter(isWorn).length, safeL: C.totals(items).treat, caps: { have: gb.groups.filter(g => g.cap !== 'other').length, of: GEAR.CAPS.length }, pieces: gb.all, items: items.length,
     confirm: items.filter(it => askOf(it).length).length, drafts: items.filter(it => C.missing(it).length).length,
     ...((hd, c) => Object.fromEntries(H.PILLARS.map(id => { const d = careNumber(id, hd).days, w = H.read(c, S.settings.healthSaid || {}, id);
-      return [id, { days: Number.isFinite(d) ? d : null, grade: w.grade, name: H.TIERS[w.grade] || '', parts: Object.fromEntries(w.parts.filter(p => p.applies).map(p => [p.id, { tier: p.tier, tierName: H.TIERS[p.tier] || '', name: p.name }])) }]; })))(healthDays(), healthCtx()),
-    water: (w => ({ grade: w.grade, name: WL.TIERS[w.grade] || '', parts: Object.fromEntries(w.parts.map(p => [p.id, { tier: p.tier, tierName: WL.TIERS[p.tier] || '', name: p.name }])) }))(waterLadder()) };
+      return [id, { days: Number.isFinite(d) ? d : null, parts: Object.fromEntries(w.parts.filter(p => p.applies).map(p => [p.id, partStand(p)])) }]; })))(healthDays(), healthCtx()),
+    water: (w => ({ parts: Object.fromEntries(w.parts.map(p => [p.id, partStand(p)])) }))(waterLadder()),
+    three: (c => Object.fromEntries(Object.keys(TP_NAME).map(id => { const M = H.PILLARS.includes(id) ? threeCare(id, c, H.read(c, S.settings.healthSaid || {}, id)) : threeNow(id);
+      return [id, { rank: M.rank, name: T3.rankName(M.rank), pct: M.ess.pct, xm: M.xm.have, grail: M.grail.have, label: TP_NAME[id] }]; })))(healthCtx()) };
 }
 function payTick() { if (!payOn()) return; clearTimeout(PAY.t); PAY.t = setTimeout(payRun, 450); }
 function payRun() {
@@ -4945,7 +5081,7 @@ function levelCard(more = {}) {
   h += owMuted() ? `<button class="owline quiet" type="button" data-act="overwatch" aria-label="Overwatch AI. Its words are off. Open it.">${OW_MARK}<span class="mono">Overwatch AI</span></button>`
     : `<button class="owline k-${ow.kind}" type="button" data-act="overwatch" aria-label="Overwatch AI: ${esc(OW.line([ow]))} Open it.">${OW_MARK}<span class="ow-t"><span class="mono">Overwatch AI${ow.kind === 'ai' ? ' · briefing' : ''}</span><b>${esc(OW.line([ow]))}</b></span><i aria-hidden="true">›</i></button>`;
   h += `<div class="reads-top mono">If everything stopped today<button class="whyb" type="button" data-act="explain" aria-label="Why these numbers? Overwatch explains.">Why ›</button></div><div class="reads">${stops.map((r, i) => { const d = r.days, x = held ? Math.max(0, (held[i].days ?? 0) - (d ?? 0)) : 0, cls = d === null ? 'none' : d < 1 ? 'bad' : d < 3 ? 'low' : 'ok';
-      return `<button class="read r-${cls}" type="button" data-act="board" data-v="${r.id}" aria-label="${r.label}: ${d === null ? 'not logged' : `${readDays(d)} days`}${x >= 0.05 ? `, and ${fmtDays(x)} more held back in the grab bags` : ''}. Open the ${r.label.toLowerCase()} ${r.id === 'water' ? 'page' : 'board'}."><span class="mono">${areaIcon(r.id)}${r.label}</span><span class="read-n"><b>${readDays(d)}</b><small>${d === null ? 'not logged' : r.id === 'power' && ownUse() ? 'days at your use' : 'days'}</small></span><span class="bar${x >= 0.05 ? ' has-res' : ''}"><i style="width:${d === null ? 0 : Math.round(Math.min(1, d / 14) * 100)}%;animation-delay:${0.4 + i * 0.15}s"></i>${x >= 0.05 ? `<i class="res" style="width:${Math.max(2, Math.round(Math.min(1, x / 14) * 100))}%"></i>` : ''}</span></button>`; }).join('')}</div>${held && stops.some((r, i) => (held[i].days ?? 0) - (r.days ?? 0) >= 0.05) ? '<button class="reads-res mono" type="button" data-act="reserve"><i></i>more in the grab bags, held back for leaving</button>' : ''}`;
+      return `<button class="read r-${cls}" type="button" data-act="board" data-v="${r.id}" aria-label="${r.label}: ${d === null ? 'not logged' : `${readDays(d)} days`}${x >= 0.05 ? `, and ${fmtDays(x)} more held back in the grab bags` : ''}. Open the ${r.label.toLowerCase()} page."><span class="mono">${areaIcon(r.id)}${r.label}</span><span class="read-n"><b>${readDays(d)}</b><small>${d === null ? 'not logged' : r.id === 'power' && ownUse() ? 'days at your use' : 'days'}</small></span><span class="bar${x >= 0.05 ? ' has-res' : ''}"><i style="width:${d === null ? 0 : Math.round(Math.min(1, d / 14) * 100)}%;animation-delay:${0.4 + i * 0.15}s"></i>${x >= 0.05 ? `<i class="res" style="width:${Math.max(2, Math.round(Math.min(1, x / 14) * 100))}%"></i>` : ''}</span></button>`; }).join('')}</div>${held && stops.some((r, i) => (held[i].days ?? 0) - (r.days ?? 0) >= 0.05) ? '<button class="reads-res mono" type="button" data-act="reserve"><i></i>more in the grab bags, held back for leaving</button>' : ''}`;
   if (m) {
     const first = v.next ? ms.filter(x => !x.c.ok).map(x => x.b.title).join(', ') : '';
     const note = m.off ? 'All skipped for now. This is still first.' : m.c.opt ? 'A side mission. Your rank does not wait for it.' : v.next && m.n > v.next.n ? `Counts toward ${LVL.rankOf(m.n).name}. First: ${first}.` : '';
@@ -5326,7 +5462,7 @@ function openMission(key) {
 // is to hold its supplies, its gear, its plan and its fallbacks together. Today three open the boards that exist, the operator has a
 // page of its own and leaving opens the places. The others are named so that the map is whole: they are not built yet.
 const PILLARS = [
-  { id: 'water', name: 'Water', act: 'go', v: '#water', days: true }, { id: 'food', name: 'Food', act: 'board', v: 'food', days: true }, { id: 'power', name: 'Power', act: 'board', v: 'power', days: true },
+  { id: 'water', name: 'Water', act: 'go', v: '#water', days: true }, { id: 'food', name: 'Food', act: 'go', v: '#food', days: true }, { id: 'power', name: 'Power', act: 'go', v: '#power', days: true },
   { id: 'health', name: 'Health', act: 'go', v: '#health', care: 'health' }, { id: 'hygiene', name: 'Hygiene', act: 'go', v: '#hygiene', care: 'hygiene' }, { id: 'shelter', name: 'Shelter', wait: 'soon' }, { id: 'comms', name: 'Comms', wait: 'soon' },
   { id: 'leaving', name: 'Leaving', act: 'places' }, { id: 'operator', name: 'Operator', act: 'go', v: '#operator' }, { id: 'security', name: 'Security', wait: 'later' },
   { id: 'overwatch', name: 'Overwatch', act: 'overwatch' },
@@ -5339,7 +5475,7 @@ function openPillars() {
   const pil = pilBox, btn = $('#nav .nav-pil'), stops = stopDays(), lo = loadoutNow(), kit = lo.kits[S.me ?? -1] || lo.kits[lo.least], set = LO.setName(kit.grade.set), places = PLACE_KINDS.reduce((x, k) => x + locsOf(k).length, 0);
   // Health and Hygiene: the days where something runs out, the grade where nothing does.
   const hdAll = healthDays(), careFig = id => { const n = careNumber(id, hdAll); if (Number.isFinite(n.days)) return { fig: `${hpDays(n.days)} d`, said: `${hpDays(n.days)} ${id === 'hygiene' ? 'days the toilet lasts with no tap' : 'days your daily medicine lasts with no pharmacy'}${n.est ? ', an estimate' : ''}` };
-    const g = H.read(healthCtx(), S.settings.healthSaid || {}, id).grade; return { fig: g ? H.TIERS[g] : 'No tier yet', said: `grade ${g ? H.TIERS[g].toLowerCase() : 'none yet'}` }; };
+    const b = T3.brief(threeNow(id)); return { fig: b, said: b.toLowerCase() }; };
   const fig = p => { if (p.wait) return p.wait; if (p.care) return careFig(p.care).fig; if (p.days) { const d = (stops.find(r => r.id === p.id) || {}).days; return d === null || d === undefined ? 'not logged' : `${readDays(d)} d`; } return p.id === 'operator' ? set || 'No set yet' : p.id === 'overwatch' ? (owTop.kind === 'ok' ? 'all quiet' : plural(owN, 'move')) : plural(places, 'place'); };
   const said = p => (p.wait ? 'not built yet' : p.care ? careFig(p.care).said : p.days ? (fig(p) === 'not logged' ? 'nothing logged' : `${fig(p).replace(' d', '')} days at home`) : p.id === 'operator' ? `${set || 'no set yet'}, ${kit.coverage.filled} of ${kit.coverage.of} slots filled` : p.id === 'overwatch' ? (owTop.kind === 'ok' ? 'all quiet' : `${plural(owN, 'move')} to look at`) : `${plural(places, 'place')} listed`);
   const owAll = owMoves(), owTop = owAll[0], owN = owAll.length;
@@ -7287,8 +7423,8 @@ document.addEventListener('click', async e => {
     case 'cards': openCards(); break;
     case 'watch': openWatch(); break;
     case 'watch-on': await watchOn(); break;
-    case 'board':      // water has a page of its own; food and power open their board above the list
-      if (b.dataset.v === 'water') { location.hash = '#water'; break; }
+    case 'board':      // water, food and power have a page of their own; any other board opens above the list
+      if (['water', 'food', 'power'].includes(b.dataset.v)) { location.hash = '#' + b.dataset.v; break; }
       Object.assign(S.f, { area: b.dataset.v, loc: '', q: '', st: '' }); if (S.view === 'supplies') { render(); main.scrollTop = 0; } else location.hash = '#supplies'; break;
     case 'wp-items': Object.assign(S.f, { area: 'water', loc: '', q: '', st: '' }); location.hash = '#supplies'; break;
     case 'wp-part': openWaterPart(b.dataset.v); break;
@@ -7296,10 +7432,12 @@ document.addEventListener('click', async e => {
     case 'hp-why': openHealthWhy(carePillar()); break;
     case 'hp-count': openJourney('needs'); break;
     case 'hp-items': Object.assign(S.f, { area: 'health', loc: '', q: '', st: '' }); location.hash = '#supplies'; break;
-    case 'hp-next': { const c = healthCtx(), pillar = carePillar(), n = healthNext(c, H.read(c, S.settings.healthSaid || {}, pillar), pillar); if (n) n.run(); break; }
     case 'wp-posture': S.wp.posture = WT.POSTURES.some(p => p[0] === b.dataset.v) ? b.dataset.v : 'basic'; render(); break;
     case 'wp-ask': openSituation(SIT.SECTIONS.findIndex(x => x.id === (b.dataset.v === 'toilet' ? 'toilet' : 'water')) + 1); break;
-    case 'wp-next': { const n = waterNext(); if (n) goAct(n.c.act, n.key); break; }
+    case 'tp-next': { if (!TP_NAME[S.view]) break; const n = tpNext(S.view, threeNow(S.view), tpFirst(S.view)); if (n) { if (n.run) n.run(); else tpGo(n.go); } break; }
+    case 'tp-list': openTpList(S.view, b.dataset.v); break;
+    case 'tp-go': tpGo(b.dataset.v); break;
+    case 'tp-items': Object.assign(S.f, { area: b.dataset.v, loc: '', q: '', st: '' }); location.hash = '#supplies'; break;
     case 'gearstep': openJourney('g-' + b.dataset.v, { chapter: 45 }); break;
     case 'chapter': openJourney(undefined, { chapter: Number(b.dataset.v) }); break;
     case 'mission': openMission(b.dataset.k); break;

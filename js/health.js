@@ -28,7 +28,6 @@ const dayNo = d => { const [y, m, dd] = String(d).split('-').map(Number); return
 /** Whole days from one date to another: positive when b is later. null when either is not a date. */
 export const daysBetween = (a, b) => (isDate(a) && isDate(b) ? dayNo(b) - dayNo(a) : null);
 
-export const TIERS = ['', 'Improvised', 'Basic', 'Rated', 'Pro', 'Grail'];
 /** Where a person starts before the household has counted: the review's medians, and one use to a bag (the app's own line). */
 export const START = { pee: 6, poo: 1.1, perBag: 1, pads: 15 };      // pads: period supplies in a month, the humanitarian minimum standard's figure, until the household says its own
 /** The marks on the way up: the lengths of the ranks. */
@@ -199,7 +198,8 @@ export const enough = (have, need, unknown) => (have >= need - 1e-9 ? true : unk
 
 // ---------- the parts, each on a ladder ----------
 // A rung may be aside(c): another way in that this household has not chosen. It can still be held, and is never the next step.
-// A rung: { id, tier, name, test, lack(c) (what the app can see is missing, '' when nothing is; absent when it can check nothing),
+// Each rung stands in a band (js/three.js): 'low' makeshift, 'ess' Essential, 'longer', 'backup' or 'gear' for the extra mile, 'grail'.
+// A rung: { id, tier, band, name, test, lack(c) (what the app can see is missing, '' when nothing is; absent when it can check nothing),
 // ask (the household must say it too: true, or a function of c), either (its word is enough), say (what to say) }.
 // c is what the app passes in: { held, next (the days of the rank held and of the next one), kit (js/kits.js: what of the full
 // kit is logged, said or not for this household), aid, bleed, med, pharm, ill, toilet }, described at each part.
@@ -284,72 +284,74 @@ const W5 = c => W4(c) || K.missing(c, 'waste', 5);
 
 export const PARTS = [
   { id: 'aid', pillar: 'health', name: 'First aid', what: 'Treating an injury when help is far', rungs: [
-    { id: 'a1', tier: 1, name: 'Clean cloth and tape', test: 'Something clean to cover a wound, and tape to hold it there', lack: c => (c.aid.kits > 0 ? '' : 'a first-aid kit at home'), either: true },
-    { id: 'a2', tier: 2, name: 'A first-aid kit at home', test: `A kit with dressings, bandages, tape, antiseptic and gloves, one for every ${KIT_FOR} people`, lack: A2 },
-    { id: 'a3', tier: 3, name: 'In date, and one person trained', test: 'Nothing in the kit past its date, and one person with a first-aid class in date', lack: A3 },
-    { id: 'a4', tier: 4, name: 'The kit, complete', test: 'Everything on the list below: what a bought kit often leaves out', lack: A4 },
-    { id: 'a5', tier: 5, name: 'Every adult trained, a kit in every place', test: 'Each adult with a first-aid class in date, and a kit in every place you keep', lack: A5 },
+    { id: 'a1', tier: 1, band: 'low', name: 'Clean cloth and tape', test: 'Something clean to cover a wound, and tape to hold it there', lack: c => (c.aid.kits > 0 ? '' : 'a first-aid kit at home'), either: true },
+    { id: 'a2', tier: 2, band: 'ess', name: 'A first-aid kit at home', test: `A kit with dressings, bandages, tape, antiseptic and gloves, one for every ${KIT_FOR} people`, lack: A2 },
+    { id: 'a3', tier: 3, band: 'ess', name: 'In date, and one person trained', test: 'Nothing in the kit past its date, and one person with a first-aid class in date', lack: A3 },
+    { id: 'a4', tier: 4, band: 'ess', name: 'The kit, complete', test: 'Everything on the list below: what a bought kit often leaves out', lack: A4 },
+    { id: 'a5', tier: 5, band: 'backup', name: 'Every adult trained, a kit in every place', test: 'Each adult with a first-aid class in date, and a kit in every place you keep', lack: A5 },
   ] },
   { id: 'bleed', pillar: 'health', name: 'Bleeding', what: 'Stopping heavy bleeding in the minutes before help comes', rungs: [
-    { id: 'b1', tier: 1, name: 'Hands and a clean cloth', test: 'Press hard on the wound with a clean cloth, and keep pressing', lack: c => (K.held(c, 'tq') ? '' : 'a tourniquet at home'), either: true },
-    { id: 'b2', tier: 2, name: 'A tourniquet at home', test: 'A made tourniquet with a windlass, for an arm or a leg', lack: B2 },
-    { id: 'b3', tier: 3, name: 'Gauze and a pressure bandage', test: 'Packing gauze for a wound a tourniquet cannot reach, and a pressure bandage', lack: B3 },
-    { id: 'b4', tier: 4, name: 'The class, shears and a marker', test: 'A bleeding-control class in date, shears to reach the wound, a marker for the time', lack: B4 },
-    { id: 'b5', tier: 5, name: 'Where each adult is, and two trained', test: 'A tourniquet in every grab bag, and two adults with the class in date', lack: B5 },
+    { id: 'b1', tier: 1, band: 'low', name: 'Hands and a clean cloth', test: 'Press hard on the wound with a clean cloth, and keep pressing', lack: c => (K.held(c, 'tq') ? '' : 'a tourniquet at home'), either: true },
+    { id: 'b2', tier: 2, band: 'ess', name: 'A tourniquet at home', test: 'A made tourniquet with a windlass, for an arm or a leg', lack: B2 },
+    { id: 'b3', tier: 3, band: 'ess', name: 'Gauze and a pressure bandage', test: 'Packing gauze for a wound a tourniquet cannot reach, and a pressure bandage', lack: B3 },
+    { id: 'b4', tier: 4, band: 'gear', name: 'The class, shears and a marker', test: 'A bleeding-control class in date, shears to reach the wound, a marker for the time', lack: B4 },
+    { id: 'b5', tier: 5, band: 'grail', name: 'Where each adult is, and two trained', test: 'A tourniquet in every grab bag, and two adults with the class in date', lack: B5 },
   ] },
   { id: 'med', pillar: 'health', name: 'Medicine', what: 'How long daily medicine lasts', applies: c => !!c.med.applies, rungs: [
-    { id: 'm1', tier: 1, name: 'Some ahead', test: 'Some of your daily medicine at home, beyond today', lack: M1 },
-    { id: 'm2', tier: 2, name: 'Never under three days', test: 'Three days left even on the day before you restock, and a spare of what someone cannot do without', lack: M2 },
-    { id: 'm3', tier: 3, name: 'Never under your rank, and a list', test: 'As many days as the rank you hold, left on the day before you restock, and a written list of each medicine and dose', lack: M3, ask: true, say: 'say you keep a written list' },
-    { id: 'm4', tier: 4, name: 'Your next rank, and some in the bag', test: 'As many days as your next rank, or all your prescriber allows, and some of it in a grab bag', lack: M4 },
-    { id: 'm5', tier: 5, name: 'A second place, and the cold kept', test: 'Three days of it at a second place you can reach, and a way to keep cold what needs the cold', lack: M5, ask: c => !!c.med.cold, say: 'say how you keep it cold' },
+    { id: 'm1', tier: 1, band: 'low', name: 'Some ahead', test: 'Some of your daily medicine at home, beyond today', lack: M1 },
+    { id: 'm2', tier: 2, band: 'ess', name: 'Never under three days', test: 'Three days left even on the day before you restock, and a spare of what someone cannot do without', lack: M2 },
+    { id: 'm3', tier: 3, band: 'ess', name: 'Never under your rank, and a list', test: 'As many days as the rank you hold, left on the day before you restock, and a written list of each medicine and dose', lack: M3, ask: true, say: 'say you keep a written list' },
+    { id: 'm4', tier: 4, band: 'longer', name: 'Your next rank, and some in the bag', test: 'As many days as your next rank, or all your prescriber allows, and some of it in a grab bag', lack: M4 },
+    { id: 'm5', tier: 5, band: 'grail', name: 'A second place, and the cold kept', test: 'Three days of it at a second place you can reach, and a way to keep cold what needs the cold', lack: M5, ask: c => !!c.med.cold, say: 'say how you keep it cold' },
   ] },
   { id: 'pharm', pillar: 'health', name: 'Pharmacy', what: 'Common illness and pain, treated at home', rungs: [
-    { id: 'p1', tier: 1, name: 'Something for fever', test: 'Any fever medicine in the home', lack: c => (c.pharm.fever ? '' : 'fever medicine'), either: true },
-    { id: 'p2', tier: 2, name: 'Fever medicine and rehydration salts', test: 'Paracetamol and rehydration salts; with a child, a fever medicine made for children', lack: P2 },
-    { id: 'p3', tier: 3, name: 'In date, enough for everyone', test: 'Both in date, and enough for each person through one illness, by your own packs', lack: P3 },
-    { id: 'p4', tier: 4, name: 'Each job covered', test: 'Allergy, pain with swelling, a bad gut, heartburn, itch: one thing for each, or your word that it is not for you', lack: P4 },
-    { id: 'p5', tier: 5, name: 'Skin, eyes, teeth, and the bags', test: 'Antifungal cream, eye drops and a tooth kit, and fever medicine and rehydration salts in each grab bag', lack: P5 },
+    { id: 'p1', tier: 1, band: 'low', name: 'Something for fever', test: 'Any fever medicine in the home', lack: c => (c.pharm.fever ? '' : 'fever medicine'), either: true },
+    { id: 'p2', tier: 2, band: 'ess', name: 'Fever medicine and rehydration salts', test: 'Paracetamol and rehydration salts; with a child, a fever medicine made for children', lack: P2 },
+    { id: 'p3', tier: 3, band: 'ess', name: 'In date, enough for everyone', test: 'Both in date, and enough for each person through one illness, by your own packs', lack: P3 },
+    { id: 'p4', tier: 4, band: 'ess', name: 'Each job covered', test: 'Allergy, pain with swelling, a bad gut, heartburn, itch: one thing for each, or your word that it is not for you', lack: P4 },
+    { id: 'p5', tier: 5, band: 'gear', name: 'Skin, eyes, teeth, and the bags', test: 'Antifungal cream, eye drops and a tooth kit, and fever medicine and rehydration salts in each grab bag', lack: P5 },
   ] },
   { id: 'ill', pillar: 'health', name: 'Illness', what: 'Spotting an illness, and keeping it to one person', rungs: [
-    { id: 'i1', tier: 1, name: 'A cloth over the face', test: 'A cloth mask for the one who is ill, and their cup and towel kept apart', lack: c => (K.held(c, 'masks') ? '' : 'masks'), either: true },
-    { id: 'i2', tier: 2, name: 'Thermometer and masks', test: 'A thermometer to read a fever, and masks', lack: I2 },
-    { id: 'i3', tier: 3, name: 'Repellent, and the danger signs known', test: 'Mosquito repellent unless dengue does not occur where you live, and the fever lines under “Know this” read by every adult', lack: I3, ask: true, say: 'say every adult has read the fever lines under “Know this”' },
-    { id: 'i4', tier: 4, name: 'A sick-room set', test: 'Bleach or disinfectant, and a cup, towel and bin bag set apart', lack: I4 },
-    { id: 'i5', tier: 5, name: 'Masks in every grab bag', test: 'Masks in each grab bag, for a crowded hall', lack: I5 },
+    { id: 'i1', tier: 1, band: 'low', name: 'A cloth over the face', test: 'A cloth mask for the one who is ill, and their cup and towel kept apart', lack: c => (K.held(c, 'masks') ? '' : 'masks'), either: true },
+    { id: 'i2', tier: 2, band: 'ess', name: 'Thermometer and masks', test: 'A thermometer to read a fever, and masks', lack: I2 },
+    { id: 'i3', tier: 3, band: 'ess', name: 'Repellent, and the danger signs known', test: 'Mosquito repellent unless dengue does not occur where you live, and the fever lines under “Know this” read by every adult', lack: I3, ask: true, say: 'say every adult has read the fever lines under “Know this”' },
+    { id: 'i4', tier: 4, band: 'ess', name: 'A sick-room set', test: 'Bleach or disinfectant, and a cup, towel and bin bag set apart', lack: I4 },
+    { id: 'i5', tier: 5, band: 'backup', name: 'Masks in every grab bag', test: 'Masks in each grab bag, for a crowded hall', lack: I5 },
   ] },
   { id: 'toilet', pillar: 'hygiene', name: 'Toilet', what: 'A toilet with no tap', rungs: [
-    { id: 't1', tier: 1, name: 'Flush with a bucket', test: 'Your own toilet, flushed with stored water. It works only while the drains do', lack: T1, either: true, aside: c => c.toilet.plan !== 'flush' },      // flushing is another way in: a household that plans on bags is never sent to it
-    { id: 't2', tier: 2, name: 'Bags and something that soaks up', test: 'Strong bags that line the toilet, and cat litter or sawdust to soak up', lack: T2 },
-    { id: 't3', tier: 3, name: 'Bags for your rank', test: 'Bags for as many days as the rank you hold, by your own count', lack: T3 },
-    { id: 't4', tier: 4, name: 'Bags for your next rank, a bucket toilet', test: 'Bags for as many days as your next rank, and a bucket toilet with a seat and lid', lack: T4 },
-    { id: 't5', tier: 5, name: 'Two buckets, a bin with a lid', test: 'Two lidded buckets, pee and poo apart, and a bin with a lid for the used bags', lack: T5 },
+    { id: 't1', tier: 1, band: 'low', name: 'Flush with a bucket', test: 'Your own toilet, flushed with stored water. It works only while the drains do', lack: T1, either: true, aside: c => c.toilet.plan !== 'flush' },      // flushing is another way in: a household that plans on bags is never sent to it
+    { id: 't2', tier: 2, band: 'ess', name: 'Bags and something that soaks up', test: 'Strong bags that line the toilet, and cat litter or sawdust to soak up', lack: T2 },
+    { id: 't3', tier: 3, band: 'ess', name: 'Bags for your rank', test: 'Bags for as many days as the rank you hold, by your own count', lack: T3 },
+    { id: 't4', tier: 4, band: 'longer', name: 'Bags for your next rank, a bucket toilet', test: 'Bags for as many days as your next rank, and a bucket toilet with a seat and lid', lack: T4 },
+    { id: 't5', tier: 5, band: 'backup', name: 'Two buckets, a bin with a lid', test: 'Two lidded buckets, pee and poo apart, and a bin with a lid for the used bags', lack: T5 },
   ] },
   { id: 'hands', pillar: 'hygiene', name: 'Hands', what: 'Clean hands after the toilet and before food', rungs: [
-    { id: 'h1', tier: 1, name: 'Water and any soap', test: 'Soap of any kind, and a little water to rinse', lack: N2, either: true },
-    { id: 'h2', tier: 2, name: 'Soap at home', test: 'Soap kept for washing hands', lack: N2 },
-    { id: 'h3', tier: 3, name: 'Soap for your rank, and sanitiser', test: 'Soap for as many days as the rank you hold, by how long a bar lasts you, and hand sanitiser of 60% alcohol or more', lack: N3 },
-    { id: 'h4', tier: 4, name: 'A wash point, soap for your next rank', test: 'A container with a tap and a basin under it, beside the toilet, and soap for as many days as your next rank', lack: N4 },
-    { id: 'h5', tier: 5, name: 'A second wash point, sanitiser in every bag', test: 'A second wash point where food is made, and hand sanitiser in each grab bag', lack: N5 },
+    { id: 'h1', tier: 1, band: 'low', name: 'Water and any soap', test: 'Soap of any kind, and a little water to rinse', lack: N2, either: true },
+    { id: 'h2', tier: 2, band: 'ess', name: 'Soap at home', test: 'Soap kept for washing hands', lack: N2 },
+    { id: 'h3', tier: 3, band: 'ess', name: 'Soap for your rank, and sanitiser', test: 'Soap for as many days as the rank you hold, by how long a bar lasts you, and hand sanitiser of 60% alcohol or more', lack: N3 },
+    { id: 'h4', tier: 4, band: 'longer', name: 'A wash point, soap for your next rank', test: 'A container with a tap and a basin under it, beside the toilet, and soap for as many days as your next rank', lack: N4 },
+    { id: 'h5', tier: 5, band: 'backup', name: 'A second wash point, sanitiser in every bag', test: 'A second wash point where food is made, and hand sanitiser in each grab bag', lack: N5 },
   ] },
   { id: 'body', pillar: 'hygiene', name: 'Body and teeth', what: 'Staying clean with no shower', rungs: [
-    { id: 'y1', tier: 1, name: 'A cloth and a little water', test: 'A cloth, and a litre or two of water to wash with each day', lack: c => (K.held(c, 'washkit') ? '' : 'a basin and a cloth, or body wipes'), either: true },
-    { id: 'y2', tier: 2, name: 'A wash kit and teeth', test: 'A basin and cloth or body wipes, a toothbrush and paste for each person, and what someone needs each month or each day', lack: Y2 },
-    { id: 'y3', tier: 3, name: 'For your rank, and a towel each', test: 'Period supplies and nappies for as many days as the rank you hold, where someone needs them, and a towel that dries fast for each person', lack: Y3 },
-    { id: 'y4', tier: 4, name: 'Laundry, and your next rank', test: 'Laundry soap, a line and pegs, small tools for nails and hair, and supplies for as many days as your next rank', lack: Y4 },
-    { id: 'y5', tier: 5, name: 'The same in every grab bag', test: 'Wipes, a toothbrush and dry socks in each grab bag', lack: Y5 },
+    { id: 'y1', tier: 1, band: 'low', name: 'A cloth and a little water', test: 'A cloth, and a litre or two of water to wash with each day', lack: c => (K.held(c, 'washkit') ? '' : 'a basin and a cloth, or body wipes'), either: true },
+    { id: 'y2', tier: 2, band: 'ess', name: 'A wash kit and teeth', test: 'A basin and cloth or body wipes, a toothbrush and paste for each person, and what someone needs each month or each day', lack: Y2 },
+    { id: 'y3', tier: 3, band: 'ess', name: 'For your rank, and a towel each', test: 'Period supplies and nappies for as many days as the rank you hold, where someone needs them, and a towel that dries fast for each person', lack: Y3 },
+    { id: 'y4', tier: 4, band: 'longer', name: 'Laundry, and your next rank', test: 'Laundry soap, a line and pegs, small tools for nails and hair, and supplies for as many days as your next rank', lack: Y4 },
+    { id: 'y5', tier: 5, band: 'grail', name: 'The same in every grab bag', test: 'Wipes, a toothbrush and dry socks in each grab bag', lack: Y5 },
   ] },
   { id: 'waste', pillar: 'hygiene', name: 'Waste and clean-up', what: 'Rubbish and dirty water kept away from people', rungs: [
-    { id: 'w1', tier: 1, name: 'Any bags, tied shut', test: 'Rubbish tied shut in any bag, and put outside the rooms you live in', lack: c => (c.waste.bags ? '' : 'rubbish bags'), either: true },
-    { id: 'w2', tier: 2, name: 'Strong bags and a bin with a lid', test: 'Heavy rubbish bags, and a bin with a lid to keep them in', lack: W2 },
-    { id: 'w3', tier: 3, name: 'Bags for your rank, and a place for them', test: 'Rubbish bags for as many days as the rank you hold, by your own count, and a place away from living space', lack: W3 },
-    { id: 'w4', tier: 4, name: 'A clean-up kit', test: 'Waterproof boots, heavy gloves, eye protection, masks, bleach, and a mop and buckets, and rubbish bags for your next rank', lack: W4 },
-    { id: 'w5', tier: 5, name: 'Lids on stored water', test: 'A lid or fine mesh on everything that holds water, so that no mosquito breeds in it', lack: W5 },
+    { id: 'w1', tier: 1, band: 'low', name: 'Any bags, tied shut', test: 'Rubbish tied shut in any bag, and put outside the rooms you live in', lack: c => (c.waste.bags ? '' : 'rubbish bags'), either: true },
+    { id: 'w2', tier: 2, band: 'ess', name: 'Strong bags and a bin with a lid', test: 'Heavy rubbish bags, and a bin with a lid to keep them in', lack: W2 },
+    { id: 'w3', tier: 3, band: 'ess', name: 'Bags for your rank, and a place for them', test: 'Rubbish bags for as many days as the rank you hold, by your own count, and a place away from living space', lack: W3 },
+    { id: 'w4', tier: 4, band: 'gear', name: 'A clean-up kit', test: 'Waterproof boots, heavy gloves, eye protection, masks, bleach, and a mop and buckets, and rubbish bags for your next rank', lack: W4 },
+    { id: 'w5', tier: 5, band: 'gear', name: 'Lids on stored water', test: 'A lid or fine mesh on everything that holds water, so that no mosquito breeds in it', lack: W5 },
   ] },
 ];
 /** The two pillars the parts belong to. */
 export const PILLARS = ['health', 'hygiene'];
 export const part = id => PARTS.find(p => p.id === id) || null;
+/** The band of the rung that stands at a tier of a part's ladder: where a thing of its kit belongs. '' when there is none. */
+export const bandAt = (id, tier) => { const P = part(id), r = P && P.rungs.find(x => x.tier === tier); return r ? r.band : ''; };
 
 /** Whether a rung is held: { ok, auto (null when the app checks nothing), said, miss (what is missing, in a few words), can (a tap would hold it) }. */
 export function rungState(r, c, said) {
@@ -364,8 +366,8 @@ export function readPart(id, c, said) {
   if (!P) return null;
   const applies = P.applies ? !!P.applies(c) : true;
   // A part that does not apply holds no tier and asks for nothing: it is left out of the grade.
-  // The ladder is climbed in order from Basic up: a rung above one that is not held is not held either, whatever the app can see
-  // of it. The first rung is another way in, so Basic can be held without it.
+  // The ladder is climbed in order from its second rung up: a rung above one that is not held is not held either, whatever the
+  // app can see of it. The first rung is makeshift, another way in, so the line can be held without it.
   const rungs = P.rungs.map(r => ({ ...r, ...rungState(r, c, said) }));
   let gap = null;
   for (const r of rungs) { if (r.tier < 2) continue; if (gap) { if (r.ok) Object.assign(r, { ok: false, miss: gap.miss }); r.can = false; } else if (!r.ok) gap = r; }

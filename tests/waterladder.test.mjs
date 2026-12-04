@@ -5,11 +5,12 @@ import * as WL from '../js/waterladder.js';
 const none = { drinkL: 0, d3: false, d7: false, d14: false, second: false, fillSaid: false, fillL: 0, fillDrink: 0, D: 8, boil: false, has: {}, ways: 0, sources: false, carryL: 0, adults: 2 };
 const tiers = (ctx, said) => Object.fromEntries(WL.read(ctx, said).parts.map(p => [p.id, p.tier]));
 
-test('four parts, five tiers each, and every rung a test', () => {
+test('four parts, five rungs each, and every rung a test', () => {
   assert.deepEqual(WL.PARTS.map(p => p.id), ['stored', 'fill', 'safe', 'fetch']);
   for (const p of WL.PARTS) { assert.deepEqual(p.rungs.map(r => r.tier), [1, 2, 3, 4, 5]); for (const r of p.rungs) assert.ok(r.name && r.test && !/\.$/.test(r.test) && (r.auto || r.ask), r.id); }
   assert.equal(new Set(WL.PARTS.flatMap(p => p.rungs.map(r => r.id))).size, 20);
-  assert.deepEqual(WL.TIERS, ['', 'Improvised', 'Basic', 'Rated', 'Pro', 'Grail']);
+  // Every rung says which band it stands in: the first is makeshift, under the line.
+  for (const p of WL.PARTS) assert.deepEqual([p.rungs[0].band, p.rungs[1].band, p.rungs[4].band], ['low', 'ess', 'grail'], p.id);
 });
 
 test('a home with nothing holds no tier, and the first step of each part is said', () => {
@@ -72,4 +73,12 @@ test('the grade of the whole is its weakest part', () => {
   assert.deepEqual(tiers(ctx, { s3: 1 }), { stored: 3, fill: 2, safe: 4, fetch: 1 }); assert.equal(r.grade, 1); assert.deepEqual(r.weak, ['fetch']);
   assert.equal(WL.read(ctx, { s3: 1, g2: 1 }).grade, 2);
   assert.equal(WL.readPart('nope', ctx, {}), null);
+});
+
+test('a proven purifier holds the make-safe line with a second way, as a filter and tablets do', () => {
+  const part = (has, ways) => WL.readPart('safe', { boil: true, has, ways }, {});
+  assert.deepEqual(part({ purifier: true }, 2).rungs.map(r => r.ok), [true, true, true, true, false]);
+  assert.equal(part({ purifier: true }, 1).rungs[2].miss, 'a second way to make water safe');
+  assert.deepEqual(part({ filter: true, tablets: true }, 2).rungs.map(r => r.ok), [true, true, true, false, false]);
+  assert.deepEqual(part({ tablets: true }, 2).rungs.map(r => r.ok), [true, true, false, false, false]);
 });

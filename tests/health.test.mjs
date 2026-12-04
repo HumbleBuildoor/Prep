@@ -199,7 +199,8 @@ test('nine parts in two pillars, five tiers each, and every rung a test', () => 
   assert.equal(H.PARTS.length, 9); assert.deepEqual(H.PILLARS, ['health', 'hygiene']);
   for (const p of H.PARTS) { assert.deepEqual(p.rungs.map(r => r.tier), [1, 2, 3, 4, 5]); for (const r of p.rungs) assert.ok(r.name && r.test && !/\.$/.test(r.test) && (r.lack || r.ask), r.id); }
   assert.equal(new Set(H.PARTS.flatMap(p => p.rungs.map(r => r.id))).size, 45);
-  assert.deepEqual(H.TIERS, ['', 'Improvised', 'Basic', 'Rated', 'Pro', 'Grail']);
+  // Every rung says which band it stands in: the first is makeshift, under the line, and the next two hold the line.
+  for (const p of H.PARTS) assert.deepEqual(p.rungs.slice(0, 3).map(r => r.band), ['low', 'ess', 'ess'], p.id);
   // No rung names a brand, a price, or a number of days above three.
   for (const r of H.PARTS.flatMap(p => p.rungs)) assert.ok(!/\b(7|14|30|90) days\b|a week|two weeks|a month|warrant|premium|RM|\$/.test(r.name + ' ' + r.test), r.id);
 });

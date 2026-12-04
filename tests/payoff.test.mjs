@@ -64,25 +64,43 @@ test('bookkeeping alone is said as it is: logged, and no day or rank moved', () 
   assert.equal(PO.quiet([]), false);
 });
 
-test('the four parts of water, and the grade of the whole, are said when they rise', () => {
-  const w = (grade, name, safe, tn) => ({ grade, name, parts: { safe: { tier: safe, tierName: tn, name: 'Make safe' }, fetch: { tier: 1, tierName: 'Improvised', name: 'Fetch' } } });
-  const ch = PO.diff({ ...base, water: w(1, 'Improvised', 1, 'Improvised') }, after({ water: w(1, 'Improvised', 3, 'Rated') }));
-  assert.deepEqual(ch.map(c => [c.head, c.fig]), [['Make safe is now Rated', 'Improvised → Rated']]);
-  const up = PO.diff({ ...base, water: w(0, '', 0, '') }, after({ water: w(1, 'Improvised', 1, 'Improvised') }));
-  assert.deepEqual(up.map(c => [c.id, c.head, c.fig, c.key]), [['wgrade', 'Water grade: Improvised', 'None → Improvised', 'water'], ['wpart:safe', 'Make safe is now Improvised', 'None → Improvised', '']]);
-  assert.deepEqual(PO.diff({ ...base, water: w(2, 'Basic', 3, 'Rated') }, after({ water: w(1, 'Improvised', 2, 'Basic') })), []);
+test('a part of water that climbs is named by its band, or by its rung within a band', () => {
+  const w = (safe, tn, rung) => ({ parts: { safe: { tier: safe, tierName: tn, rung, name: 'Make safe' }, fetch: { tier: 1, tierName: 'Makeshift', rung: 'Knowing where to go', name: 'Fetch' } } });
+  const ch = PO.diff({ ...base, water: w(1, 'Makeshift', 'A pot and a stove') }, after({ water: w(3, 'Essential', 'Every kind of germ, two ways') }));
+  assert.deepEqual(ch.map(c => [c.head, c.fig]), [['Make safe is now Essential', 'Makeshift → Essential']]);
+  const same = PO.diff({ ...base, water: w(2, 'Essential', 'Chlorine, a UV pen or a purifier') }, after({ water: w(3, 'Essential', 'Every kind of germ, two ways') }));
+  assert.deepEqual(same.map(c => [c.id, c.head, c.fig]), [['wpart:safe', 'Make safe: every kind of germ, two ways', 'Essential']]);
+  const up = PO.diff({ ...base, water: w(0, '', '') }, after({ water: w(1, 'Makeshift', 'A pot and a stove') }));
+  assert.deepEqual(up.map(c => [c.id, c.head, c.fig, c.key]), [['wpart:safe', 'Make safe is now Makeshift', 'None → Makeshift', '']]);
+  assert.deepEqual(PO.diff({ ...base, water: w(3, 'Essential', 'x') }, after({ water: w(2, 'Essential', 'y') })), []);
 });
 
-test('health and hygiene: the days, the grade and a part that rises are each said, each pillar on its own; a first reading with no grade says no grade', () => {
-  const h = (days, grade, name, parts) => ({ days, grade, name, parts });
-  const a = after({ health: h(4, 1, 'Improvised', { med: { tier: 1, tierName: 'Improvised', name: 'Medicine' }, aid: { tier: 2, tierName: 'Basic', name: 'First aid' } }), hygiene: h(3, 0, '', { toilet: { tier: 0, tierName: '', name: 'Toilet' } }) });
-  const b = after({ health: h(9, 2, 'Basic', { med: { tier: 3, tierName: 'Rated', name: 'Medicine' }, aid: { tier: 2, tierName: 'Basic', name: 'First aid' } }), hygiene: h(7.5, 2, 'Basic', { toilet: { tier: 2, tierName: 'Basic', name: 'Toilet' } }) });
+test('a pillar in three parts: the share of Essential, the line itself, the extra mile and the Grail are each said', () => {
+  const t = (rank, name, pct, xm = 0, grail = 0) => ({ three: { water: { rank, name, pct, xm, grail, label: 'Water' }, health: { rank: 1, name: 'Under the line', pct: 40, xm: 0, grail: 0, label: 'Health' } } });
+  const pick = (a, b) => PO.diff({ ...base, ...a }, after(b)).filter(c => /^(three|ess|xm|grail):/.test(c.id)).map(c => [c.id, c.w, c.head, c.fig, c.key]);
+  assert.deepEqual(pick(t(1, 'Under the line', 40), t(1, 'Under the line', 71)), [['ess:water', 37, 'Water: 71% of Essential', '40% → 71%', 'water']]);
+  // Reaching the line is a moment of its own: it is said once, and the share is not said beside it.
+  assert.deepEqual(pick(t(1, 'Under the line', 85), t(2, 'Essential', 100)), [['three:water', 86, 'Water: Essential, the line', 'Under the line → Essential', 'water']]);
+  assert.equal(PO.size(PO.diff({ ...base, ...t(1, 'Under the line', 85) }, after(t(2, 'Essential', 100))), base, base), 'big');
+  assert.deepEqual(pick(t(2, 'Essential', 100, 1, 0), t(2, 'Essential', 100, 3, 1)), [['grail:water', 39, 'Water: closer to the Grail', '0 → 1', 'water'], ['xm:water', 38, 'Water: 2 steps of the extra mile', '1 → 3', 'water']]);
+  assert.deepEqual(pick(t(2, 'Essential', 100, 3, 1), t(2, 'Essential', 100, 4, 1)), [['xm:water', 38, 'Water: a step of the extra mile', '3 → 4', 'water']]);
+  assert.deepEqual(pick(t(2, 'Essential', 100, 4, 3), t(3, 'Grail', 100, 4, 4)), [['three:water', 88, 'Water: the Grail', 'Essential → Grail', 'water']]);
+  assert.deepEqual(pick(t(0, '', 0), t(1, 'Under the line', 12)), [['ess:water', 37, 'Water: 12% of Essential', '0% → 12%', 'water']]);
+  // A pillar that is not one of the three readouts carries no key; a fall is not a payoff; a first reading says nothing.
+  const h = (rank, pct) => ({ three: { health: { rank, name: rank === 2 ? 'Essential' : 'Under the line', pct, xm: 0, grail: 0, label: 'Health' } } });
+  assert.deepEqual(pick(h(1, 40), h(2, 100)), [['three:health', 86, 'Health: Essential, the line', 'Under the line → Essential', '']]);
+  assert.deepEqual(pick(t(2, 'Essential', 100, 2), t(1, 'Under the line', 90, 0)), []);
+  assert.deepEqual(pick({}, t(2, 'Essential', 100, 2)), []);
+});
+
+test('health and hygiene: the days and a part that climbs are each said, each pillar on its own', () => {
+  const h = (days, parts) => ({ days, parts });
+  const a = after({ health: h(4, { med: { tier: 1, tierName: 'Makeshift', rung: 'Some ahead', name: 'Medicine' }, aid: { tier: 2, tierName: 'Essential', rung: 'A first-aid kit at home', name: 'First aid' } }), hygiene: h(3, { toilet: { tier: 0, tierName: '', rung: '', name: 'Toilet' } }) });
+  const b = after({ health: h(9, { med: { tier: 3, tierName: 'Essential', rung: 'Never under your rank, and a list', name: 'Medicine' }, aid: { tier: 3, tierName: 'Essential', rung: 'In date, and one person trained', name: 'First aid' } }), hygiene: h(7.5, { toilet: { tier: 2, tierName: 'Essential', rung: 'Bags and something that soaks up', name: 'Toilet' } }) });
   const up = PO.diff(a, b).map(c => [c.id, c.head, c.fig]);
-  assert.deepEqual(up.filter(x => /^(hgrade|health|hpart:)/.test(x[0])), [['hgrade', 'Health grade: Basic', 'Improvised → Basic'], ['health', '5 more days your daily medicine lasts', '4 → 9 d'], ['hpart:med', 'Medicine is now Rated', 'Improvised → Rated']]);
-  assert.deepEqual(up.filter(x => /^(ygrade|hygiene|ypart:)/.test(x[0])), [['ygrade', 'Hygiene grade: Basic', 'None → Basic'], ['hygiene', '4.5 more days your toilet lasts with no tap', '3 → 7.5 d'], ['ypart:toilet', 'Toilet is now Basic', 'None → Basic']]);
+  assert.deepEqual(up.filter(x => /^(health|hpart:)/.test(x[0])), [['health', '5 more days your daily medicine lasts', '4 → 9 d'], ['hpart:med', 'Medicine is now Essential', 'Makeshift → Essential'], ['hpart:aid', 'First aid: in date, and one person trained', 'Essential']]);
+  assert.deepEqual(up.filter(x => /^(hygiene|ypart:)/.test(x[0])), [['hygiene', '4.5 more days your toilet lasts with no tap', '3 → 7.5 d'], ['ypart:toilet', 'Toilet is now Essential', 'None → Essential']]);
   assert.deepEqual(PO.diff(a, a), []);
-  // a reading taken before the page existed has days only: the grade is not announced against nothing
-  assert.equal(PO.diff(after({ health: { days: 4 } }), b).some(c => c.id === 'hgrade'), false);
   // a part that no longer applies, or falls, is not a payoff
   assert.deepEqual(PO.diff(b, a), []);
 });

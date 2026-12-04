@@ -13,8 +13,10 @@
 //   slots   { have, of }, set { n, name }        the loadout: slots filled, and the set held
 //   worn    pieces carried that have no slot      safeL   litres that can be made safe
 //   caps    { have, of }                         jobs the gear covers          pieces  pieces of gear
-//   water   { grade, name, parts: { <id>: { tier, tierName, name } } }      the four parts of the home's water and the grade of the whole
-//   health  { days }                             days with no pharmacy and no tap; null when nothing runs out
+//   water   { parts: { <id>: { tier, tierName, rung, name } } }      the four parts of the home's water: the band each stands in, and its rung
+//   health, hygiene  { days, parts }             days with no pharmacy, or no tap (null when nothing runs out), and their parts likewise
+//   three   { <pillar>: { rank, name, pct, xm, grail, label } }      each pillar in three parts (js/three.js): 0 nothing, 1 under the
+//                                                line, 2 Essential, 3 the Grail; the share of Essential held; steps of the extra mile and of the Grail held
 //   items   everything logged                    confirm  imported items still to confirm      drafts  items needing details
 
 const num = v => (typeof v === 'number' && Number.isFinite(v) ? v : null);
@@ -43,22 +45,27 @@ export function diff(a, b) {
     const more = x === null ? 0 : y - x;
     add(k, 70 - i * 2, x === null ? `${label} is on the board` : y >= 365 ? `${label} now lasts past a year` : `${d1(more)} more ${plural(Number(d1(more)), 'day', 'days')} of ${what}`, `${x === null ? '–' : d1(x)} → ${d1(y)} d`, k);
   });
-  // The four parts of the home's water, and the grade of the whole.
-  if (((b.water || {}).grade || 0) > ((a.water || {}).grade || 0)) add('wgrade', 75, `Water grade: ${b.water.name}`, `${(a.water || {}).name || 'None'} → ${b.water.name}`, 'water');
-  for (const id of Object.keys((b.water || {}).parts || {})) {
-    const p = b.water.parts[id], was = (((a.water || {}).parts || {})[id] || {});
-    if (p.tier > (was.tier || 0)) add('wpart:' + id, 62, `${p.name} is now ${p.tierName}`, `${was.tierName || 'None'} → ${p.tierName}`);
+  // Each pillar in three parts. Reaching Essential, the line, is a moment of its own, and so is the Grail. Under the line, the
+  // share of Essential held; past it, each step of the extra mile and of the Grail. These steps are said, and are kept light: a
+  // moment is big when a rank, a level or a line is reached, never because a share moved beside a figure.
+  for (const id of Object.keys(b.three || {})) {
+    const B = b.three[id] || {}, A = (a.three || {})[id], key = DAYS.some(d => d[0] === id) ? id : '';
+    if (!A) continue;
+    if ((B.rank || 0) > (A.rank || 0) && B.rank >= 2) { add('three:' + id, B.rank === 3 ? 88 : 86, B.rank === 3 ? `${B.label}: the Grail` : `${B.label}: Essential, the line`, `${A.name || 'Not started'} → ${B.name}`, key); continue; }
+    if ((B.rank || 0) < 2 && (num(B.pct) || 0) - (num(A.pct) || 0) >= 1) add('ess:' + id, 37, `${B.label}: ${B.pct}% of Essential`, `${A.pct || 0}% → ${B.pct}%`, key);
+    if ((B.rank || 0) >= 2 && (B.xm || 0) > (A.xm || 0)) add('xm:' + id, 38, `${B.label}: ${B.xm - (A.xm || 0) === 1 ? 'a step' : `${B.xm - (A.xm || 0)} steps`} of the extra mile`, `${A.xm || 0} → ${B.xm}`, key);
+    if ((B.rank || 0) === 2 && (B.grail || 0) > (A.grail || 0)) add('grail:' + id, 39, `${B.label}: closer to the Grail`, `${A.grail || 0} → ${B.grail}`, key);
   }
+  // A part that climbed: into a new band it is named by the band, within a band by the rung it now stands on.
+  const partUp = (pre, parts, old) => { for (const id of Object.keys(parts || {})) { const p = parts[id], was = (old || {})[id] || {};
+    if (p.tier > (was.tier || 0)) add(pre + id, pre === 'wpart:' ? 62 : 61, p.tierName !== (was.tierName || '') ? `${p.name} is now ${p.tierName}` : `${p.name}: ${String(p.rung || '').replace(/^./, c => c.toLowerCase())}`, p.tierName !== (was.tierName || '') ? `${was.tierName || 'None'} → ${p.tierName}` : p.tierName); } };
+  partUp('wpart:', (b.water || {}).parts, (a.water || {}).parts);
   // Health and Hygiene, each on its own reading. Health: the days daily medicine lasts. Hygiene: the days the toilet lasts.
-  // Then the grade of each, and any part of it that rose a tier.
+  // Then any part of it that climbed.
   for (const [key, pre, label, tail] of [['health', 'h', 'Health', 'your daily medicine lasts'], ['hygiene', 'y', 'Hygiene', 'your toilet lasts with no tap']]) {
     const A = a[key] || {}, B = b[key] || {}, ha = num(A.days), hb = num(B.days);
     if (ha !== null && hb !== null && hb - ha >= 0.05) add(key, 64, `${d1(hb - ha)} more ${plural(Number(d1(hb - ha)), 'day', 'days')} ${tail}`, `${d1(ha)} → ${d1(hb)} d`);
-    if ((B.grade || 0) > (A.grade || 0) && A.grade !== undefined) add(pre + 'grade', 74, `${label} grade: ${B.name}`, `${A.name || 'None'} → ${B.name}`);
-    for (const id of Object.keys(B.parts || {})) {
-      const p = B.parts[id], was = ((A.parts || {})[id] || {});
-      if (p.tier > (was.tier || 0)) add(pre + 'part:' + id, 61, `${p.name} is now ${p.tierName}`, `${was.tierName || 'None'} → ${p.tierName}`);
-    }
+    partUp(pre + 'part:', B.parts, A.parts);
   }
   let treatUp = false;
   for (const id of Object.keys(b.ways || {})) {
