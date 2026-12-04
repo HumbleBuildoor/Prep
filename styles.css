@@ -1520,6 +1520,8 @@ body.live #paybig { display: none; }
 .jp-next { display: grid; gap: 3px; padding: 10px 12px; border-left: 3px solid var(--accent); background: var(--surface); border-radius: 0 10px 10px 0; }
 .jp-next .mono { font-size: 10.5px; letter-spacing: .1em; color: var(--muted); } .jp-next b { font-size: 18px; } .jp-next small { font: 500 13px var(--mono); color: var(--accent); }
 #item-form .chiprow { flex-wrap: wrap; overflow: visible; }
+.lo-fig.lo-edc { padding: 0; } .lo-fig.lo-edc > .mono { position: absolute; left: 10px; top: -8px; z-index: 1; padding: 0 6px; background: var(--bg, #0b0c08); font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); } .lo-fig.lo-edc > .mono b { color: var(--ink); }
+.lo-cap { font: 600 8.5px var(--mono); letter-spacing: .16em; fill: #77765f; }
 .i-start { display: grid; gap: 6px; margin: 2px 0 4px; } .i-start .mono { font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); } .i-typ { margin: -2px 0 2px; }
 .bk-lock { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 8px 10px; align-items: start; padding: 12px; margin: 4px 0 10px; border: 1px solid var(--accent); border-radius: var(--r, 12px); background: color-mix(in srgb, var(--accent) 6%, transparent); }
 .bk-lock > :not(.bk-ico) { grid-column: 2; } .bk-ico { grid-row: 1; padding-top: 22px; color: var(--accent); } .bk-ico svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.6; }

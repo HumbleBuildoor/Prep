@@ -45,7 +45,7 @@ import * as VA from './vault.js';
 import * as LVG from './leaving.js';
 import * as PT from './pets.js';
 
-const APP_VERSION = '1.96.1';
+const APP_VERSION = '1.96.2';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -5258,6 +5258,12 @@ const pieceIcon = it => (it.area === 'kit' || GEAR.isGear(it) ? gearIcon(it) : a
 // the left of the stage and 1 for the right, the top in the stage's own units. What is in the pockets and in the day bag sits in a
 // tray each, under the figure. The stage is drawn 358 wide and scales.
 const LO_WORN = [['hat', -1, 8], ['eyes', -1, 74], ['bag', -1, 140], ['outfit', -1, 206], ['gloves', -1, 272], ['mask', 1, 26], ['neck', 1, 92], ['watch', 1, 188], ['shoes', 1, 288]];
+// The everyday carry on the body. Each thing is tied to where it rides: what is in the pockets on one side, what is in the day bag
+// on the other. The points are on the figure's own scale (x from its centre line, for a body 65 wide at the half; y from the crown):
+// a chest pocket, a hip pocket and a back pocket; then the pack, from its top down to its side pocket.
+const EDC_AT = { power: [-18, 118], light: [-24, 200], cash: [-30, 228], papers: [18, 96], meds: [23, 126], tq: [27, 158], water: [32, 196] };
+const EDC_ORDER = ['power', 'light', 'cash', 'papers', 'meds', 'tq', 'water'];
+const EDC_TOPS = n => (n >= 4 ? [44, 126, 208, 290] : [80, 168, 256]);
 const LO_STAGE = { w: 358, h: 436, box: 54, pad: 8, cx: 179, sc: .9, fy: 384 - FIG.SOLE * .9 };
 /** A glyph of the loadout (js/glyphs.js): a filled shape, where the app's own icons are lines. */
 const glyph = k => `<svg class="gl" viewBox="0 0 512 512" aria-hidden="true"><path d="${GLYPH[k]}"/></svg>`;
@@ -6619,6 +6625,18 @@ function viewOperator() {
           ${!edc.done ? `<div class="lo-pct"><b>${edc.have}<i> / ${edc.of}</i></b><span class="mono">Essential EDC</span></div>` : g.goal ? `<div class="lo-pct"><b>${pct}%</b><span class="mono">to ${esc(goalN)}<i>extra</i></span></div>` : '<div class="lo-pct"><span class="mono">Decked out</span></div>'}</div></section>`;
   // The everyday carry, as tiles: the same tile as everywhere on the page, so a tap opens its ladder.
   const edcRow = `<div class="lo-tray lo-edc${edc.done ? ' done' : ''}" role="group" aria-label="Essential EDC: ${edc.have} of ${edc.of} carried${edc.next.length ? `. Still to carry: ${esc(edc.next.map(loName).join(', '))}` : ''}."><span class="mono">Essential EDC <b>${edc.have}/${edc.of}</b></span><div class="lo-tray-row n${kit.core.length}">${kit.core.map(id => tile(id)).join('')}</div></div>`;
+  // Until the full loadout is opened the everyday carry stands on the figure itself, each tile tied to where the thing is carried.
+  const edcStage = () => { const cols = [-1, 1].map(side => EDC_ORDER.filter(id => kit.core.includes(id) && EDC_AT[id] && (LO.ladder(id).layer === 'pockets') === (side < 0)));
+    const spot = Object.fromEntries(cols.flatMap((ids, c) => ids.map((id, k) => [id, [c ? 1 : -1, EDC_TOPS(ids.length)[k]]]))), on = kit.core.filter(id => spot[id]);
+    const tie = id => { const [side, top] = spot[id], [ax, ay] = EDC_AT[id], x = side < 0 ? G.pad + G.box : G.w - G.pad - G.box, y = top + G.box / 2, px = (G.cx + ax * fig.half / 65 * G.sc).toFixed(1), py = (G.fy + ay * G.sc).toFixed(1);
+      const c = `${fld && by[id].tier > 0 ? 'k-' + fby[id].state : fld ? 't0' : 't' + by[id].tier}${o.thing === id ? ' sel' : ''}`;
+      return `<path class="lo-link ${c}" d="M${x} ${y}h${side < 0 ? 9 : -9}L${px} ${py}"/><rect class="lo-dot ${c}" x="${(px - 2.2).toFixed(1)}" y="${(py - 2.2).toFixed(1)}" width="4.4" height="4.4"/>`; };
+    const cap = (c, text) => (cols[c].length ? `<text class="lo-cap" x="${c ? G.w - G.pad - G.box / 2 : G.pad + G.box / 2}" y="${EDC_TOPS(cols[c].length)[0] - 9}" text-anchor="middle">${text}</text>` : '');
+    return `<div class="lo-fig lo-edc on-body${edc.done ? ' done' : ''}" role="group" aria-label="Essential EDC: ${edc.have} of ${edc.of} carried${edc.next.length ? `. Still to carry: ${esc(edc.next.map(loName).join(', '))}` : ''}. Shown where each is carried: in the pockets, or in the day bag."><span class="mono">Essential EDC <b>${edc.have}/${edc.of}</b></span>
+        <svg class="lo-svg" viewBox="0 0 ${G.w} ${G.h}" aria-hidden="true"><defs><pattern id="lo-hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(40)"><rect width="1.2" height="5"/></pattern></defs>
+          <ellipse class="lo-floor" cx="${G.cx}" cy="${FY.toFixed(1)}" rx="${RX - 26}" ry="9"/><g transform="translate(${G.cx} ${G.fy.toFixed(1)}) scale(${G.sc})">${fig.svg}</g>${on.map(tie).join('')}${cap(0, 'POCKETS')}${cap(1, 'DAY BAG')}
+          ${fld ? '' : `<text class="lo-count${edc.done ? ' full' : ''}" x="${G.cx}" y="${G.h - 10}" text-anchor="middle"><tspan>${edc.have}</tspan> / ${edc.of} CARRIED</text>`}</svg>
+        ${on.map(id => tile(id, `left:${((spot[id][0] < 0 ? G.pad : G.w - G.pad - G.box) / G.w * 100).toFixed(3)}%;top:${(spot[id][1] / G.h * 100).toFixed(3)}%`)).join('')}</div>`; };
   // The field's own head: how many slots need a look, how the rest stand, and a strip with a mark for each slot, the worst first.
   const waitFor = [...new Set(F.slots.filter(x => x.state === 'waits').map(x => x.wait))], rest = [F.ready ? `${F.ready} ready` : '', F.empty ? `${F.empty} empty` : '', F.waits ? `${F.waits} ${F.waits === 1 ? 'waits' : 'wait'}${waitFor.length === 1 ? (waitFor[0] === 'class' ? ' for practice' : ` for a ${waitFor[0]}`) : ''}` : ''].filter(Boolean).join(' · ');
   const ORDER = ['expired', 'due', 'soon', 'ready', 'none', 'waits', 'empty'], strip = F.slots.slice().sort((p, q) => ORDER.indexOf(p.state) - ORDER.indexOf(q.state));
@@ -6645,7 +6663,7 @@ function viewOperator() {
         ${n > 1 ? `<button class="chip" type="button" data-act="op-me" aria-pressed="${S.me === i}" aria-label="${S.me === i ? 'This phone is this operator’s' : 'Say this phone is this operator’s'}">${S.me === i ? 'This is me' : 'This is me?'}</button>` : ''}</div>
       <div class="lo-view"><span class="mono">Loadout</span><div class="lo-seg" role="group" aria-label="Which view of the loadout">${[['armoury', 'Armoury'], ['field', 'Field']].map(([v, nm]) => `<button type="button" data-act="op-view" data-v="${v}" aria-pressed="${fld === (v === 'field')}"${v === 'field' && F.look ? ` aria-label="Field: ${plural(F.look, 'slot')} ${F.look === 1 ? 'needs' : 'need'} a look"` : ''}>${nm}${v === 'field' && F.look ? `<i class="lo-n k-${F.fix[0].state}" aria-hidden="true">${F.look}</i>` : ''}</button>`).join('')}</div></div>
       ${fld ? head : meter}
-      ${edcRow}
+      ${full ? edcRow : edcStage()}
       ${(k => (!fld && k ? `<button class="usebtn lo-fillbtn" type="button" data-act="lo-fill" data-v="${i}" aria-label="Fill ${plural(k, 'empty slot')} from the gear you have at home."><span class="mono">Your gear</span><b>Fill ${plural(k, 'slot')}</b><small>from home</small><i aria-hidden="true">›</i></button>` : ''))(loFill(i).length)}
       ${full ? `<div class="lo-full-h"><span class="mono">Full Operator loadout · Extra mile</span><button class="link" type="button" data-act="op-full" data-v="0" aria-label="Hide the full loadout">Hide</button></div>`
         : `<button class="usebtn lo-more" type="button" data-act="op-full" data-v="1" aria-label="Show the full loadout: ${cov.of} slots. ${beyond.have} of the ${beyond.of} beyond the everyday carry are filled."><span class="mono">Extra mile</span><b>Show full loadout (${cov.of} slots)</b><small>${beyond.have} of ${beyond.of} more</small><i aria-hidden="true">›</i></button>`}
@@ -6655,9 +6673,7 @@ function viewOperator() {
           <g transform="translate(${G.cx} ${G.fy.toFixed(1)}) scale(${G.sc})">${fig.svg}</g>${LO_WORN.map(link).join('')}
           ${fld ? '' : `<text class="lo-count${cov.filled >= cov.of ? ' full' : ''}" x="${G.cx}" y="${G.h - 10}" text-anchor="middle">${cov.filled >= cov.of ? 'FULLY SLOTTED' : `<tspan>${cov.filled}</tspan> / ${cov.of} SLOTTED`}</text>`}</svg>
         ${LO_WORN.map(([id, side, top]) => tile(id, `left:${((side < 0 ? G.pad : G.w - G.pad - G.box) / G.w * 100).toFixed(3)}%;top:${(top / G.h * 100).toFixed(3)}%`)).join('')}</div>
-      ${LO.LAYERS.filter(l => l.id !== 'worn').map(tray).join('')}`
-        : `<div class="lo-fig solo" aria-hidden="true"><svg class="lo-svg" viewBox="0 0 ${G.w} ${G.h}"><defs><pattern id="lo-hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(40)"><rect width="1.2" height="5"/></pattern></defs>
-          <ellipse class="lo-floor" cx="${G.cx}" cy="${FY.toFixed(1)}" rx="${RX - 26}" ry="9"/><g transform="translate(${G.cx} ${G.fy.toFixed(1)}) scale(${G.sc})">${fig.svg}</g></svg></div>`}
+      ${LO.LAYERS.filter(l => l.id !== 'worn').map(tray).join('')}` : ''}
       ${(w => (w.length ? `<section class="lo-also" aria-label="Also carried: ${w.length}"><span class="mono">Also carried <b>${w.length}</b></span><ul>${w.map(it => `<li><button class="also-main" type="button" data-act="edit" data-id="${esc(it.id)}">${esc(pieceTitle(it))}</button><button class="btn small" type="button" data-act="op-off" data-id="${esc(it.id)}" aria-label="Take off: ${esc(pieceTitle(it))}">Take off</button></li>`).join('')}</ul></section>` : ''))(live().filter(it => isWorn(it) && it.op === i))}
       ${fld ? `${fixes}<div class="lo-legend" aria-hidden="true">${[['ready', 'Ready'], ['soon', 'Soon'], ['due', 'Due'], ['expired', 'Expired'], ['none', 'No upkeep']].map(([k, nm]) => `<span class="k-${k}"><i></i>${nm}</span>`).join('')}</div>`
         : `<div class="lo-legend" aria-hidden="true"><span class="t1 low"><i></i>${esc(LO.TIERS[LO.MAKESHIFT])}</span><b class="lg-bar"></b>${[2, 3, 4].map(t => `<span class="t${t}"><i></i>${esc(LO.TIERS[t])}</span>`).join('')}<span class="t5 grail"><i></i>${esc(LO.TIERS[LO.GRAIL])}</span></div>`}
