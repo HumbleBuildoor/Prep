@@ -15,9 +15,9 @@ PICK = {'hat': 'delapouite/billed-cap', 'eyes': 'delapouite/protection-glasses',
         'gloves': 'delapouite/gloves', 'watch': 'delapouite/watch', 'shoes': 'lorc/boots', 'bag': 'delapouite/backpack',
         'light': 'delapouite/flashlight', 'power': 'sbed/battery-pack', 'cash': 'delapouite/money-stack', 'whistle': 'delapouite/whistle',
         'tool': 'delapouite/swiss-army-knife', 'lighter': 'delapouite/lighter', 'pen': 'delapouite/notebook',
-        'water': 'delapouite/water-flask', 'papers': 'delapouite/id-card', 'meds': 'delapouite/medicines', 'tq': 'delapouite/first-aid-kit', 'radio': 'delapouite/walkie-talkie',
+        'water': 'delapouite/water-flask', 'food': 'rihlsul/chocolate-bar', 'nav': 'lorc/compass', 'papers': 'delapouite/id-card', 'meds': 'delapouite/medicines', 'tq': 'delapouite/first-aid-kit', 'radio': 'delapouite/walkie-talkie',
         'lock': 'delapouite/plain-padlock'}
-AUTHOR = {'delapouite': 'Delapouite', 'lorc': 'Lorc', 'sbed': 'Sbed'}
+AUTHOR = {'delapouite': 'Delapouite', 'lorc': 'Lorc', 'rihlsul': 'Rihlsul', 'sbed': 'Sbed'}
 out, by = {}, {}
 for k, name in PICK.items():
     s = open(os.path.join(args.icons, name + '.svg'), encoding='utf-8').read()

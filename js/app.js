@@ -38,8 +38,9 @@ import * as H from './health.js';
 import * as KT from './kits.js';
 import * as T3 from './three.js';
 import * as CM from './comms.js';
+import * as KS from './keystore.js';
 
-const APP_VERSION = '1.93.0';
+const APP_VERSION = '1.94.0';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -88,7 +89,7 @@ const S = {
   wp: { posture: '' },      // the Water page: the yardstick its day and its days are shown at
   op: { i: null, thing: '', flash: '', view: 'armoury' },      // the Operator page: which adult is shown, the slot whose sheet is open, the slot a piece has just gone into, and which view of the loadout is up: 'armoury' or 'field'
   sync: { code: '', since: 0, pushed: new Set(), status: '', error: '', lastAt: '', settingsAt: '', scenariosAt: '', liveAt: '', show: false },
-  apiKey: '', deviceId: '', lastBackupAt: '', persisted: null, installEvt: null, swReg: null, updateReady: false, updateRequested: false, error: '',
+  apiKey: '', keyPlain: false, keyBox: null, deviceId: '', lastBackupAt: '', persisted: null, installEvt: null, swReg: null, updateReady: false, updateRequested: false, error: '',
 };
 const main = $('#main'), dlg = $('#dlg'), askDlg = $('#ask');
 // The panel the pillars open in. A copy of the page from before 1.52 does not have it, so the app makes it when it is missing.
@@ -107,13 +108,17 @@ async function load() {
   const [items, events, settings, scenarios, apiKey, deviceId, lastBackupAt] = await Promise.all([
     DB.all('items'), DB.all('events'), DB.get('meta', 'settings'), DB.get('meta', 'scenarios'),
     DB.get('meta', 'apiKey'), DB.get('meta', 'deviceId'), DB.get('meta', 'lastBackupAt')]);
+  const keyBox = await DB.get('meta', 'apiKeyEnc');
   S.items = items;
   S.events = events.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
   S.settings = withDefaults(settings);
   S.now = (await DB.get('meta', 'now')) || null;      // where this phone is and the forecast there: kept on this phone only, never synced
   S.sky = (await DB.get('meta', 'sky')) || null;      // the world's recent earthquakes and the solar forecast: public lists, kept on this phone only
   S.scenarios = Array.isArray(scenarios) && scenarios.length ? scenarios : DEFAULT_SCENARIOS.map(x => ({ ...x }));
-  S.apiKey = apiKey || '';
+  // The key of the online AI. A key saved by an older version is still on the phone unencrypted, and keeps working: the settings say so.
+  // Otherwise it is held for this session only, or stored locked with a passphrase and opened once a session (js/keystore.js).
+  S.keyPlain = !!apiKey; S.keyBox = KS.isBox(keyBox) ? keyBox : null;
+  S.apiKey = KS.keyOf({ plain: apiKey || '', ses: sesKey() });
   S.lastBackupAt = lastBackupAt || '';
   S.me = C.num(await DB.get('meta', 'me'));      // which of the household's operators this phone belongs to: kept on this phone only, never synced
   S.deviceId = deviceId || uid();
@@ -802,12 +807,45 @@ function postureBlock() {
       <button class="chip fitchip${s.fit ? ' on' : ''}" data-act="fit">${s.fit ? 'Fitted to you' : 'Fit to you'}</button></div></div>`;
 }
 
+// ---------- the key of the online AI: where it is kept ----------
+const SES_KEY = 'prep.key';
+function sesKey() { try { return sessionStorage.getItem(SES_KEY) || ''; } catch (e) { return ''; } }
+function sesKeySet(k) { try { if (k) sessionStorage.setItem(SES_KEY, k); else sessionStorage.removeItem(SES_KEY); } catch (e) { /* no session storage: the key lasts until the page is closed */ } }
+const keyMode = () => KS.modeOf({ plain: S.keyPlain ? S.apiKey : '', box: S.keyBox, ses: S.keyPlain ? '' : S.apiKey });
+/** What to say where a key is needed and there is none to use: a locked one is opened, not added. */
+const keyAsk = add => (keyMode() === 'locked' ? 'Your key is locked. Unlock it in Settings, under Claude.' : add);
+/**
+ * Keeps a key the way that was chosen, and forgets every other copy of it. keep: session, pass (locked with a passphrase) or plain.
+ * Only one form is ever stored: a key that moves to the session or behind a passphrase is deleted from where it lay unencrypted.
+ */
+async function keyKeep(key, keep, pass) {
+  if (keep === 'pass') {
+    const box = await KS.seal(key, pass);
+    await DB.put('meta', box, 'apiKeyEnc'); await DB.del('meta', 'apiKey');
+    S.keyBox = box; S.keyPlain = false; sesKeySet(key);
+  } else if (keep === 'plain') {
+    await DB.put('meta', key, 'apiKey'); await DB.del('meta', 'apiKeyEnc');
+    S.keyBox = null; S.keyPlain = true; sesKeySet('');
+  } else {
+    await DB.del('meta', 'apiKey'); await DB.del('meta', 'apiKeyEnc');
+    S.keyBox = null; S.keyPlain = false; sesKeySet(key);
+  }
+  S.apiKey = key;
+}
+async function keyForget() { await DB.del('meta', 'apiKey'); await DB.del('meta', 'apiKeyEnc'); S.keyBox = null; S.keyPlain = false; S.apiKey = ''; sesKeySet(''); }
+
 // ---------- view: State ----------
 const COG_ICON = '<circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/>';
-/** What is left to answer in the interviews: the first run, a screen added to it since, and each level's chapter. */
+/**
+ * What is left to answer in the interviews: the first run, a screen added to it since, and each level's chapter. n is what the
+ * State tab's badge shows: the questions moved out of the first run are listed on State, and they are not counted there. Each has
+ * its own prompt on its pillar's page, and none of them holds a rank back. open is everything still to answer, for the list's own line.
+ */
 function interviewsLeft() {
   const js = journeyState(), added = js.finished ? js.steps.filter(st => !screenKnown(st, journeyCtx())) : [], left = js.finished ? chaptersLeft() : [], later = js.finished ? laterLeft() : [];
-  return { js, added, left, later, n: (js.finished ? 0 : 1) + added.length + left.length + later.length };
+  // A level's chapter is due once that level is the household's next one, or is behind it: a chapter three ranks ahead is listed, not counted.
+  const passed = left.length ? levelNow().passed : 0, nextN = (LVL.LEVELS.find(l => l.n > passed) || { n: Infinity }).n, due = left.filter(c => c.n <= nextN);
+  return { js, added, left, later, due, open: (js.finished ? 0 : 1) + added.length + left.length + later.length, n: (js.finished ? 0 : 1) + added.length + due.length };
 }
 /** The screens asked after the first run, each with whether it has been answered: [{ st, known }]. */
 function laterAll() { const c = journeyCtx(); return JN.later(c).map(st => ({ st, known: screenKnown(st, c) })); }
@@ -883,7 +921,7 @@ function viewYou() {
   for (const c of Object.values(JN.CHAPTERS)) if (!iv.left.some(x => x.n === c.n) && iv.js.finished) ivs += row(`data-act="chapter" data-v="${c.n}" aria-label="Interview: ${esc(c.title)}. Answered. Open it."`, 'Answered', c.title);
   for (const x of iv.js.finished ? laterAll() : []) ivs += row(`data-act="journey" data-v="${x.st.id}" aria-label="${esc(x.st.short)}: ${x.known ? 'answered. Open it.' : 'one short question, not answered yet.'}"`, x.known ? 'Answered' : 'To answer', x.st.short);
   if (iv.js.finished) ivs += row('data-act="journey" data-v="done" aria-label="Your first-run answers. Open them."', 'Answered', 'Your first-run answers');
-  h += fold('ivs', 'Interviews', iv.n ? `${iv.n} to finish` : 'answered', ivs + '</div>');
+  h += fold('ivs', 'Interviews', iv.n ? `${iv.n} to finish` : iv.open ? `${iv.open} open` : 'answered', ivs + '</div>');
   return h;
 }
 
@@ -1620,6 +1658,7 @@ function tpGo(go) {
   else if (act === 'tpg') openTpList(S.view, 'g:' + arg);
   else if (act === 'addgear') { const t = (GEAR.CATALOG[arg] || []).find(k => k.key === String(go).split(':')[2]); if (t) openItem(null, { ...t.set }); }
   else if (act === 'plancard') openPlanCard();
+  else if (act === 'guide') openGuide();
   else if (act === 'cdrill') openCommsDrill();
   else if (act === 'csay') return commsSay(arg);
   else if (act === 'addpower') openItem(null, null, 'power');
@@ -1969,7 +2008,7 @@ function healthCtx() {
     bags: bags.length, bagsWith: bags.filter(l => fever.some(it => it.location === l) && ors.some(it => it.location === l)).length };
   const masks = all.filter(it => it.area === 'kit' && it.type === 'aid' && it.kind === 'masks' && qty(it) > 0), dg = HS().dengue;
   const ill = { dengue: dg === 'yes' || dg === 'no' ? dg : '', bags: bags.length, bagsMasks: bags.filter(l => masks.some(it => it.location === l)).length };
-  return { held: span.held, next: span.next, kit, aid, bleed, med, pharm, ill, toilet, hands, body, waste, hd, facts: { oh, fc, orsNeed, heads, groups, kitsNeed: Math.max(1, Math.ceil(heads / H.KIT_FOR)) } };
+  return { held: span.held, next: span.next, guide: /^\d{4}-\d{2}-\d{2}$/.test(String((s.healthSaid || {}).offguide || '')) ? s.healthSaid.offguide : '', kit, aid, bleed, med, pharm, ill, toilet, hands, body, waste, hd, facts: { oh, fc, orsNeed, heads, groups, kitsNeed: Math.max(1, Math.ceil(heads / H.KIT_FOR)) } };
 }
 /** The bar: one segment a day up to the next mark (thirty at most, each then standing for more), lit from the bottom, with the marks beside it. */
 function lifeBar(days, top) {
@@ -2034,7 +2073,7 @@ function viewCare(pillar) {
     : `<div class="hp-rows">${groups.slice(0, 6).map(g => row(esc(g.name), `${fmtDays(g.low)} days at its lowest point`, `${fmtDays(g.days)} days today${g.open ? '. Say when you restock, to find the lowest point.' : `, less ${g.until} until your next restock.`}`)).join('')}</div>`;
   const KNOW = hyg ? HYGIENE_KNOW : HEALTH_KNOW, know = `<ul class="hp-know">${KNOW.map(([k, line]) => `<li><span class="mono">${k}</span><span>${esc(line)}</span></li>`).join('')}</ul>`;
   return `<div class="wpage hpage tpage" data-pillar="${pillar}"><div class="wp-head"><h1>${title}</h1><div class="lo-seg" role="group" aria-label="Which view of ${title.toLowerCase()}"><button type="button" aria-pressed="true">Plan</button><button type="button" data-act="hp-items" aria-pressed="false">Items</button></div></div>
-    ${hero}${tpBody(pillar, threeCare(pillar, c, R), { ask: askNote(pillar), figs, icons: { ...HP_ICON, skill: '<circle cx="12" cy="9" r="5"/><path d="M9.200 13.200 7.500 21l4.500-2.500 4.500 2.500-1.700-7.800"/>' }, first: careFirst(c, pillar) })}${hyg ? fold('hp-day', 'What a day takes', `${per} bags`, day) : groups.length ? fold('hp-day', 'Your daily medicine', plural(groups.length, 'medicine'), day) : ''}${fold('hp-know', 'Know this', plural(KNOW.length, 'line'), know)}</div>`;
+    ${hero}${tpBody(pillar, threeCare(pillar, c, R), { ask: askNote(pillar), figs, icons: { ...HP_ICON, guide: GUIDE_ICON, skill: '<circle cx="12" cy="9" r="5"/><path d="M9.200 13.200 7.500 21l4.500-2.500 4.500 2.500-1.700-7.800"/>' }, first: careFirst(c, pillar) })}${hyg ? fold('hp-day', 'What a day takes', `${per} bags`, day) : groups.length ? fold('hp-day', 'Your daily medicine', plural(groups.length, 'medicine'), day) : ''}${fold('hp-know', 'Know this', plural(KNOW.length, 'line'), know)}</div>`;
 }
 /** Five lines for Hygiene. Each stands on a source listed under Sources. */
 const HYGIENE_KNOW = [
@@ -2231,6 +2270,39 @@ function fillLeft(list) {
  */
 /** Logged containers that stand at home with their litres known, and are not yet among what would be filled. */
 const holdGear = fill => { const used = new Set((fill || []).map(r => r.gear).filter(Boolean)); return live().filter(it => GEAR.holdsWater(it) && C.num(it.holdsL) > 0 && (C.num(it.qty) || 0) > 0 && !PLACE_KINDS.includes(kindOf(it.location)) && !isCarried(it) && !used.has(it.id)); };
+const GUIDE_ICON = '<path d="M5 4.500h9a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3z"/><path d="M11 8.500v5M8.500 11h5M17 17H8"/>';
+/**
+ * The offline first-aid guide: three steps and one tick. The app names no product and gives no treatment itself: it asks for a
+ * guide from a recognised body, saved on the phone, and proven by opening it with the phone in flight mode.
+ */
+function openGuide() {
+  let busy = false;
+  openDlg(() => {
+    const paint = () => {
+      const on = healthCtx().guide, step = (n, ico, b, small) => `<li><span class="gd-n mono">${n}</span>${svg(ico)}<span><b>${b}</b><small>${small}</small></span></li>`;
+      dlg.innerHTML = `<div class="dlg gd"><div class="dlg-head"><h2>Offline first-aid guide</h2><button class="btn small" type="button" data-x="close">Close</button></div>
+        <p class="note">Essential · Health. When the network is down, a search is too. This is the guide that still opens.</p>
+        <ol class="gd-steps">
+          ${step(1, GUIDE_ICON, 'Get one', 'A first-aid app or guide from a recognised body, such as a Red Cross or Red Crescent society. They are free.')}
+          ${step(2, '<path d="M12 4v11M7.500 10.500 12 15l4.500-4.500M5 19.500h14"/>', 'Save it on the phone', 'Download its content inside the app, or keep the guide as a file.')}
+          ${step(3, '<path d="M21 4 3 11l6.500 2.500L12 20l3-5 4.500 2z"/>', 'Prove it', 'Turn on flight mode. Open the guide. Find the page on bleeding.')}
+        </ol>
+        <button class="gd-tick${on ? ' on' : ''}" type="button" data-x="tick" aria-pressed="${on ? 'true' : 'false'}"><i aria-hidden="true">${on ? '✓' : ''}</i><span><b>Opened in flight mode</b><small>${on ? `Ticked ${esc(wday(on))}. Tap to untick.` : 'Tick it once you have seen it open.'}</small></span></button>
+        <p class="note">This app gives no treatment advice and no doses: the guide does. A guide backs up a class. It does not replace one.</p></div>`;
+    };
+    paint();
+    dlg.onclick = async e => {
+      const b = e.target.closest('[data-x]');
+      if (!b) return;
+      if (b.dataset.x === 'close') { dlg.close(); return; }
+      if (b.dataset.x !== 'tick' || busy) return;
+      const said = { ...(S.settings.healthSaid || {}) }, was = !!healthCtx().guide;
+      if (was) delete said.offguide; else said.offguide = today();
+      S.settings.healthSaid = said; busy = true; const ok = await guard(saveSettings); busy = false;
+      if (ok) { refresh(); paint(); if (!was) toast('Guide proven offline.'); }      // what it bought is said by the payoff, as for every save
+    };
+  });
+}
 function openHold() {
   const s = S.settings;
   let h = HOLD.read(s), edit = null, dirty = false, before = LVL.assess(levelChecks()).passed;
@@ -2855,13 +2927,19 @@ function viewMore() {
       <label class="f">Food categories, one per line<textarea id="s-fcats" rows="6">${esc(s.foodCategories.join('\n'))}</textarea></label></div>
       <p class="note">Oil is the category named "${esc(s.oilCategory)}" and sweeteners the one named "${esc(s.sweetCategory)}".</p>${save}`) + '</form>' +
 
-    fold('key', 'Claude: labels and advice', S.apiKey ? `Key ends ${esc(S.apiKey.slice(-4))}` : '<span class="d-eatfirst">No key</span>', `
-      <p class="note">With your own Anthropic API key, Claude reads the pack from your photos and fills in the form for you to check. The same key runs Placement and Review, in Overwatch. The key stays on this phone. Photos go to Anthropic only when you tap Read label, and your list of items (never photos) only when you tap Ask Claude. Use a key made for this app, with a spend limit.</p>
-      <label class="f">API key<input id="k-key" class="secret" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="${S.apiKey ? 'Saved. Paste a new one to replace it' : 'sk-ant-…'}"></label>
+    (() => { const mode = keyMode(), keep = KS.keepOf(mode), has = !!S.apiKey;
+      return fold('key', 'Claude: labels and advice', mode === 'none' ? '<span class="d-eatfirst">No key</span>' : `<span class="${mode === 'plain' || mode === 'locked' ? 'd-eatfirst' : ''}">${esc(KS.say(mode, has ? S.apiKey.slice(-4) : ''))}</span>`, `
+      <p class="note">With your own Anthropic API key, Claude reads the pack from your photos and fills in the form for you to check. The same key runs Placement and Review, in Overwatch. Photos go to Anthropic only when you tap Read label, and your list of items (never photos) only when you tap Ask Claude. Use a key made for this app, with a spend limit.</p>
+      ${mode === 'plain' ? `<div class="keywarn" role="note"><b>Saved unencrypted on this phone</b><span>This key was saved by an older version of the app. It still works. Lock it with a passphrase, or forget it.</span><div class="actions start"><button class="btn small" type="button" data-act="key-protect">Protect with a passphrase</button><button class="btn small danger" type="button" data-act="key-remove">Forget it</button></div></div>` : ''}
+      ${mode === 'locked' ? `<div class="keywarn lock" role="group" aria-label="Unlock the key"><b>The key is locked</b><span>Type your passphrase to use it until the app is closed.</span><label class="f">Passphrase<input id="k-open" type="password" autocomplete="off"></label><div class="actions start"><button class="btn small primary" type="button" data-act="key-unlock">Unlock</button><button class="btn small danger" type="button" data-act="key-remove">Forget it</button></div></div>` : ''}
+      <label class="f">API key<input id="k-key" class="secret" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="${has ? 'In use. Paste a new one to replace it' : mode === 'locked' ? 'Or paste a new one' : 'sk-ant-…'}"></label>
+      <label class="f">Keep the key<select id="k-keep">${KS.KEEPS.map(k => opt(k[0], k[1], keep)).join('')}</select><small id="k-keep-why">${esc((KS.KEEPS.find(k => k[0] === keep) || KS.KEEPS[0])[2])}</small></label>
+      <label class="f" id="k-pass-f"${keep === 'pass' ? '' : ' hidden'}>Passphrase, ${KS.PASS_MIN} characters or more<input id="k-pass" type="password" autocomplete="new-password" placeholder="${mode === 'open' ? 'Blank keeps the lock as it is' : ''}"><small>It is never stored, and it cannot be recovered: if you forget it, paste the key again.</small></label>
+      <label class="c" id="k-plain-f"${keep === 'plain' ? '' : ' hidden'}><input id="k-plain-ok" type="checkbox"${mode === 'plain' ? ' checked' : ''}><span>I understand the key will be stored unencrypted on this phone</span></label>
       <label class="f">Model<select id="k-model">${MODELS.map(m => opt(m.id, m.label, s.apiModel)).join('')}</select></label>
       <label class="f">Dates on packs are usually written<select id="k-dates">${opt('', `From this phone${(DATE_ORDERS.find(o => o[0] === phoneDates()) || [])[1] ? ': ' + DATE_ORDERS.find(o => o[0] === phoneDates())[1].toLowerCase() : ''}`, s.packDates || '')}${DATE_ORDERS.map(o => opt(o[0], o[1], s.packDates || '')).join('')}</select></label>
       <p class="note">Used only when a pack does not make the order clear, as with 05/06/27.</p>
-      <div class="actions">${S.apiKey ? '<button class="btn danger" type="button" data-act="key-remove">Remove key</button><button class="btn" type="button" data-act="key-test">Test</button>' : ''}<button class="btn primary" type="submit">Save</button></div>`, 'form', ' id="key-form"') +
+      <div class="actions">${has ? `${mode === 'plain' ? '' : '<button class="btn danger" type="button" data-act="key-remove">Remove key</button>'}<button class="btn" type="button" data-act="key-test">Test</button>` : ''}<button class="btn primary" type="submit">Save</button></div>`, 'form', ' id="key-form"'); })() +
 
     fold('situation', 'Your household and situation', (() => { const p = SIT.progress((s.situation || {}).answers, (s.situation || {}).other); return `${esc(hh)} · ${p.done} of ${p.total}`; })(), `
       <div class="actions start"><button class="btn small" data-act="journey" data-v="who">Change who is in the household</button></div>
@@ -3618,7 +3696,7 @@ function openItem(id, preset, startArea, opts) {
   }
 
   async function doRead() {
-    if (!S.apiKey) { toast('Add your API key in Settings first.'); return; }
+    if (!S.apiKey) { toast(keyAsk('Add your API key in Settings first.')); return; }
     const blobs = pending.map(p => p.blob).concat(kept().map(p => p.blob)).slice(0, MAX_PHOTOS);
     if (!blobs.length) { toast('Add a photo first.'); return; }
     if (!navigator.onLine) { note = { cls: 'bad', text: 'You are offline. Reading a label needs a connection. You can save now and read later.' }; collect(); expanded = true; draw(); return; }
@@ -5511,7 +5589,7 @@ const estText = e => `≈ ${n0(e.tokens >= 1000 ? Math.round(e.tokens / 100) * 1
  * Returns what fn returns, or undefined when nothing was sent. An error from the call itself is thrown, as before.
  */
 async function viaBrain(job, { chars = 0, images = 0, searches = 0, sends = '', keeps = '', confirmed = false, single = true, quiet = false }, fn) {
-  if (!S.apiKey) { if (!quiet) toast('Add a key in Settings to use the online AI.'); return undefined; }
+  if (!S.apiKey) { if (!quiet) toast(keyAsk('Add a key in Settings to use the online AI.')); return undefined; }
   const ctl = owCtl(), est = owEst(job, { chars, images, searches }), g = BR.gate({ ledger: owLedger(), cap: ctl.cap, est, mode: ctl.mode, single, confirmed, ym: BR.monthOf(nowISO()) });
   if (!g.ok) { if (!quiet) toast(`${g.why === 'cap' ? `This month's cap of ${BR.usd(ctl.cap)} is reached` : `This would pass this month's cap of ${BR.usd(ctl.cap)}`}, so nothing was sent. The cap is in Overwatch.`); return undefined; }
   if (g.ask) {
@@ -5592,7 +5670,7 @@ const isHealthFlag = key => SIT.HEALTH_QS.includes(String(key || '').split(':')[
  * household's own key. A model running at home is the third, and is not built yet: it says so.
  */
 function owBrains() {
-  const key = !!S.apiKey, B = [['on', 'Rules engine', 'live'], [key ? 'on' : 'off', 'Online AI', key ? 'Claude · ready' : 'add a key'], ['soon', 'Local AI', 'soon']];
+  const key = !!S.apiKey, B = [['on', 'Rules engine', 'live'], [key ? 'on' : 'off', 'Online AI', key ? 'Claude · ready' : keyMode() === 'locked' ? 'key locked' : 'add a key'], ['soon', 'Local AI', 'soon']];
   return `<div class="ow-brains" role="group" aria-label="What Overwatch thinks with: the rules engine is live, the online AI is ${key ? 'ready, with Claude' : 'waiting for a key'}, a local model is coming.">${B.map(([st, nm, say]) => `<span class="ow-b b-${st}"><i aria-hidden="true"></i><b>${nm}</b><small>${say}</small></span>`).join('')}</div>
     <p class="note ow-what">A hybrid mind. It reads your whole setup on this phone and answers at once; it calls an online AI for deeper analysis when you ask; and a model on your own machine can take over when the internet is gone.</p>`;
 }
@@ -5939,7 +6017,7 @@ function openSlot(thing, i) {
         return `<button class="eq s-on t${r ? r.tier : LO.BASIC}" type="button" data-piece="${esc(it.id)}" aria-label="${esc(pieceTitle(it))}: ${r ? esc(LO.TIERS[r.tier]) : 'not graded yet'}. Open its card.">
           <span class="eq-pic">${it.thumb ? `<img alt="" src="${esc(it.thumb)}">` : pieceIcon(it)}</span><span class="eq-t"><span class="mono eq-k">${r ? esc(LO.TIERS[r.tier]) + (e.by === 'facts' ? ' · by its facts' : e.by === 'pair' ? ' · with the hood' : '') : 'Not graded yet'}</span><b>${esc(pieceTitle(it))}</b><small>${esc(r ? r.name : 'It reads as Essential until you say which one it is')}</small>${u.kind ? `<small class="eq-up k-${u.state}">${esc(upWords(u))}</small>` : ''}</span><i aria-hidden="true">›</i></button>`; };
       const day = tick && ticked && LO.DATED.includes(thing) ? tickDates()[i][thing] || null : null, du = day ? { ...LO.upkeep({ bestBefore: day.by, createdAt: day.at }, today()), it: { tick: true } } : null;
-      const dated = tick && ticked && LO.DATED.includes(thing) ? `<label class="f slt-by">Good until<input id="slt-by" type="date" value="${esc(day ? day.by : '')}"><small>${du ? `<b class="eq-up k-${du.state}">${esc(upWords(du))}.</b> ` : ''}The earliest date on what you carry. The app never asks what it is.</small></label>` : '';
+      const dated = tick && ticked && LO.DATED.includes(thing) ? `<label class="f slt-by">Good until<input id="slt-by" type="date" value="${esc(day ? day.by : '')}"><small>${du ? `<b class="eq-up k-${du.state}">${esc(upWords(du))}.</b> ` : ''}${thing === 'meds' ? 'The earliest date on what you carry. The app never asks what it is.' : 'The earliest best-before date on what you carry.'}</small></label>` : '';
       const ask = tick ? 'Tap how you carry it' : claim ? 'Ticked before pieces could be picked. Tap the one you carry' : own.length ? 'Or tap a tier for a new piece' : !pieces.length ? 'Tap the one you carry' : pieces.length > 1 ? 'Each piece is graded on its own card' : LO.rungOf(thing, pieces[0].rung) ? 'Tap another tier to change it' : 'Which one is it? Tap it';
       const top = dlg.scrollTop;
       dlg.innerHTML = `<div class="dlg slt t${sl.tier}"><div class="dlg-head"><span class="thg-h"><span class="th-ico">${glyph(thing)}</span><h2>${esc(L.name)}</h2></span><button class="btn small" type="button" data-x="close">Close</button></div>
@@ -6855,7 +6933,7 @@ function openJourney(at, opts) {
       const rows = [['Household', whoText(s), 'who'], ['Home', [lab('home', 'homeType'), lab('home', 'floor')].filter(Boolean).join(', '), 'home'], ['Taps in a power cut', [lab('taps', 'tapInCut'), lab('taps', 'tapRun')].filter(Boolean).join(', '), 'home'], ['Drinking water', `${n1(t.water)} L`, 'water']];
       const left = (() => { const c = journeyCtx(); return route().filter(x => x.kind !== 'start' && x.kind !== 'result' && !screenKnown(x, c)); })();
       const hw = homeWater(), wfig = `<div class="jp-fig${hw && hw.days >= 3 ? ' ok' : ''}"><span class="mono">${areaIcon('water')}Water</span><b>${t.water > 0 && hw ? readDays(hw.days) : '0'}</b><small>${t.water > 0 ? `${hw && readDays(hw.days) === '1' ? 'day' : 'days'} if everything stopped today` : 'days: none logged yet'}</small></div>`;
-      const know = `<details class="fold jknow"><summary>What the app knows<small>tap a line to change it</small></summary><div class="jsum">${rows.map(r => `<button type="button" data-goto="${r[2]}" aria-label="${esc(r[0])}: change"><span class="k">${esc(r[0])}</span><span class="v">${r[1] ? esc(r[1]) : '<span class="note">not answered</span>'}</span><i aria-hidden="true">›</i></button>`).join('')}</div></details>`;
+      const know = `<details class="fold jknow"><summary><span class="jk-t">What the app knows<small>Tap a line to change it</small></span><span class="jk-tog mono" aria-hidden="true"></span></summary><div class="jsum">${rows.map(r => `<button type="button" data-goto="${r[2]}" aria-label="${esc(r[0])}: change"><span class="k">${esc(r[0])}</span><span class="v">${r[1] ? esc(r[1]) : '<span class="note">not answered</span>'}</span><i aria-hidden="true">›</i></button>`).join('')}</div></details>`;
       // Something of the first run is still open: no dead end. The water is shown, and the one answer that is missing is one tap away.
       if (left.length) return `<section class="jq jpay" aria-label="${plural(left.length, 'answer')} away from your first rank."><span class="mono jp-h">${(s.journey || {}).finished ? 'Something new to answer' : 'One step from your first rank'}</span>
           <p class="jwhy">${(s.journey || {}).finished ? `${plural(left.length, 'step')} ${left.length === 1 ? 'has' : 'have'} been added to the first run since you finished it. Your level stays as it is.` : `${left.length === 1 ? 'This answer gives' : 'These answers give'} the app what it needs to work out your rank.`}</p>
@@ -7364,7 +7442,7 @@ function openIntel(resume) {
       if (x === 'go') return run();
       if (x === 'stop') { stop = true; return paint(); }
       if (x === 'more') { stage = 'pick'; error = ''; return paint(); }
-      if (x === 'photo') { if (!S.apiKey) return toast('Add a key in Settings to have a label read.'); photoFor = +b.dataset.d; const f = dlg.querySelector('#oi-file'); if (f) f.click(); return; }
+      if (x === 'photo') { if (!S.apiKey) return toast(keyAsk('Add a key in Settings to have a label read.')); photoFor = +b.dataset.d; const f = dlg.querySelector('#oi-file'); if (f) f.click(); return; }
       if (x === 'again') {
         const d = drafts.filter(q => (q.ids || [q.id]).some(id => byId().has(id)))[+b.dataset.d];
         if (!d || !d.rename) return;
@@ -7942,8 +8020,16 @@ document.addEventListener('click', async e => {
     case 'backup': await guard(() => exportBackup($('#b-photos').checked)); break;
     case 'csv': download(C.foodCSV(S.items, S.settings, today()), `food-inventory-${today()}.csv`, 'text/csv'); toast('Food list saved to your downloads.'); break;
     case 'key-remove':
-      if (await ask('Remove the API key from this phone?', 'Remove', true)) { S.apiKey = ''; await guard(() => DB.del('meta', 'apiKey')); render(); toast('Key removed.'); }
+      if (await ask('Remove the API key from this phone?', 'Remove', true)) { await guard(keyForget); render(); toast('Key removed.'); }
       break;
+    case 'key-protect': { const k = $('#k-keep'); if (k) { k.value = 'pass'; k.dispatchEvent(new Event('change', { bubbles: true })); const p = $('#k-pass'); if (p) p.focus(); } break; }
+    case 'key-unlock': {
+      const pass = ($('#k-open') || {}).value || '';
+      if (!pass) { toast('Type your passphrase.'); break; }
+      b.disabled = true; b.textContent = 'Unlocking…';
+      try { const key = await KS.open(S.keyBox, pass); S.apiKey = key; sesKeySet(key); render(); toast('Key unlocked until the app is closed.'); }
+      catch (x) { b.disabled = false; b.textContent = 'Unlock'; toast(x && x.userMessage ? x.userMessage : 'That did not open the key.'); }
+      break; }
     case 'key-test':
       b.disabled = true; b.textContent = 'Testing…';
       try { if ((await viaBrain('test', { chars: 60, confirmed: true }, () => testKey(S.apiKey, S.settings.apiModel))) !== undefined) toast('The key works.'); } catch (x) { toast(x && x.userMessage ? x.userMessage : 'The test failed.'); }
@@ -7963,6 +8049,12 @@ main.addEventListener('input', e => {
 });
 
 main.addEventListener('change', e => {
+  if (e.target.id === 'k-keep') {      // how the key is kept: show what that way needs
+    const v = e.target.value, why = $('#k-keep-why'), pf = $('#k-pass-f'), cf = $('#k-plain-f');
+    if (why) why.textContent = (KS.KEEPS.find(k => k[0] === v) || KS.KEEPS[0])[2];
+    if (pf) pf.hidden = v !== 'pass'; if (cf) cf.hidden = v !== 'plain';
+    return;
+  }
   if (e.target.id === 'op-name' || e.target.id === 'op-bag') {
     const st = S.settings, n = Math.max(1, Math.round(C.num(st.adults) || 1)), at = Math.max(0, Math.min(n - 1, S.op.i ?? 0)), key = e.target.id === 'op-name' ? 'opNames' : 'opBags';
     // A name is the operator's own word; a bag is one of the household's grab bags, '' for none, and null while nobody has said.
@@ -8020,10 +8112,16 @@ main.addEventListener('submit', async e => {
     const key = $('#k-key').value.trim();
     S.settings.apiModel = $('#k-model').value;
     S.settings.packDates = $('#k-dates').value || null;
-    const ok = await guard(async () => { await saveSettings(); if (key) { await DB.put('meta', key, 'apiKey'); S.apiKey = key; } });
+    // The key: a new one, or the one in use kept another way. Nothing is stored unless it was chosen: the default lasts this session.
+    const keep = ($('#k-keep') || {}).value || 'session', pass = ($('#k-pass') || {}).value || '', was = keyMode(), use = key || S.apiKey;
+    const moved = !!key || keep !== KS.keepOf(was) || (keep === 'pass' && !!pass);
+    if (moved && !use) { toast(was === 'locked' ? 'Unlock the key first, or paste a new one.' : 'Paste a key first.'); return; }
+    if (moved && keep === 'pass' && !KS.passOk(pass)) { toast(pass ? `Use a passphrase of ${KS.PASS_MIN} characters or more.` : 'Type a passphrase to lock the key with.'); return; }
+    if (moved && keep === 'plain' && !($('#k-plain-ok') || {}).checked) { toast('Tick the box to store the key unencrypted, or choose another way to keep it.'); return; }
+    const ok = await guard(async () => { await saveSettings(); if (moved) await keyKeep(use, keep, pass); });
     if (ok) {
       render();
-      if (!key) toast('Saved.');
+      if (!key) toast(moved ? (keep === 'pass' ? 'Key locked with your passphrase.' : keep === 'plain' ? 'Key stored unencrypted on this phone.' : 'Key kept for this session only.') : 'Saved.');
       else {
         toast('Key saved. Testing it…');
         try { if ((await viaBrain('test', { chars: 60, confirmed: true }, () => testKey(S.apiKey, S.settings.apiModel))) !== undefined) toast('Key saved and working.'); }

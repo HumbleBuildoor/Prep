@@ -26,7 +26,7 @@ python3 tools/figure/build.py --mpfb /tmp/mpfb2
 
 `js/glyphs.js` is made by `glyphs.py` from [game-icons.net](https://game-icons.net):
 
-- the icons are by Delapouite, Lorc and Sbed, taken as they are from https://github.com/game-icons/icons;
+- the icons are by Delapouite, Lorc, Rihlsul and Sbed, taken as they are from https://github.com/game-icons/icons;
 - licence: Creative Commons Attribution 3.0 (`license.txt` in that repository). It asks for a mention of who made them. The app
   gives it under More, "Where the figures come from", and `js/glyphs.js` lists who drew which.
 

@@ -10,8 +10,11 @@
 import { daysLeft, checkDue, whStored } from './calc.js';
 import { CHECK_DAYS, SOON_DAYS } from './todo.js';
 
-/** The things that are a tick and not a piece of gear: nothing to photograph, and nothing to know by brand. */
-export const TICKS = ['cash', 'papers', 'meds'];
+/**
+ * The things that are a tick and not a piece of gear: nothing to photograph, and nothing to know by brand. A food bar is eaten and
+ * replaced, so it is a tick with a date. The first map is on the phone, so the way it is carried is said, rung by rung.
+ */
+export const TICKS = ['cash', 'papers', 'meds', 'food', 'nav'];
 export const isTick = id => TICKS.includes(id);
 /** An adult's list with one thing ticked or unticked. Only things that have a ladder stay in it. */
 export const toggle = (ticks, id) => { const mine = (Array.isArray(ticks) ? ticks : []).filter(x => !!ladder(x)); return !ladder(id) ? mine : mine.includes(id) ? mine.filter(x => x !== id) : mine.concat(id); };
@@ -159,6 +162,18 @@ export const LADDERS = [
     rg(3, 'pair', 'Pair of licence-free two-way radios', 'On your country’s licence-free band, with its approval label', { flag: 'region' }),
     rg(4, 'ham', 'Amateur radio handheld', 'Reaches other operators and repeaters with no network; transmitting needs the exam and the licence', { flag: 'licence' }),
     rg(5, 'sat', 'Reaches rescue with no network', 'A two-way satellite messenger with its plan paid up; or a 406 MHz locator beacon registered in your country', { flag: 'sat' })]),
+  ld('food', 'Food bar', 'bag', '', false, S_NPS, [
+    rg(1, 'buy', 'Buy on the way', 'Shops shut, cards and cash machines down', { none: true }),
+    rg(2, 'bar', 'A sealed bar or snack, 200 kcal or more', 'In date; put back the day it is eaten'),
+    rg(3, 'heat', 'Bars that take heat and a crush, 400 kcal or more in all', 'Nothing that melts; still whole after a month in the bag'),
+    rg(4, 'day', 'A day of walking food, 1,200 kcal or more', 'Eaten as it is: no water, no cooking; not salty, so it does not add to thirst'),
+    rg(5, 'ration', 'Pro, in sealed ration bars made to keep for five years', 'Made for heat and for a long shelf life; the date is written below')], { tag: 'Food' }),
+  ld('nav', 'Map and compass', 'bag', '', false, S_NPS, [
+    rg(1, 'online', 'Phone map, online only', 'Blank when the network is down', { none: true }),
+    rg(2, 'offline', 'Offline map of your area, saved on the phone', 'Opens in flight mode; home and your meeting place are pinned'),
+    rg(3, 'paper', 'Paper map of your area, with your routes home marked', 'Readable with a dead phone; kept dry in a zip bag'),
+    rg(4, 'compass', 'Rated, plus a baseplate compass', 'The needle settles in seconds and agrees with a landmark you know; you have walked a bearing with it'),
+    rg(5, 'sight', 'Pro, with a sighting compass and a waterproof map at walking scale', 'A mirror or lens sight, declination you can set, a needle balanced for your part of the world; map at 1:25,000 to 1:50,000')], { tag: 'Map' }),
 ];
 // ---------- flags: what a slot says about the law, a flight, a class, a licence, the country and satellite cover ----------
 // A flag is a note, never a gate: the law only warns (a licence). Skill is the one gate (`needs`): a tourniquet fills its slot
@@ -324,7 +339,7 @@ export function squad(kits) {
 /** The conditions of a piece, worst first. A slot can also be 'empty', or 'waits' for a class or a licence. */
 export const CONDS = ['expired', 'due', 'soon', 'ready', 'none'];
 /** The ticked things that can carry a day they are good until. The app asks for the day, never for what the thing is. */
-export const DATED = ['meds'];
+export const DATED = ['meds', 'food'];
 /**
  * How one carried piece stands on its own dates: { state, kind, date, d, share }.
  *   state  expired: its best-before date has passed. due: a check or recharge is overdue. soon: a date falls within the days the

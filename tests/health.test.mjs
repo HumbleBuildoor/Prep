@@ -502,9 +502,11 @@ test('a ladder is climbed in order: a rung above one that waits for the househol
 
 test('skill stands beside the kit: a first-aid class, and the tourniquet practised or a bleeding-control class', () => {
   const ck = c => H.skillChecks(c).map(x => [x.id, x.band, x.group, x.ok]);
-  assert.deepEqual(ck(bare()), [['sk-aid', 'ess', 'skill', false], ['sk-tq', 'ess', 'skill', false]]);
-  assert.deepEqual(ck({ aid: { trained: true }, bleed: {} }).map(x => x[3]), [true, false]);
-  assert.deepEqual(ck({ aid: {}, bleed: { skill: true } }).map(x => x[3]), [false, true]);
-  assert.deepEqual(ck(undefined).map(x => x[3]), [false, false]);
-  for (const x of H.skillChecks(bare())) assert.ok(x.name && x.miss && x.cta && x.go === 'proof:skills' && x.groupName === 'Trained hands', x.id);
+  assert.deepEqual(ck(bare()), [['sk-aid', 'ess', 'skill', false], ['sk-tq', 'ess', 'skill', false], ['sk-guide', 'ess', 'guide', false]]);
+  assert.deepEqual(ck({ aid: { trained: true }, bleed: {} }).map(x => x[3]), [true, false, false]);
+  assert.deepEqual(ck({ aid: {}, bleed: { skill: true } }).map(x => x[3]), [false, true, false]);
+  assert.deepEqual(ck(undefined).map(x => x[3]), [false, false, false]);
+  assert.deepEqual(ck({ guide: '2026-12-04' }).map(x => x[3]), [false, false, true]);      // the offline guide, proven in flight mode: a row of its own
+  for (const x of H.skillChecks(bare()).slice(0, 2)) assert.ok(x.name && x.miss && x.cta && x.go === 'proof:skills' && x.groupName === 'Trained hands', x.id);
+  const g = H.skillChecks(bare())[2]; assert.ok(g.go === 'guide' && g.groupName === 'Offline first-aid guide' && /opens offline/.test(g.miss) && /no signal/.test(g.name) && !/\d\s?(mg|ml|g)\b/i.test(JSON.stringify(g)));
 });

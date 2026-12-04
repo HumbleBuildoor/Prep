@@ -364,6 +364,9 @@ export const bandAt = (id, tier, c) => { const P = part(id); return bandOf(P && 
 export const skillChecks = c => [
   { id: 'sk-aid', band: 'ess', group: 'skill', groupName: 'Trained hands', name: 'One adult with a first-aid class in date', ok: !!((c || {}).aid || {}).trained, miss: 'a first-aid class for one adult', cta: 'Log a first-aid class', go: 'proof:skills' },
   { id: 'sk-tq', band: 'ess', group: 'skill', groupName: 'Trained hands', name: 'The tourniquet practised, or a bleeding-control class', ok: !!((c || {}).bleed || {}).skill, miss: 'practise with your tourniquet, and log it', cta: 'Log a tourniquet practice', go: 'proof:skills' },
+  // A guide the phone can open with no signal: free, and for every household. The tick is the proof: it was opened in flight mode.
+  { id: 'sk-guide', band: 'ess', group: 'guide', groupName: 'Offline first-aid guide', name: 'Opens with no signal', ok: !!(c || {}).guide, fig: (c || {}).guide ? 'Proven' : '',
+    miss: 'a first-aid guide that opens offline', cta: 'Set up an offline first-aid guide', go: 'guide' },
 ];
 
 /** Whether a rung is held: { ok, auto (null when the app checks nothing), said, miss (what is missing, in a few words), can (a tap would hold it) }. */

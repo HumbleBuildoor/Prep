@@ -65,7 +65,7 @@ test('the zone being looked at is marked, lit or not', () => {
 test('every thing of the loadout has a glyph, and the glyphs name who drew them', () => {
   assert.deepEqual(Object.keys(GLYPH).sort(), [...L.LADDERS.map(s => s.id), 'lock'].sort());
   for (const [k, d] of Object.entries(GLYPH)) assert.equal(/^[Mm][-\d. ]/.test(d) && d.length > 200 && !/[<>"]/.test(d), true, k);
-  assert.deepEqual(GLYPH_BY, ['Delapouite', 'Lorc', 'Sbed']);
+  assert.deepEqual(GLYPH_BY, ['Delapouite', 'Lorc', 'Rihlsul', 'Sbed']);
 });
 
 test('the app credits the people who drew the glyphs, and says where the body comes from', () => {
