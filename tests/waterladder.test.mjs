@@ -119,3 +119,10 @@ test('make safe: chlorine past its date holds nothing, and reverse osmosis with 
   assert.equal(part({ has: { ro: true }, ways: 1 }).rungs[2].miss, 'a second way to make water safe');
   assert.equal(part({ has: { filter: true, tablets: true }, ways: 2 }, { m5: 1 }).rungs[4].ok, false);      // no purifier and no such unit: the word alone does not hold the Grail
 });
+
+test('stored: the litres asked for are the rank\'s own, when the app passes them, to one decimal', () => {
+  const base = { D: 8.3, drinkL: 12, has: {}, ways: 0 }, box = c => WL.readPart('stored', c, {}).rungs.find(r => r.id === 's2').box;
+  assert.deepEqual(box({ ...base, gaps: { 3: 18.9 } }), { need: '30.9 L · 3 days', have: '12 L', miss: '18.9 L', add: ['Add drinking water', 'add-water'], cta: 'Add 18.9 L of drinking water' });
+  assert.equal(box(base).miss, '12.9 L');                       // with no figure passed: the days at a day's litres, less what is logged
+  assert.equal(box({ ...base, gaps: { 3: null } }).miss, '12.9 L');
+});

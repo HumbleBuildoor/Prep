@@ -177,7 +177,7 @@ export const BRIEF = {
     how: ['Pick your climate.', 'For each adult: sex, age and weight.', 'For each pet: weight, and whether it is still growing.'],
     proof: 'The climate, every adult and every pet are filled in.' },
   '20:water': { title: 'Water for 3 days', go: 'Log water',
-    why: 'When the taps stop, drinking water is the first thing you run short of. Sealed bottles need no treatment and no power, so they are the simplest place to start. It is measured with the taps dry and the power still on.',
+    why: 'When the taps stop, drinking water is the first thing you run short of. Sealed bottles need no treatment and no power, so they are the simplest place to start. The days shown are with everything stopped, when people drink more: the same number Home shows.',
     how: ['{step}', 'Keep the bottles sealed, in a cool place out of direct sun.', 'Log them under Water. A count is enough.'],
     proof: 'The app counts 3 days of drinking water in the home for everyone, pets included, with your reserve kept back.' },
   '30:food': { title: 'Food without power', go: 'Start the cupboard sweep',

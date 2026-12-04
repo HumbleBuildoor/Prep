@@ -39,7 +39,11 @@ const carryNeed = c => 20 * Math.max(1, c.adults || 1);
 // The app works it out from what is logged; nobody is asked to say they own a thing.
 const ADD = { water: ['Add drinking water', 'add-water'], fill: ['List containers to fill', 'hold'], tabs: ['Add water tablets', 'addgear:water:tablets'], filter: ['Add a water filter', 'addgear:water:filter'],
   purifier: ['Add a purifier', 'addgear:water:purifier'], can: ['Add a water container', 'addgear:water:jerry'], trolley: ['Add a trolley', 'addgear:tools:trolley'], tarp: ['Add a tarp', 'addgear:shelter:tarp'], place: ['Add a second place', 'places'] };
-const stock = days => c => { const need = days * (c.D || 0), have = c.drinkL || 0; return { need: `${Lf(need)} · ${days} days`, have: Lf(have), miss: Lf(need - have), add: ADD.water, cta: `Add ${Lf(need - have)} of drinking water` }; };
+// Litres to one decimal, as the missions say them, so the same amount reads the same in every place.
+const L1 = v => `${(Math.round(Math.max(0, v) * 10) / 10).toLocaleString('en-US')} L`;
+// c.gaps[days], when the app passes it: the litres that length still asks for by the rank's own check, the day held back included.
+const stock = days => c => { const have = c.drinkL || 0, g = c.gaps && c.gaps[days], miss = g > 0 ? g : days * (c.D || 0) - have, need = have + Math.max(0, miss);
+  return { need: `${L1(need)} · ${days} days`, have: L1(have), miss: L1(miss), add: ADD.water, cta: `Add ${L1(miss)} of drinking water` }; };
 const safeHave = c => ['filter', 'tablets', 'purifier', 'uv', 'ro'].filter(k => H(c)[k]).map(k => ({ filter: 'a filter', tablets: 'chlorine', purifier: 'a purifier', uv: 'a UV pen', ro: 'reverse osmosis' }[k])).join(', ') || 'nothing yet';
 const fillBox = c => ({ need: `${Lf(LINE_DAYS * (c.D || 0))} · two weeks`, have: `${Lf(c.drinkL || 0)} stored + ${Lf(c.fillDrink || 0)} to fill`, miss: Lf(fillGap(c)), add: ADD.fill, cta: `List containers to fill: ${Lf(fillGap(c))} more` });
 

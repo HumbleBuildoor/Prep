@@ -378,7 +378,9 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); fon
 .nb { white-space: nowrap; }
 
 /* Live mode: a band that cannot be missed, and screens built for acting */
-.liveband { display: flex; align-items: center; gap: 10px; padding: 9px 16px; background: #b3401a; color: #fff; text-decoration: none; font-size: 15px; }
+.liveband { display: flex; align-items: center; gap: 10px; padding: 0 8px 0 16px; background: #b3401a; color: #fff; font-size: 15px; }
+.liveband a { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; padding: 9px 0; color: inherit; text-decoration: none; }
+.liveband .lb-end { flex: none; min-height: 32px; padding: 4px 12px; border: 1px solid rgba(255, 255, 255, .55); border-radius: 8px; background: transparent; color: #fff; font: 600 13px var(--body, inherit); }
 .liveband b { font: 700 13px var(--display); letter-spacing: .12em; padding: 2px 8px; border-radius: 6px; background: #fff; color: #b3401a; }
 .liveband span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 body.live .top { border-bottom-color: #b3401a; }
@@ -1491,3 +1493,13 @@ button.tp-note { cursor: pointer; } .tp-note:focus-visible { outline: 2px solid 
 .wsum small { grid-column: 1 / -1; font-size: 13.5px; color: var(--ink); } .wadd-h { margin: 6px 0 0; font-size: 11px; letter-spacing: .1em; color: var(--muted); }
 .jrow.jcust label { display: grid; gap: 4px; } .jc-l { display: flex; align-items: center; gap: 6px; } .jc-l input { width: 84px; min-height: 40px; } .jc-l i { font-style: normal; color: var(--muted); font-size: 13px; }
 .lo-seg.three button { padding-left: 10px; padding-right: 10px; }
+
+/* 1.92.0: a big moment is shown where the person is, above the bar. */
+#paybig { position: fixed; left: 12px; right: 12px; bottom: 126px; z-index: 49; max-width: 520px; margin: 0 auto; } #paybig[hidden] { display: none; }
+#paybig .payc { background: var(--surface); box-shadow: 0 10px 34px rgba(0, 0, 0, .55); } .payc-b { display: flex; gap: 8px; flex: none; } .payc-b .btn { white-space: nowrap; }
+body.live #paybig { display: none; }
+
+/* 1.92.0: Live mode's two cards; the plan card to read. */
+.now-cards { display: flex; gap: 8px; flex-wrap: wrap; margin: 2px 0 6px; } .now-cards .btn { display: inline-flex; align-items: center; gap: 7px; } .now-cards svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.pv { display: grid; gap: 12px; margin: 0; } .pv dt { font-size: 10.5px; letter-spacing: .1em; color: var(--muted); } .pv dd { margin: 2px 0 0; font-size: 19px; font-weight: 600; overflow-wrap: anywhere; }
+.backlink.backbar { display: block; padding: 11px 14px; margin-bottom: 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--accent); font-size: 12.5px; letter-spacing: .08em; }
