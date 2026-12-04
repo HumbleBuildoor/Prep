@@ -27,14 +27,18 @@ export const fresh = (date, today) => isDate(date) && isDate(today) && date <= t
 
 // ---------- the plan card ----------
 export const MAX_PEOPLE = 8, MAX_STATIONS = 4;
-/** An empty card. people: [{ name, number }]. stations: [{ name, freq }]. Everything else is a line or two of the household's own words. */
-export const blankCard = () => ({ people: [], emergency: '', near: '', far: '', contactName: '', contactNumber: '', jobs: '', other: '', stations: [], printed: false, shared: false, updated: '' });
+/**
+ * An empty card. people: [{ name, number }]. stations: [{ name, freq }]. Everything else is a line or two of the household's own
+ * words. triggers (what would make it leave) and pets (two places that take the animals, the vet) are read by Leaving and Pets; they
+ * are not among the five parts Comms counts.
+ */
+export const blankCard = () => ({ people: [], emergency: '', near: '', far: '', contactName: '', contactNumber: '', jobs: '', other: '', triggers: '', pets: '', stations: [], printed: false, shared: false, updated: '' });
 /** A card with nothing but what can be kept: trimmed, cut to length, rows with nothing in them dropped. */
 export function cleanCard(c) {
   const x = c && typeof c === 'object' ? c : {}, line = (v, n) => str(v).slice(0, n);
   const rows = (list, a, b, max) => (Array.isArray(list) ? list : []).map(r => ({ [a]: line(r && r[a], 60), [b]: line(r && r[b], 40) })).filter(r => r[a] || r[b]).slice(0, max);
   return { people: rows(x.people, 'name', 'number', MAX_PEOPLE), emergency: line(x.emergency, 40), near: line(x.near, 120), far: line(x.far, 120), contactName: line(x.contactName, 60), contactNumber: line(x.contactNumber, 40),
-    jobs: line(x.jobs, 400), other: line(x.other, 400), stations: rows(x.stations, 'name', 'freq', MAX_STATIONS), printed: !!x.printed, shared: !!x.shared, updated: isDate(x.updated) ? x.updated : '' };
+    jobs: line(x.jobs, 400), other: line(x.other, 400), triggers: line(x.triggers, 400), pets: line(x.pets, 400), stations: rows(x.stations, 'name', 'freq', MAX_STATIONS), printed: !!x.printed, shared: !!x.shared, updated: isDate(x.updated) ? x.updated : '' };
 }
 /**
  * What a card holds, as the five flags the page reads: { numbers (a number for someone, and the emergency number), places (a
@@ -61,6 +65,8 @@ export function cardLines(card) {
   if (c.contactName || c.contactNumber) out.push(['Far contact', [c.contactName, c.contactNumber].filter(Boolean).join(' · ')]);
   if (c.jobs) out.push(['Who does what', c.jobs]);
   if (c.other) out.push(['School or work plan', c.other]);
+  if (c.triggers) out.push(['We leave when', c.triggers]);
+  if (c.pets) out.push(['Our animals', c.pets]);
   if (c.stations.length) out.push(['Radio', c.stations.map(s => [s.name, s.freq].filter(Boolean).join(' ')).join(' · ')]);
   return out;
 }
