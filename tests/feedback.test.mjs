@@ -30,3 +30,13 @@ test('no address, or one that is not an email or an https link, gives no button'
   for (const t of ['', '   ', null, undefined, '[INSERT GOOGLE FORM URL OR FEEDBACK EMAIL]', 'http://forms.example.org/f', 'javascript:alert(1)', 'not an address', 'https://a b']) { assert.equal(F.link(t, 'x'), null, String(t)); assert.equal(F.usable(t), false); }
   assert.equal(F.usable('https://forms.example.org/f'), true);
 });
+
+test('a pre-filled link copied with its mark encoded is filled the same way', () => {
+  const L = F.link('https://forms.example.org/f/abc?usp=pp_url&entry.1=%7Bv%7D', 'Prep 1.96.5 · build x');
+  assert.deepEqual(L, { kind: 'form', href: 'https://forms.example.org/f/abc?usp=pp_url&entry.1=Prep%201.96.5%20%C2%B7%20build%20x', filled: true });
+});
+
+test('the app has a feedback address, it is an https form, and it takes the version line', async () => {
+  const { FEEDBACK_URL } = await import('../js/defaults.js'), L = F.link(FEEDBACK_URL, 'Prep X');
+  assert.equal(L.kind, 'form'); assert.equal(L.filled, true); assert.equal(L.href.endsWith('=Prep%20X'), true); assert.equal(L.href.includes('{v}'), false);
+});

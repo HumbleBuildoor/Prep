@@ -417,4 +417,4 @@ export const SOURCES = [
 // The household's relay (a Cloudflare Worker). It only ever receives encrypted data. It can be changed when starting sync.
 export const RELAY_URL = '';
 // Where "Send feedback" goes: an email address, or an https link to a form (put {v} where the version line belongs). Empty: no button.
-export const FEEDBACK_URL = '';
+export const FEEDBACK_URL = 'https://docs.google.com/forms/d/e/1FAIpQLSfKNuUnlfEoeKKItQYL2JfVWBzrKrewxYWN58CfGKHFaMP6vQ/viewform?usp=pp_url&entry.1408864732={v}';

@@ -30,6 +30,7 @@ export function link(target, line) {
   if (!t) return null;
   const addr = /^mailto:/i.test(t) ? t.slice(7).split('?')[0] : t;
   if (EMAIL.test(addr)) return { kind: 'mail', href: `mailto:${addr}?subject=${enc('Prep feedback')}&body=${enc('\n\n\n' + info)}`, filled: true };
-  if (/^https:\/\/[^\s<>"']+$/i.test(t)) return { kind: 'form', href: t.split('{v}').join(enc(info)), filled: t.includes('{v}') };
+  // A pre-filled form link copied from a browser has the mark encoded (%7Bv%7D): both spellings are taken.
+  if (/^https:\/\/[^\s<>"']+$/i.test(t)) { const u = t.replace(/%7Bv%7D/gi, '{v}'); return { kind: 'form', href: u.split('{v}').join(enc(info)), filled: u.includes('{v}') }; }
   return null;
 }
