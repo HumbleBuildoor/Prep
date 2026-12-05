@@ -76,3 +76,17 @@ test('a briefing may quote the app\'s numbers and none of its own', () => {
   assert.equal(BR.cleanBrief({ line: 'You have 5 days of water.' }, facts), null); assert.equal(BR.cleanBrief({}, facts), null); assert.equal(BR.cleanBrief(null, facts), null);
   assert.equal(BR.mark('a'), BR.mark('a')); assert.notEqual(BR.mark('a'), BR.mark('b'));
 });
+
+test('1.96.4: names are swapped with no look-behind, so every phone can do it', async () => {
+  const B = await import('../js/brain.js'), src = (await import('node:fs')).readFileSync(new URL('../js/brain.js', import.meta.url), 'utf8');
+  assert.equal(src.includes('(?<'), false);
+  const pairs = [['Loft', 'Place 1'], ['Go bag', 'Bag 1'], ['Van', 'Car']];
+  assert.equal(B.swap('Loft, Go bag and Van. Lofty Vans stay. (Van) Go bag', pairs), 'Place 1, Bag 1 and Car. Lofty Vans stay. (Car) Bag 1');
+  assert.equal(B.swap('Van', pairs), 'Car'); assert.equal(B.swap('Van Van', pairs), 'Car Car'); assert.equal(B.swap('MiniVan', pairs), 'MiniVan');
+});
+
+test('1.96.4: the review is told that health supplies are held back on purpose, and how mains power is counted', async () => {
+  const A = await import('../js/advisor.js'), src = (await import('node:fs')).readFileSync(new URL('../js/advisor.js', import.meta.url), 'utf8');
+  assert.match(A.REVIEW_SYSTEM, /Health supplies .* left out of what you are given, on purpose.*never report them as missing/);
+  assert.equal(src.includes('15% a wall plug'), false); assert.equal(src.includes('the tenth that making mains power loses'), true);
+});

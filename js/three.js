@@ -60,6 +60,9 @@ export function rungChecks(parts, go, skip) {
  * A length of days as a check. have: the pillar's own days (null when nothing is logged). target: the days asked for.
  * o: { id, band, group, groupName, name, go, cta, miss }. The figure and what is missing are put in days unless o says otherwise.
  */
+/** The days a household is working toward next: three, then a week, then the line. */
+export const STEPS = [3, 7, LINE];
+export const stepFor = have => { const d = num(have) || 0; return STEPS.find(t => d < t - 1e-9) || LINE; };
 export function dayCheck(have, target, o) {
   const d = num(have), T = Math.max(1, num(target) || LINE), ok = d !== null && d >= T - 1e-9, gap = Math.max(0, T - (d || 0));
   return { band: 'ess', ...o, ok, share: d === null ? 0 : clamp(d / T), have: d, target: T, fig: `${d === null ? '–' : d1(Math.min(d, T))} of ${T} d`,
@@ -136,7 +139,7 @@ export function foodChecks(c) {
   const d = num(c.days), n = v => Math.max(0, num(v) || 0), kit = (id, name, have, need, one, two) => ({ id, band: 'ess', group: 'kit', groupName: 'The cooking kit', name, ok: n(have) >= need,
     share: clamp(n(have) / need), miss: n(have) > 0 ? two : one, go: 'gear:cook' });
   return [
-    dayCheck(d, LINE, { id: 'fd14', group: 'days', groupName: 'Two weeks of food', name: 'Food at home for two weeks, with the shops shut', go: 'add-food', cta: `Add ${days(Math.max(0, LINE - (d || 0)))} of food` }),
+    dayCheck(d, LINE, { id: 'fd14', group: 'days', groupName: 'Two weeks of food', name: 'Food at home for two weeks, with the shops shut', go: 'add-food', cta: `Add ${days(Math.max(0, stepFor(d) - (d || 0)))} of food` }),
     { id: 'fnc', band: 'ess', group: 'nocook', groupName: 'No-cook food', name: 'A day or more of food that needs no cooking', ok: !!c.nocook, miss: 'a day of food that needs no cooking', go: 'ways:eat' },
     { id: 'fcl', band: 'low', group: 'cook', groupName: 'A way to cook', name: 'A wood, charcoal or spirit stove', ok: !!c.cookLow, go: 'ways:eat' },
     { id: 'fck', band: 'ess', group: 'cook', groupName: 'A way to cook', name: 'A gas stove and fuel, or a hob that works in a power cut', ok: !!c.cook, miss: c.cookTip || 'a stove you can carry, and fuel', go: 'ways:eat' },
@@ -154,7 +157,7 @@ export function foodChecks(c) {
 
 /**
  * Power. c: { days (power for what the household keeps on; null when none is logged), lights (torches, headlamps and lanterns at
- *   home), heads (people), candles, stored (a bank or station holds a day of phone power), refill (a solar panel, or a charger
+ *   home), heads (people), candles, stored (a bank or station holds a day of phone power), spare (a second bank or station, or spare cells), refill (a solar panel, or a charger
  *   for the car), drill (the dark drill has been run and is in date), lightWays, chargeWays (the ways that count), lightTip,
  *   chargeTip (what would add one), station, lantern (the tier of the best one, by its facts) }.
  */
@@ -162,12 +165,13 @@ export function powerChecks(c) {
   c = c || {};
   const d = num(c.days), n = v => Math.max(0, num(v) || 0), heads = Math.max(1, Math.round(n(c.heads)) || 1), lack = Math.max(0, heads - n(c.lights));
   return [
-    dayCheck(d, LINE, { id: 'pd14', group: 'days', groupName: 'Two weeks of power', name: 'Power for what you keep on, for two weeks', go: 'addpower', cta: `Add ${days(Math.max(0, LINE - (d || 0)))} of stored power` }),
+    dayCheck(d, LINE, { id: 'pd14', group: 'days', groupName: 'Two weeks of power', name: 'Power for what you keep on, for two weeks', go: 'addpower', cta: `Add ${days(Math.max(0, stepFor(d) - (d || 0)))} of stored power` }),
     { id: 'plc', band: 'low', group: 'light', groupName: 'A light each', name: 'Candles', ok: !!c.candles, go: 'gear:light' },
     { id: 'pl', band: 'ess', group: 'light', groupName: 'A light each', name: 'A torch, headlamp or lantern for each person', ok: lack === 0, share: clamp(n(c.lights) / heads), fig: `${Math.min(n(c.lights), heads)} of ${heads}`,
       miss: lack === 1 ? 'one more light' : `${lack} more lights`, go: 'gear:light' },
     { id: 'pb', band: 'ess', group: 'bank', groupName: 'Stored power', name: 'A bank or station that holds a day of phone power', ok: !!c.stored, miss: 'a power bank', go: 'ways:charge' },
-    { id: 'pr', band: 'ess', group: 'refill', groupName: 'A way to refill', name: 'A solar panel, or a charger for the car', ok: !!c.refill, miss: 'a folding solar panel, or a car charger', go: 'ways:charge' },
+    // The line is a second store: a spare bank, or spare cells for the lights. A panel or a car charger holds it too, and is asked for past the line, as a second way to charge.
+    { id: 'pr', band: 'ess', group: 'refill', groupName: 'A spare', name: 'A second power bank, spare cells, or a way to refill', ok: !!c.refill || !!c.spare, miss: 'a second power bank, or spare cells for your lights', go: 'ways:charge' },
     { id: 'pdr', band: 'ess', group: 'drill', groupName: 'A night tried', name: 'The dark drill, run and in date', ok: !!c.drill, miss: 'run the dark drill', go: 'proof:dark' },
     dayCheck(d, 30, { id: 'pd30', band: 'longer', name: 'A month of power', go: 'addpower' }),
     dayCheck(d, 90, { id: 'pd90', band: 'longer', name: 'Three months of power', go: 'addpower' }),

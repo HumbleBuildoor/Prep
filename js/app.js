@@ -46,7 +46,7 @@ import * as FB from './feedback.js';
 import * as LVG from './leaving.js';
 import * as PT from './pets.js';
 
-const APP_VERSION = '1.96.3';
+const APP_VERSION = '1.96.4';
 const MAX_PHOTOS = 3;
 /** The kinds of item the label reader may choose between, area by area. */
 const READ_TYPES = Object.fromEntries(AREAS.filter(a => a.types && ACTIVE.includes(a.id)).map(a => [a.id, a.types.filter(t => !t.old)]));
@@ -1697,6 +1697,7 @@ function threeNow(pillar, pre = {}) {
     const lj = job('light'), cj = job('charge'), dark = proofNow().all.find(x => x.drill.id === 'dark');
     return T3.shape(T3.powerChecks({ days, heads: Math.max(1, Math.round(C.peopleOf(s).heads)), lights: home.filter(i => i.area === 'power' && i.type === 'light').reduce((x, i) => x + qty(i), 0),
       candles: home.some(i => i.area === 'kit' && i.type === 'light' && i.kind === 'candles'), stored: cj.ways.some(w => w.id === 'stored' && w.have), refill: cj.ways.some(w => (w.id === 'solar' || w.id === 'car') && w.have),
+      spare: home.filter(i => i.area === 'power' && (i.type === 'powerbank' || i.type === 'station')).reduce((x, i) => x + qty(i), 0) >= 2 || home.some(i => i.area === 'kit' && i.kind === 'batteries'),
       drill: !!(dark && dark.fresh), lightWays: lj.n, chargeWays: cj.n, lightTip: lj.next ? lj.next.tip : '', chargeTip: cj.next ? cj.next.tip : '', station: tierOf('station'), lantern: tierOf('lantern') }));
   }
   return T3.shape([]);
@@ -2432,13 +2433,19 @@ function careFirst(c, pillar) {
   const { t, m } = c.hd, g = m.first;
   if (pillar === 'hygiene') {
     if (t.open.includes('flush')) return { text: 'Try one flush with a bucket', tail: 'then it counts', run: () => openSituation(SIT.SECTIONS.findIndex(x => x.id === 'toilet') + 1) };
-    if (t.est) return { text: 'Count your own day', tail: 'now an estimate', run: () => openJourney('needs', { solo: true }) };
+    if (t.est) return { text: 'Count your toilet use for one day', tail: 'the bags are an estimate', run: () => openJourney('needs', { solo: true }) };
   } else {
     if (m.unlogged) return { text: 'Log your daily medicine', run: () => openHealthItem(null, { area: 'medical', type: 'daily' }) };
     if (g && g.open) return { text: `Say when you restock ${g.name}`, run: () => openHealthItem(g.parts[0].id) };
   }
   return null;
 }
+/**
+ * Whether pee is kept apart from poo, in its own lidded bucket, so that only poo takes a bag. That is where a household starts: it
+ * is how an emergency toilet is run, and bagging every pee asks for six times the bags. It stays so until the household says it
+ * would put every use in a bag, or has counted how many pees it puts in one bag, which is the same thing said with a number.
+ */
+const peeApart = h => (h || {}).twin === true || ((h || {}).twin === undefined && !(C.num((h || {}).peeBag) > 0));
 /** A day at the toilet as a sum, in the household's own figures. */
 function toiletSum(t) {
   const h = HS(), d = t.day, q = v => (Math.abs(v - Math.round(v)) < 0.05 ? n0(v) : n1(v)), pb = C.num(h.peeBag) || H.START.perBag, qb = C.num(h.pooBag) || H.START.perBag;
@@ -2503,7 +2510,7 @@ function openHealthWhy(pillar) {
     const med = !m.applies ? '' : m.unlogged ? `${head('Medicine', true)}<p class="note">Someone takes medicine every day, and none is logged. Until it is, the number is nought.</p>`
       : g ? `${head(g.name, mSets)}${eq(q(g.days), 'days today', '−', g.open ? '?' : q(g.until), 'days to restock', fmtDays(g.low), mSets, `${q(g.days)} days today, less ${g.open ? 'an unknown number of' : q(g.until)} days until the next restock, is ${fmtDays(g.low)} days at its lowest point.`)}
         <div class="ow-steps"><div class="ow-step"><span>${q(g.doses)} doses ÷ ${q(g.perDay)} a day</span><b>${q(g.days)} d</b></div>${g.open ? '<div class="ow-step"><span>No restock date yet, so today’s count stands in for the lowest point</span><b>open</b></div>' : ''}</div>` : '';
-    dlg.innerHTML = `<div class="dlg ow owx"><div class="dlg-head"><span class="ow-h">${OW_MARK}<h2>Overwatch AI</h2></span><button class="btn small" type="button" data-x="close">Close</button></div>
+    dlg.innerHTML = `<div class="dlg ow owx"><div class="dlg-head"><span class="ow-h">${OW_MARK}<h2>Overwatch</h2></span><button class="btn small" type="button" data-x="close">Close</button></div>
       <span class="ow-brain" role="note"><i aria-hidden="true"></i>Rules engine · instant, on this phone</span>
       <p class="ow-q">${fin ? `Why ${hpDays(n.days)} days with no ${hyg ? 'tap' : 'pharmacy'}?` : 'Why does nothing run out?'}</p>
       <p class="note">${hyg ? (fin ? 'The number is how long the toilet lasts: stored water for flushing first, then bags.' : 'Your flushing water lasts past three months.') : fin ? 'The number is your daily medicine at its lowest point: what is left on the day before you restock.' : 'Nobody here takes medicine every day.'}</p>
@@ -2990,13 +2997,16 @@ function viewTodo() {
       <div class="actions start"><button class="btn small" data-act="after-clear">Done, clear this</button></div></div>` : '';
   const any = m.now.length + m.gaps.length + m.bags.length + m.finds.length + m.flags.length + d.d30.length + d.first.length + d.soon.length + d.later.length + m.off.length + (af ? 1 : 0);
   const allM = missionsAll(), openL = openMissions(), doneL = allM.filter(x => x.c.ok), lv = levelNow();
+  // The missions of the rank being worked on and of the one after it. What belongs to later ranks waits behind one line.
+  const gateOf = x => parseInt(x.key, 10) || 0, nearGate = (lv.next ? lv.next.n : 110) + 10, nearL = openL.filter(x => gateOf(x) <= nearGate), laterL = openL.filter(x => gateOf(x) > nearGate);
   const msnRow = x => `<li class="row msnrow ${x.c.ok ? 's-ok' : 's-plain'}"><button class="row-main" data-act="mission" data-k="${esc(x.key)}"><span class="thumb sm t-msn">${x.c.ok ? '<b>✓</b>' : missionIcon(x.c)}</span>
       <span class="row-text"><span class="nm">${esc(x.b.title)}${locOfThing(x.c.t) ? `<small class="mono mtag">${esc(thingName(x.c.t))}${x.c.opt ? ' · side' : ''}</small>` : x.c.opt ? '<small class="mono mtag">side</small>' : ''}</span>${(t => (t ? `<span class="mt">${esc(t)}</span>` : ''))(x.c.ok ? 'Done' : [x.off ? `Skipped until ${fdate(x.off)}` : '', x.c.add ? x.c.add + (x.c.hint ? ` · ${x.c.hint}` : '') : (x.c.unit ? `${fmtDays(Math.max(0, C.num(x.c.have) || 0))} of ${Math.max(1, Math.round(C.num(x.c.of) || 1))} ${x.c.unit}` : '')].filter(Boolean).join(' · '))}</span></button>
       ${x.off && !x.c.ok ? `<button class="qty" data-act="todo-back" data-k="mission:${esc(x.key)}"><b>↩</b><small>bring back</small></button>` : ''}</li>`;
   // One list, in the order to do them. The number on each row is the level it belongs to: a later level's mission can be done now, and counts when that level is reached.
   const msn = allM.length ? `<div class="card msncard"><div class="askrow"><h2>Missions</h2><span class="state">${doneL.length} of ${doneL.length + openL.length} done</span></div>
-      <ul class="rows">${openL.slice(0, 5).map(msnRow).join('')}</ul>
-      ${openL.length > 5 ? `<details class="more"><summary>Show all ${openL.length} open</summary><ul class="rows">${openL.slice(5).map(msnRow).join('')}</ul></details>` : ''}
+      <ul class="rows">${nearL.slice(0, 5).map(msnRow).join('')}</ul>
+      ${nearL.length > 5 ? `<details class="more"><summary>Show all ${nearL.length} open</summary><ul class="rows">${nearL.slice(5).map(msnRow).join('')}</ul></details>` : ''}
+      ${laterL.length ? `<details class="more later"><summary>Later ranks (${laterL.length})</summary><ul class="rows">${laterL.map(msnRow).join('')}</ul></details>` : ''}
       ${doneL.length ? `<details class="more"><summary>Done (${doneL.length})</summary><ul class="rows">${doneL.map(msnRow).join('')}</ul></details>` : ''}</div>` : '';
   // Turning on location is a row of its own: it is offered here, never pressed on anyone, and can be put off like any other.
   const canWatch = !S.now && !!navigator.geolocation, watch = canWatch && TD.isOn((s.todo && s.todo.off) || {}, 'watch', today());
@@ -3950,8 +3960,8 @@ function openItem(id, preset, startArea, opts) {
       <fieldset><legend>Photos</legend><div class="photos" id="ph"></div>
         <div class="actions start"><input class="vh" id="i-cam" type="file" accept="image/*" capture="environment">
           <label class="btn" for="i-gal">Choose photos</label><input class="vh" id="i-gal" type="file" accept="image/*" multiple>
-          <button class="btn primary" type="button" data-x="read" id="i-read">Read label</button></div>
-        <p class="note">${S.apiKey ? (v.area === 'kit' || C.isGear(v) ? 'Up to 3 photos: the front, and the label with its figures. Then tap Read label.' : 'Up to 3 photos: front, nutrition panel, date. Then tap Read label.') : 'Up to 3 photos. Add an API key in Settings to have labels read for you.'}</p>
+          ${S.apiKey || keyMode() !== 'none' ? '<button class="btn primary" type="button" data-x="read" id="i-read">Read label</button>' : ''}</div>
+        <p class="note">${S.apiKey ? (v.area === 'kit' || C.isGear(v) ? 'Up to 3 photos: the front, and the label with its figures. Then tap Read label.' : 'Up to 3 photos: front, nutrition panel, date. Then tap Read label.') : 'Up to 3 photos, kept with the item.'}</p>
         <div id="i-note">${note ? `<div class="banner ${note.cls}"><span>${esc(note.text)}</span></div>` : ''}</div></fieldset>
       ${expanded ? `      <div id="i-match"></div>
       ${F('i-name', 'Name', v.name)}
@@ -4938,7 +4948,7 @@ function toiletNow(target, ys) {
   // Bags that nobody has counted: a pack with no figure, or bin bags logged as gear.
   const loose = bagIts.some(it => !(C.num(it.cap) > 0)) || st.kit('hygiene', 'binbags').length > 0;
   const buckets = st.kit('hygiene', 'toilet').reduce((x, it) => x + (C.num(it.qty) || 0), 0);
-  const t = H.toiletRead({ people: toiletSlots().map(p => ({ pee: (h.pee || {})[p.id], poo: (h.poo || {})[p.id] })), how: { peeBag: h.peeBag, pooBag: h.pooBag, twin: !!h.twin && buckets >= 2 },
+  const t = H.toiletRead({ people: toiletSlots().map(p => ({ pee: (h.pee || {})[p.id], poo: (h.poo || {})[p.id] })), how: { peeBag: h.peeBag, pooBag: h.pooBag, twin: peeApart(h) },
     bags, loose, plan: a.toiletPlan || '', flushDays: flushDaysFor(target, ys),
     nappies: { on: healthNeeds().includes('nappies'), perDay: h.nappyDay, have: st.sup('hygiene', 'nappies').reduce((x, it) => x + (C.num(it.qty) || 0) * (C.num(it.cap) || 0), 0) } });
   return { ...t, buckets, bagsAny: bags > 0 || loose };
@@ -5807,9 +5817,9 @@ function gauge(score, mon, ping) {
 // ---------- the compass ----------
 // A north marker on the dial's ring, and a heading in words in the SHTF look. The reading is the phone's own, asked for only once
 // the marker is tapped: an iPhone asks its owner each time the app is opened. Nothing is sent anywhere.
-const COMPASS = { on: false, h: null, raf: 0 };
+const COMPASS = { on: false, h: null, raf: 0, none: false };
 const compassWanted = () => { try { return localStorage.getItem('prep.compass') === '1'; } catch (e) { return false; } };
-const hdgText = () => (COMPASS.on && COMPASS.h !== null ? `HDG ${String(Math.round(COMPASS.h) % 360).padStart(3, '0')}° ${CP.cardinal(COMPASS.h)}` : COMPASS.on ? 'Compass · waiting' : 'Compass');
+const hdgText = () => (COMPASS.on && COMPASS.h !== null ? `HDG ${String(Math.round(COMPASS.h) % 360).padStart(3, '0')}° ${CP.cardinal(COMPASS.h)}` : COMPASS.on ? (COMPASS.none ? 'No compass on this device' : 'Compass · waiting') : 'Compass');
 /** Moves the marker and the words to the latest heading, without drawing the page again. */
 function compassPaint() {
   const h = COMPASS.on && COMPASS.h !== null ? COMPASS.h : null;
@@ -5819,7 +5829,7 @@ function compassPaint() {
 function compassEvent(e) {
   const h = CP.headingOf(e, (screen.orientation && screen.orientation.angle) || 0);
   if (h === null) return;
-  COMPASS.h = CP.smooth(COMPASS.h, h);
+  COMPASS.h = CP.smooth(COMPASS.h, h); COMPASS.none = false;
   if (!COMPASS.raf) COMPASS.raf = requestAnimationFrame(() => { COMPASS.raf = 0; compassPaint(); });
 }
 /** Starts listening to the phone's compass. ask: this was a tap, so an iPhone may be asked for its permission. */
@@ -5832,16 +5842,16 @@ async function compassStart(ask) {
     catch (e) { if (ask) toast('The phone did not allow the compass.'); return false; }
   }
   window.addEventListener('deviceorientationabsolute', compassEvent); window.addEventListener('deviceorientation', compassEvent);
-  COMPASS.on = true; COMPASS.h = null;
+  COMPASS.on = true; COMPASS.h = null; COMPASS.none = false;
   return true;
 }
-function compassStop() { window.removeEventListener('deviceorientationabsolute', compassEvent); window.removeEventListener('deviceorientation', compassEvent); COMPASS.on = false; COMPASS.h = null; }
+function compassStop() { window.removeEventListener('deviceorientationabsolute', compassEvent); window.removeEventListener('deviceorientation', compassEvent); COMPASS.on = false; COMPASS.h = null; COMPASS.none = false; }
 async function toggleCompass() {
   if (COMPASS.on) { compassStop(); try { localStorage.removeItem('prep.compass'); } catch (e) { /* storage blocked */ } compassPaint(); toast('Compass off.'); return; }
   if (!(await compassStart(true))) return;
   try { localStorage.setItem('prep.compass', '1'); } catch (e) { /* storage blocked: it lasts until the app is closed */ }
   compassPaint(); toast('Compass on. Hold the phone flat. It can be out near metal: check it against a landmark.');
-  setTimeout(() => { if (COMPASS.on && COMPASS.h === null) toast('No heading from this phone yet. Some phones give none to the browser.'); }, 5000);
+  setTimeout(() => { if (COMPASS.on && COMPASS.h === null) { COMPASS.none = true; compassPaint(); toast('No heading from this device. Some give none to the browser.'); } }, 5000);
 }
 /** One system, opened from its light: its figure, what it means, how its colour is decided, and the way to act on it. */
 function openSystem(id) {
@@ -5952,8 +5962,8 @@ function levelCard(more = {}) {
   if (need.length) h += `<div class="needs" role="group" aria-label="Needs attention">${need.slice(0, 4).map(x => `<button class="need lv-${mon.states[x.id].level}" type="button" data-act="levels" data-sys="${x.id}" aria-label="${esc(x.name)}: ${mon.states[x.id].level === 'warn' ? 'red' : 'to watch'}. Open it."><i aria-hidden="true"></i>${esc(x.name)}</button>`).join('')}${need.length > 4 ? `<button class="need more" type="button" data-act="monitor" aria-label="And ${need.length - 4} more. Open the command centre.">+${need.length - 4}</button>` : ''}</div>`;
   // Overwatch speaks under the dial: one line, the weightiest thing, from the app's own rules. Muted, the mark alone stays.
   const ow0 = owMoves(all, mw)[0], brief = ow0.kind === 'warn' || ow0.kind === 'watch' || owMuted() ? null : owBriefNow(all), ow = brief && brief.fresh ? { kind: 'ai', text: brief.line } : ow0;      // a warning from the rules, at home or outside, is never covered by a briefing
-  h += owMuted() ? `<button class="owline quiet" type="button" data-act="overwatch" aria-label="Overwatch AI. Its words are off. Open it.">${OW_MARK}<span class="mono">Overwatch AI</span></button>`
-    : `<button class="owline k-${ow.kind}" type="button" data-act="overwatch" aria-label="Overwatch AI: ${esc(OW.line([ow]))} Open it.">${OW_MARK}<span class="ow-t"><span class="mono">Overwatch AI${ow.kind === 'ai' ? ' · briefing' : ''}</span><b>${esc(OW.line([ow]))}</b></span><i aria-hidden="true">›</i></button>`;
+  h += owMuted() ? `<button class="owline quiet" type="button" data-act="overwatch" aria-label="Overwatch. Its words are off. Open it.">${OW_MARK}<span class="mono">Overwatch</span></button>`
+    : `<button class="owline k-${ow.kind}" type="button" data-act="overwatch" aria-label="Overwatch${ow.kind === 'ai' ? ' AI' : ''}: ${esc(OW.line([ow]))} Open it.">${OW_MARK}<span class="ow-t"><span class="mono">Overwatch${ow.kind === 'ai' ? ' AI · briefing' : ''}</span><b>${esc(OW.line([ow]))}</b></span><i aria-hidden="true">›</i></button>`;
   h += `<div class="reads-top mono">If everything stopped today<button class="whyb" type="button" data-act="explain" aria-label="Why these numbers? Overwatch explains.">Why ›</button></div><div class="reads">${stops.map((r, i) => { const d = r.days, x = held ? Math.max(0, (held[i].days ?? 0) - (d ?? 0)) : 0, cls = d === null ? 'none' : d < 1 ? 'bad' : d < 3 ? 'low' : 'ok';
       return `<button class="read r-${cls}" type="button" data-act="board" data-v="${r.id}" aria-label="${r.label}: ${d === null ? 'not logged' : `${readDays(d)} days`}${x >= 0.05 ? `, and ${fmtDays(x)} more held back in the grab bags` : ''}. Open the ${r.label.toLowerCase()} page."><span class="mono">${areaIcon(r.id)}${r.label}</span><span class="read-n"><b>${readDays(d)}</b><small>${d === null ? 'not logged' : r.id === 'power' && ownUse() ? 'days at your use' : 'days'}</small></span><span class="bar${x >= 0.05 ? ' has-res' : ''}"><i style="width:${d === null ? 0 : Math.round(Math.min(1, d / 14) * 100)}%;animation-delay:${0.4 + i * 0.15}s"></i>${x >= 0.05 ? `<i class="res" style="width:${Math.max(2, Math.round(Math.min(1, x / 14) * 100))}%"></i>` : ''}</span></button>`; }).join('')}</div>${held && stops.some((r, i) => (held[i].days ?? 0) - (r.days ?? 0) >= 0.05) ? '<button class="reads-res mono" type="button" data-act="reserve"><i></i>more in the grab bags, held back for leaving</button>' : ''}`;
   if (m) {
@@ -6140,7 +6150,7 @@ function openOverwatch() {
     const paint = () => {
       const all = stopEval(), mon = monitorNow(all), mw = monitorWords(mon), ms = owMoves(all, mw).slice(0, 3), muted = owMuted(), n = live().length, gi = intelCands().length;
       const job = (x, icon, name, sub, on = true) => `<button class="ow-job${on ? '' : ' wait'}" type="button" ${on ? `data-x="${x}"` : 'aria-disabled="true" tabindex="-1"'} aria-label="${name}: ${sub}">${svg(icon)}<b>${name}</b><small>${sub}</small></button>`;
-      dlg.innerHTML = `<div class="dlg ow"><div class="dlg-head"><span class="ow-h">${OW_MARK}<h2>Overwatch AI</h2></span><button class="btn small" type="button" data-x="close">Close</button></div>
+      dlg.innerHTML = `<div class="dlg ow"><div class="dlg-head"><span class="ow-h">${OW_MARK}<h2>Overwatch</h2></span><button class="btn small" type="button" data-x="close">Close</button></div>
         ${owBrains()}
         <span class="mono ow-sec">Today</span>
         <div class="ow-moves">${ms.map((x, i) => `<div class="ow-move k-${x.kind}"><span class="ow-n" aria-hidden="true">${i + 1}</span><span class="ow-mt"><b>${esc(x.text)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span>${x.go ? `<button class="btn small" type="button" data-go="${esc(x.go)}">${GO[x.go] || 'Open'}</button>` : ''}</div>`).join('')}</div>
@@ -6234,7 +6244,7 @@ function openExplain(id) {
           ${x.next ? `<span class="mono ow-sec">What moves it most</span><div class="ow-move"><span class="ow-n" aria-hidden="true">+</span><span class="ow-mt"><b>${q(x.next.add)} ${unit(x.next.unit)} more reaches ${x.next.mark} days</b><small>${esc(L.label)}${MARK_NAME[x.next.mark] ? ` · ${MARK_NAME[x.next.mark].toLowerCase()}` : ''} · at the Bare minimum</small></span><button class="btn small" type="button" data-go="board:${cur}">Open</button></div>
             ${x.next.mark >= 7 ? '<p class="note">A rank from a week up is measured at Normal, not the Bare minimum, so its mission asks for more than this.</p>' : ''}` : ''}`;
       }
-      dlg.innerHTML = `<div class="dlg ow owx"><div class="dlg-head"><span class="ow-h">${OW_MARK}<h2>Overwatch AI</h2></span><button class="btn small" type="button" data-x="close">Close</button></div>
+      dlg.innerHTML = `<div class="dlg ow owx"><div class="dlg-head"><span class="ow-h">${OW_MARK}<h2>Overwatch</h2></span><button class="btn small" type="button" data-x="close">Close</button></div>
         <span class="ow-brain" role="note"><i aria-hidden="true"></i>Rules engine · instant, on this phone</span>
         <div class="lo-seg owx-seg" role="group" aria-label="Which number">${reads.map(r => `<button type="button" data-x="pick" data-v="${r.id}" aria-pressed="${r.id === cur}">${r.label}</button>`).join('')}</div>
         ${body}</div>`;
@@ -7308,16 +7318,16 @@ function openJourney(at, opts) {
         <div class="jrows">${stepRow('soaplast', 'One bar or bottle of soap', C.num(h.soapLast) || 0, C.num(h.soapLast) ? 'days' : 'days · not said')}${stepRow('rublast', 'One rubbish bag', C.num(h.rubbishLast) || 0, C.num(h.rubbishLast) ? 'days' : 'days · not said')}${
           needs.includes('period') ? stepRow('pads', 'Pads or tampons in a month', C.num(h.padsMonth) || H.START.pads, C.num(h.padsMonth) ? '' : 'estimate') : ''}</div></section>`;
       const toiletSec = `<section class="jq"><h3>On a normal day, how many times does each of you pee and poo?</h3>
-        <p class="jwhy">With no tap, each use of the toilet takes a bag. Your own count takes the place of the app’s estimate.</p>
+        <p class="jwhy">With no tap, each poo takes a bag. Pee goes in its own lidded bucket, unless you say otherwise below. Your own count takes the place of the app’s estimate.</p>
         <div class="jrows">${slots.map(p => { const pe = own(p.id, 'pee'), po = own(p.id, 'poo'), mine = pe !== null && po !== null;
           return stepRow('pee:' + p.id, `${p.name}: pees`, mine ? pe : H.START.pee, mine ? '' : 'estimate') + stepRow('poo:' + p.id, `${p.name}: poos`, mine ? po : Math.round(H.START.poo), mine ? '' : 'estimate'); }).join('')}</div>
         ${t.day.est ? '<div class="actions start"><button class="btn small" type="button" data-x="hok">These are about right</button></div>' : ''}
-        <div class="jrows">${h.twin ? '' : stepRow('peebag', 'Pees in one bag', C.num(h.peeBag) || H.START.perBag, C.num(h.peeBag) ? '' : 'estimate')}${stepRow('poobag', 'Poos in one bag', C.num(h.pooBag) || H.START.perBag, C.num(h.pooBag) ? '' : 'estimate')}</div>
-        <label class="c"><input type="checkbox" data-hset="twin"${h.twin ? ' checked' : ''}><span>We would use two buckets, pee and poo apart</span></label>
+        <div class="jrows">${peeApart(h) ? '' : stepRow('peebag', 'Pees in one bag', C.num(h.peeBag) || H.START.perBag, C.num(h.peeBag) ? '' : 'estimate')}${stepRow('poobag', 'Poos in one bag', C.num(h.pooBag) || H.START.perBag, C.num(h.pooBag) ? '' : 'estimate')}</div>
+        <label class="c"><input type="checkbox" data-hset="twin"${peeApart(h) ? ' checked' : ''}><span>Pee goes in its own lidded bucket, with no bag</span></label>
         <p class="jmeans ${t.bags > 0 || t.flushDays > 0 ? 'good' : 'warn'}">${t.est ? 'About ' : ''}<b>${per} bags a day</b>${t.est ? ', an estimate until you count' : ', by your own count'}.
           ${t.bags > 0 ? ` Your ${n0(t.bags)} bags last <b>${fmtDays(t.bagDays)} ${fmtDays(t.bagDays) === '1' ? 'day' : 'days'}</b>.` : t.open.includes('bags') ? ' You have bags logged with no count. Say how many.' : ' No toilet bags are logged yet.'}
           ${t.plan === 'flush' ? (t.open.includes('flush') ? ' Your plan is to flush with stored water, but the app cannot count it until you try it once with a bucket.' : t.flushDays > 0 ? ` Flushing with stored water comes first, for ${fmtDays(t.flushDays)} days.` : '') : ''}
-          ${h.twin && t.buckets < 2 ? ' Two buckets count once both are logged as gear.' : ''}</p>
+          ${peeApart(h) && t.buckets < 2 ? ' Keeping pee apart takes a second lidded bucket: log it as gear when you have it.' : ''}</p>
         <div class="actions start"><button class="btn small" type="button" data-x="addbags">Add toilet bags</button></div></section>`;
       const sum = `<div class="jeffect"><b>What this adds up to</b><ul><li><span>No pharmacy, no tap</span><b>${Number.isFinite(n.days) ? `${fmtDays(n.days)} ${fmtDays(n.days) === '1' ? 'day' : 'days'}` : 'Nothing runs out'}</b>
         <small>${Number.isFinite(n.days) ? `Runs out first: ${n.first === 'med' ? 'daily medicine' : t.first === 'nappies' ? 'nappies' : 'the toilet'}.${n.next ? ` ${n.pct}% of the way to ${n.next.name.toLowerCase()}.` : ''}${n.est ? ' An estimate until you count.' : ''}` : 'Your flushing water does not run out, and nobody takes daily medicine.'}</small></li></ul></div>`;
@@ -7456,7 +7466,7 @@ function openJourney(at, opts) {
       if (e.target.id === 'j-other') { other = e.target.value; return; }
       if (e.target.dataset.ownq) { const k = e.target.dataset.ownq, t = e.target.value.trim(); if (t) sit.other[k] = t; else delete sit.other[k]; dirty = true; touched = true; return paint(true); }
       if (e.target.id === 'j-store') { const n = C.num(e.target.value); if (n === null || n < 0) delete s.storeL; else s.storeL = Math.round(n); dirty = true; return; }
-      if (e.target.dataset.hset) { const h = (s.health = { ...HS() }), k = e.target.dataset.hset; if (e.target.checked) h[k] = true; else delete h[k]; dirty = true; touched = true; return paint(true); }
+      if (e.target.dataset.hset) { const h = (s.health = { ...HS() }), k = e.target.dataset.hset; if (e.target.checked) h[k] = true; else if (k === 'twin') h[k] = false; else delete h[k];      /* pee apart is on until it is switched off, so off is kept */ dirty = true; touched = true; return paint(true); }
       if (e.target.id === 'j-idfile') { const f = e.target.files && e.target.files[0], it = live().find(x => x.id === idFor); e.target.value = ''; if (f && it) await idPhoto(it, f); return; }
       if (!row) return;
       const it = live().find(x => x.id === row.dataset.id), c = e.target.classList;
@@ -7561,7 +7571,7 @@ function openJourney(at, opts) {
       if (x === 'hok') {                                              // the estimate is about right: it becomes the household's own count
         const h = (s.health = { ...HS() }); h.pee = { ...(h.pee || {}) }; h.poo = { ...(h.poo || {}) };
         for (const p of toiletSlots()) if (C.num(h.pee[p.id]) === null || C.num(h.poo[p.id]) === null) { h.pee[p.id] = H.START.pee; h.poo[p.id] = Math.round(H.START.poo); }
-        if (!C.num(h.peeBag)) h.peeBag = H.START.perBag;
+        if (peeApart(h)) h.twin = true; else if (!C.num(h.peeBag)) h.peeBag = H.START.perBag;      // pee apart, as shown, becomes their own answer too
         if (!C.num(h.pooBag)) h.pooBag = H.START.perBag;
         dirty = true; touched = true; return paint(true);
       }

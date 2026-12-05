@@ -93,8 +93,9 @@ const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export function swap(text, pairs) {
   const P = (pairs || []).filter(p => p[0]);
   if (!P.length) return String(text || '');
-  const map = new Map(P), re = new RegExp(`(?<![A-Za-z0-9])(${P.map(p => esc(p[0])).join('|')})(?![A-Za-z0-9])`, 'g');
-  return String(text || '').replace(re, m => map.get(m));
+  // The character before a name is caught and put back, since some phones cannot look behind in a pattern.
+  const map = new Map(P), re = new RegExp(`(^|[^A-Za-z0-9])(${P.map(p => esc(p[0])).join('|')})(?![A-Za-z0-9])`, 'g');
+  return String(text || '').replace(re, (m, before, name) => before + map.get(name));
 }
 
 // ---------- the briefing ----------

@@ -121,7 +121,7 @@ test('the checks of a ladder as read: bands kept, parts that do not apply and ru
 test('Food: the line is two weeks, a no-cook share, a way to cook and the cooking kit', () => {
   const none = T.shape(T.foodChecks({ days: null }));
   assert.deepEqual(none.ess.rows.map(r => [r.id, r.name, r.have, r.of]), [['days', 'Two weeks of food', 0, 1], ['nocook', 'No-cook food', 0, 1], ['cook', 'A way to cook', 0, 1], ['kit', 'The cooking kit', 0, 3]]);
-  assert.deepEqual([none.rank, none.ess.pct, none.next.check.id, none.next.check.cta], [0, 0, 'fd14', 'Add 14 days of food']);      // the step names the gap
+  assert.deepEqual([none.rank, none.ess.pct, none.next.check.id, none.next.check.cta], [0, 0, 'fd14', 'Add 3 days of food']);      // the step names the gap to the next rank's days
   const some = T.shape(T.foodChecks({ days: 7, nocook: true, cook: false, cookLow: true, pot: 1, lighters: 1, openers: 0, ways: 1, stove: 0 }));
   assert.equal(some.ess.pct, Math.floor((0.5 + 1 + 0 + 1 + 0.5 + 0) / 6 * 100));
   assert.deepEqual(some.low.map(r => [r.id, r.low.name]), [['cook', 'A wood, charcoal or spirit stove']]);
@@ -136,7 +136,7 @@ test('Food: the line is two weeks, a no-cook share, a way to cook and the cookin
 
 test('Power: the line is two weeks, a light each, stored power, a refill and a night tried', () => {
   const none = T.shape(T.powerChecks({ heads: 2 }));
-  assert.deepEqual(none.ess.rows.map(r => [r.id, r.name]), [['days', 'Two weeks of power'], ['light', 'A light each'], ['bank', 'Stored power'], ['refill', 'A way to refill'], ['drill', 'A night tried']]);
+  assert.deepEqual(none.ess.rows.map(r => [r.id, r.name]), [['days', 'Two weeks of power'], ['light', 'A light each'], ['bank', 'Stored power'], ['refill', 'A spare'], ['drill', 'A night tried']]);
   assert.equal(none.rank, 0);
   const mid = T.shape(T.powerChecks({ days: 3.5, heads: 3, lights: 1, candles: true, stored: true, refill: false, drill: false, lightWays: 1, chargeWays: 2, station: 2, lantern: 0 }));
   assert.deepEqual(mid.ess.rows.map(r => [r.id, r.ok]), [['days', false], ['light', false], ['bank', true], ['refill', false], ['drill', false]]);
@@ -152,6 +152,12 @@ test('Power: the line is two weeks, a light each, stored power, a refill and a n
 
 test('the next step names the exact gap in days', () => {
   const cta = (f, c) => T.shape(f(c)).next.check.cta;
-  assert.equal(cta(T.foodChecks, { days: 12.8 }), 'Add 1.2 days of food'); assert.equal(cta(T.foodChecks, { days: 13 }), 'Add 1 day of food'); assert.equal(cta(T.foodChecks, { days: 0 }), 'Add 14 days of food');
-  assert.equal(cta(T.powerChecks, { days: 4.1, heads: 1, lights: 1 }), 'Add 9.9 days of stored power');
+  assert.equal(cta(T.foodChecks, { days: 12.8 }), 'Add 1.2 days of food'); assert.equal(cta(T.foodChecks, { days: 13 }), 'Add 1 day of food'); assert.equal(cta(T.foodChecks, { days: 0 }), 'Add 3 days of food'); assert.equal(cta(T.foodChecks, { days: 3 }), 'Add 4 days of food'); assert.equal(cta(T.foodChecks, { days: 7 }), 'Add 7 days of food');
+  assert.equal(cta(T.powerChecks, { days: 4.1, heads: 1, lights: 1 }), 'Add 2.9 days of stored power'); assert.equal(cta(T.powerChecks, { days: 8, heads: 1, lights: 1 }), 'Add 6 days of stored power');
+  assert.deepEqual([0, 2.9, 3, 6.99, 7, 13.9, 14, 40].map(T.stepFor), [3, 3, 7, 7, 14, 14, 14, 14]);
+});
+
+test('Essential power is held by a second store: a spare bank or spare cells, or a way to refill', () => {
+  const row = o => T.shape(T.powerChecks({ days: 1, heads: 1, lights: 1, stored: true, ...o })).ess.rows.find(r => r.id === 'refill').ok;
+  assert.deepEqual([row({}), row({ spare: true }), row({ refill: true }), row({ spare: true, refill: true })], [false, true, true, true]);
 });

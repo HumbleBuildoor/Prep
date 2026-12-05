@@ -9,7 +9,8 @@
 //             flushing water the Water page already counts. A child in nappies is counted in nappies a day.
 //   Medicine  its lowest point: the days held today, less the days until the next restock. Doses count down by themselves from
 //             the day they were counted, at the doses taken a day. Medicine past its date counts for nothing.
-// Before a household has counted, each person starts at 6 pees and 1.1 poos a day, with one use to a bag. Those are the medians in
+// Before a household has counted, each person starts at 6 pees and 1.1 poos a day, with one poo to a bag and pee kept apart (the
+// app decides that last part, in app.js: how.twin). Those are the medians in
 // a review of the medical literature (Rose, Parker, Jefferson and Cartmell 2015, Critical Reviews in Environmental Science and
 // Technology 45:1827, table 12). The figure is marked as an estimate until the household enters its own.
 //

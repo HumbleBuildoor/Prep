@@ -17,6 +17,8 @@ export class ReadError extends Error {
 
 // The app's brain layer (js/brain.js): allow() says whether this call was agreed to, used(model, usage) counts what it cost.
 // Nothing is sent without it: a call that nobody agreed to stops here.
+/** How long a call may take before it is stopped. A job that searches the web is the slow one. */
+export const WAIT_MS = 120000;
 let brain = null;
 export function setBrain(b) { brain = b; }
 
@@ -106,12 +108,15 @@ export function normalise(o, categories, types, areas) {
 
 async function call(apiKey, body) {
   if (!brain || !brain.allow()) throw new ReadError('gate', 'This was not agreed to, so nothing was sent.');
+  // A call that gets no answer is stopped, so the person is never left with a spinner: nothing is charged for an answer that never came.
   let res;
+  const stop = typeof AbortController === 'function' ? new AbortController() : null, timer = stop ? setTimeout(() => stop.abort(), WAIT_MS) : 0;
   try {
-    res = await fetch(ENDPOINT, { method: 'POST', headers: headers(apiKey), body: JSON.stringify(body) });
+    res = await fetch(ENDPOINT, { method: 'POST', headers: headers(apiKey), body: JSON.stringify(body), ...(stop ? { signal: stop.signal } : {}) });
   } catch (e) {
+    if (stop && stop.signal.aborted) throw new ReadError('timeout', `No answer after ${Math.round(WAIT_MS / 1000)} seconds, so the call was stopped. Try again when the signal is better.`);
     throw new ReadError('network', 'Could not reach Anthropic. Check your connection and try again.');
-  }
+  } finally { if (timer) clearTimeout(timer); }
   let data = null;
   try { data = await res.json(); } catch (e) { /* not JSON */ }
   if (res.ok) { brain.used(body.model, (data || {}).usage); return data || {}; }
